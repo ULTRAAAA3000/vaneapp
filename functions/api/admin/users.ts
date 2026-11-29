@@ -3,7 +3,7 @@
  * GET  /api/admin/users?id=<uuid>            → everything about one user
  * POST /api/admin/users  { action, … }
  *        grant   { userId, planId, days?, addon?, overage?, note? }   give a plan by hand (same as `npm run plan:set`):
- *                                                   days empty = no end date, addon = Pro + API add-on; never counted as revenue
+ *                                                   days empty = no end date (the Beta plan: the length set in /admin → Beta), addon = Pro + API add-on; never counted as revenue
  *        ai_credits { userId, credits, note? }        add (or, negative, take away) AI credits for one account; they are spent after the plan's own credits
  *        balance { userId, amountUsd, note? }       put money on the prepaid balance by hand (a gift, a refund paid outside the card), or take it away (negative); never below 0
  *        ai_pass { userId, enabled, days?, note? }   switch the AI Pass (monthly AI credits, any plan) on or off for one account
@@ -18,7 +18,9 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { audit, requireAdmin } from '../lib/admin';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
+import { BETA_PLAN_ID } from '../lib/beta';
 import { getPlan, listPlans } from '../lib/catalog';
+import { getSettings } from '../lib/settings';
 import { specOf } from '../lib/plans';
 import { loadSubscription, usageSummary } from '../lib/usage';
 import { loadAiPass } from '../lib/aipass';
@@ -138,8 +140,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (b.action === 'grant') {
     if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
     if (typeof b.planId !== 'string') return fail(400, 'planId is required.');
-    const days = b.days === undefined || b.days === null || b.days === '' ? null : Number(b.days);
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return fail(400, 'days must be 1-3650, or empty for no end date.');
+    const given = b.days === undefined || b.days === null || b.days === '' ? null : Number(b.days);
+    if (given !== null && (!Number.isInteger(given) || given < 1 || given > 3650)) return fail(400, 'days must be 1-3650, or empty for no end date.');
+    const days = given === null && b.planId === BETA_PLAN_ID ? (await getSettings(env)).beta_days : given;   // a Beta plan always has an end: empty days = the length set in /admin → Beta
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null;
     const addon = b.addon === true;
     const overage = b.overage === true;

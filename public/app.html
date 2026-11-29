@@ -73,6 +73,8 @@
       </div>
       <h1 id="greeting" class="mt-2 text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Welcome</h1>
       <p class="mt-2 text-sm text-white/55">Publish everywhere. Schedule anything.</p>
+      <!-- the Beta plan: shown only to an account on it, with the days left (dashboard.js, from /api/auth/me → beta) -->
+      <p id="betaBanner" hidden class="mt-4 rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-emerald-100"></p>
     </section>
 
     <!-- onboarding checklist (assets/onboarding.js): hidden until the server says there is something to show -->
@@ -1342,8 +1344,8 @@
   <script src="/assets/media-picker.js?v=4c4df7c965"></script>
   <script src="/assets/insights.js?v=c81d5838ef"></script>
   <script src="/assets/heatmap.js?v=bddba8daa0"></script>
-  <script src="/assets/dashboard.js?v=b2ea49f103"></script>
-  <script src="/assets/ai.js?v=9076d3d765"></script>
+  <script src="/assets/dashboard.js?v=6fbfe2a1b0"></script>
+  <script src="/assets/ai.js?v=2f03b6b718"></script>
   <script src="/assets/lightbox.js?v=d992104045"></script>
   <script src="/assets/library.js?v=308fa5b449"></script>
   <script src="/assets/library-picker.js?v=ea039ee487"></script>
@@ -1356,7 +1358,7 @@
   <script src="/assets/onboarding.js?v=76d0855c09"></script>
   <script src="/assets/feedback.js?v=dd3f717a61" defer></script>
   <script src="/assets/preflight.js?v=bb1897537c"></script>
-  <script src="/assets/modules.js?v=1f1ada1053"></script>
+  <script src="/assets/modules.js?v=7add69139a"></script>
   <script src="/assets/agentlog.js?v=5d3a036e56"></script>
   <script src="/assets/composer-tools.js?v=0c636c4c2b"></script>
   <script src="/assets/track.js?v=a3d04e70d1" data-path="/app" defer></script>

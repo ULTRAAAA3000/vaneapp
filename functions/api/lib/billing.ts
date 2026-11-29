@@ -36,6 +36,9 @@ export async function previewActive(env: Env, request: Request): Promise<boolean
   return (await requireAdmin(request, env)).ok;
 }
 
+/** Beta mode (admin → Beta): every pay button says "Public in Beta" and the checkout creates no order, whatever is configured. */
+export const publicInBeta = async (env: Env): Promise<boolean> => (await getSettings(env)).beta_mode;
+
 /** A plan the checkout can sell right now. */
 export const isBuyable = (p: Plan): boolean => p.isActive && !p.comingSoon && p.id !== 'free' && p.priceCents > 0;
 

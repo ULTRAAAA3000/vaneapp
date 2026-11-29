@@ -15,6 +15,7 @@ import { encryptToken } from '../lib/crypto';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { bump, retryAfter } from '../lib/throttle';
 import { checkChannelQuota } from '../lib/catalog';
+import { betaNetworkBlock } from '../lib/beta';
 import { networkOff } from '../lib/networks';
 import { handleAddBluesky } from './bluesky-add';
 import { handleAddDevto, handleAddDiscord, handleAddHashnode, handleAddSlack, handleAddWebhook } from './simple-add';
@@ -91,6 +92,8 @@ export const handleAddChannel: PagesFunction<Env> = async ({ request, env }) => 
   }
   const paused = await networkOff(env, platform);   // switched off in /admin → Networks
   if (paused) return paused;
+  const betaLocked = await betaNetworkBlock(env, auth.userId, platform);   // locked for Beta accounts in /admin → Beta
+  if (betaLocked) return betaLocked;
   if (platform === 'mastodon') return fail(400, 'Mastodon connects through a sign-in on your server: POST /api/channels/mastodon/start { instance }.');
   if (platform === 'linkedin' || platform === 'threads' || platform === 'reddit' || platform === 'facebook' || platform === 'pinterest') return fail(400, `${({ linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', pinterest: 'Pinterest' } as Record<string, string>)[platform]} connects through a sign-in on its own page: POST /api/channels/${platform}/start.`);
   if (!CONNECTABLE.includes(platform as ChannelType)) {

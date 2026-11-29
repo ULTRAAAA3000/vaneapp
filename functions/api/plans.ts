@@ -3,10 +3,11 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../types';
 import { json, methodNotAllowed } from './lib/http';
 import { listPlans } from './lib/catalog';
-import { billingEnabled, isBuyable } from './lib/billing';
+import { billingEnabled, isBuyable, publicInBeta } from './lib/billing';
 
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
-  const open = billingEnabled(env);
+  const beta = await publicInBeta(env);   // Beta mode: nothing is for sale, the buttons say "Public in Beta"
+  const open = billingEnabled(env) && !beta;
   const plans = (await listPlans(env, { publicOnly: true })).map((p) => ({
     id: p.id,
     kind: p.kind,
@@ -25,7 +26,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     comingSoon: p.comingSoon,
     buyable: open && isBuyable(p),
   }));
-  return json({ ok: true, plans }, 200, { 'Cache-Control': 'public, max-age=60' });
+  return json({ ok: true, beta, plans }, 200, { 'Cache-Control': 'public, max-age=60' });
 };
 
 export const onRequest: PagesFunction<Env> = async () => methodNotAllowed('GET');

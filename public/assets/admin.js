@@ -203,7 +203,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -326,7 +326,7 @@
         '<h3 class="mt-7 text-sm font-semibold">Give a plan</h3>' +
         '<form id="grantForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><div class="col-span-2"><label class="lbl" for="gPlan">Plan</label><select id="gPlan" class="field">' +
           grantable.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + ' · ' + money0(p.priceCents) + '</option>'; }).join('') + '</select></div>' +
-          field('gDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) + field('gNote', 'Note (kept in Activity)', '', { ph: 'e.g. beta tester' }) +
+          field('gDays', 'For (days)', '', { ph: 'empty = no end date (Beta: its set length)', type: 'number', attrs: 'min="1" max="3650"' }) + field('gNote', 'Note (kept in Activity)', '', { ph: 'e.g. beta tester' }) +
           '<div id="gAddonRow" class="col-span-2 flex flex-wrap gap-x-5 gap-y-2">' + check('gAddon', 'Add the API add-on (Pro only)', false) + check('gOver', 'Bill posts over the quota instead of stopping', false) + '</div>' +
           '<div class="col-span-2 flex items-center justify-between gap-3"><p class="text-xs text-white/40">Same as <code>npm run plan:set</code>. A granted plan is free and never counted as revenue; it replaces the current plan.</p><button class="btn btn-white btn-sm" type="submit">Give plan</button></div></form>' +
         '<h3 class="mt-7 text-sm font-semibold">Products next to the plan</h3>' +
@@ -433,7 +433,7 @@
   ];
   var PROVIDERS = [['csas', 'Česká spořitelna (GP webpay — card)'], ['csob', 'ČSOB (card, Apple Pay, Google Pay)'], ['paypal', 'PayPal'], ['monobank', 'Monobank Acquiring'], ['crypto', 'Crypto (Solana / USDT)'], ['stripe', 'Stripe']];
 
-  var STORAGE_PLANS = ['free', 'pro', 'video', 'suite'];
+  var STORAGE_PLANS = ['free', 'pro', 'video', 'suite', 'beta'];
   function limitsFor(id) { return LIMITS.filter(function (x) { return x[0] !== 'storageMb' || STORAGE_PLANS.indexOf(id) !== -1; }); }
 
   function limitsSummary(l) {
@@ -841,6 +841,45 @@
     });
   };
 
+  // ── Beta: the free plan of the test period. Its numbers live in Plans (row "Beta"); here: the switch, how long it lasts, and what it may use
+  var BETA_PRESETS = [[30, '1 month'], [60, '2 months'], [90, '3 months']];
+  VIEWS.beta = function (seq) {
+    call('GET', '/api/admin/beta').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      S.beta = r.data;
+      var b = r.data, groups = [];
+      b.features.forEach(function (f) { if (groups.indexOf(f.group) < 0) groups.push(f.group); });
+      var row = function (name, hint, control) {
+        return '<div class="flex items-center justify-between gap-4 border-t border-white/[0.06] py-3.5 first:border-0"><div class="min-w-0"><div class="text-sm font-medium">' + name + '</div><div class="mt-0.5 text-xs leading-relaxed text-white/45">' + hint + '</div></div>' + control + '</div>';
+      };
+      var presets = BETA_PRESETS.map(function (x) { return '<button type="button" class="chip" data-act="beta-days" data-days="' + x[0] + '" aria-pressed="' + (b.settings.days === x[0]) + '"><span>' + x[1] + '</span></button>'; }).join('');
+      show(seq, title('Beta', 'A free plan for the test period. With Beta mode on, every pay button says “Public in Beta” and nothing can be bought, and each new account starts on the Beta plan for the length below. You can also give it by hand in Users.') +
+        (b.plan.exists && b.plan.active ? '' : '<div class="mb-4 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3.5 text-sm text-amber-200">The Beta plan is missing or switched off, so it cannot be given. Run <code>schema.sql</code> again (it adds the row “beta”) and check <a class="underline" href="#plans">Plans</a>.</div>') +
+        '<div class="grid gap-4 lg:grid-cols-3"><div class="space-y-4 lg:col-span-2">' +
+          card('Beta mode',
+            row('Beta mode', 'On: pay buttons say “Public in Beta”, checkout is closed, and every new account gets the Beta plan automatically. Off: nothing is taken away, Beta accounts keep their plan until it ends.',
+              '<button type="button" class="switch" role="switch" data-act="beta-toggle" aria-checked="' + b.settings.enabled + '" aria-label="Beta mode"></button>') +
+            row('How long Beta lasts', 'From sign-up, or from a grant in Users that leaves the days empty. When it ends the account falls back to the Free Trial.',
+              '<div class="flex flex-wrap items-center justify-end gap-2">' + presets + '<input class="field !w-24 text-right" type="number" min="1" max="3650" step="1" data-act="beta-days-input" value="' + b.settings.days + '" aria-label="Days" /><span class="text-xs text-white/45">days</span></div>')) +
+          groups.map(function (g) {
+            return card(esc(g), table([
+              { h: 'Feature', r: function (f) { return '<div class="font-medium">' + esc(f.name) + '</div><div class="text-[11px] text-white/40">' + esc(f.about) + '</div>'; } },
+              { h: 'Beta accounts', r: function (f) { return f.locked ? '<span class="text-amber-300">Locked</span>' : '<span class="text-emerald-300">Allowed</span>'; } },
+              { h: 'Allowed', cls: 'text-right', r: function (f) { return '<button type="button" class="switch" role="switch" data-act="beta-lock" data-key="' + esc(f.key) + '" data-name="' + esc(f.name) + '" aria-checked="' + !f.locked + '" aria-label="' + esc(f.name) + '"></button>'; } }
+            ], b.features.filter(function (f) { return f.group === g; })));
+          }).join('') +
+        '</div><div class="space-y-4">' +
+          card('Beta plan', '<p class="text-sm leading-relaxed text-white/60"><b class="text-white">' + num(b.accounts) + '</b> accounts are on Beta right now.</p>' +
+            '<p class="mt-3 text-sm leading-relaxed text-white/60">Posts a month, API posts, AI credits, channels, storage and extra-use prices are set like any other plan: <a class="underline" href="#plans">Plans → Beta</a>. Set the API posts to 0 and API access to 0 to close the API for Beta accounts.</p>' +
+            '<p class="mt-3 text-sm leading-relaxed text-white/60">A locked feature answers a Beta account with “not included in the Beta plan” (HTTP 403). Everybody else is unaffected.</p>') +
+        '</div></div>');
+    });
+  };
+  function putBeta(body, done) {
+    call('PUT', '/api/admin/beta', body).then(function (r) { if (r.ok) Vane.toast('ok', done || 'Saved.'); else Vane.toast('err', r.error); route(); });
+  }
+
   // ── Integrations (Claude, ChatGPT, Make, Zapier, …): how each is set up, whether it is on, and how much it is used
   function trend(cur, prev) {
     if (!prev) return cur ? '<span class="text-sky-300">new</span>' : '<span class="text-white/35">—</span>';
@@ -1194,6 +1233,8 @@
       call('PUT', '/api/admin/integrations?id=' + encodeURIComponent(intField.dataset.id), intBody).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); });
       return;
     }
+    var betaDays = e.target.closest('[data-act="beta-days-input"]');
+    if (betaDays) { putBeta({ days: Math.round(Number(betaDays.value)) }, 'Saved.'); return; }
     var el = e.target.closest('[data-act="num"]');
     if (el) putSetting(el.dataset.key, Number(el.value));
   });
@@ -1232,6 +1273,17 @@
         call('PUT', '/api/admin/networks', { network: el.dataset.id, enabled: wantOn }).then(function (r) { if (r.ok) { Vane.toast('ok', el.dataset.name + (wantOn ? ' is on.' : ' is switched off.')); } else Vane.toast('err', r.error); route(); });
       };
       if (wantOn) go(); else confirmBox('Switch <b>' + esc(el.dataset.name) + '</b> off? Nobody can connect it or schedule to it, and posts already scheduled for it will wait until you switch it on again.', 'Switch off', go, true);
+    }
+    else if (a === 'beta-toggle') {
+      var betaOn = el.getAttribute('aria-checked') !== 'true';
+      if (betaOn) confirmBox('Switch <b>Beta mode</b> on? Every pay button will say “Public in Beta”, checkout closes, and each new account gets the Beta plan for ' + S.beta.settings.days + ' days.', 'Switch on', function () { putBeta({ enabled: true }, 'Beta mode is on.'); });
+      else putBeta({ enabled: false }, 'Beta mode is off.');
+    }
+    else if (a === 'beta-days') putBeta({ days: Number(el.dataset.days) }, 'Beta now lasts ' + el.dataset.days + ' days.');
+    else if (a === 'beta-lock') {
+      var open = el.getAttribute('aria-checked') !== 'true';   // the switch says "allowed"
+      var locked = S.beta.features.filter(function (f) { return f.key === el.dataset.key ? !open : f.locked; }).map(function (f) { return f.key; });
+      putBeta({ locked: locked }, el.dataset.name + (open ? ' is allowed for Beta accounts.' : ' is locked for Beta accounts.'));
     }
     else if (a === 'mod-toggle') {
       var modOn = el.getAttribute('aria-checked') !== 'true';

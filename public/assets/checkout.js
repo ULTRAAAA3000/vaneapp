@@ -250,6 +250,7 @@
     var r = await Vane.api('GET', '/api/billing/plan?id=' + encodeURIComponent(id) + (id === 'balance' ? '&amount=' + encodeURIComponent(q.get('amount') || '') : ''));
     if (!r.ok) return fatal(r.error || 'This plan does not exist.');
     S.plan = r.data.plan;
+    if (r.data.beta) return fatal('Public in Beta. Payments are not open yet.');   // admin → Beta
     var anyMethod = S.cfg.methods.csob || S.cfg.methods.csas || S.cfg.methods.paypal || S.cfg.methods.monobank || S.cfg.methods.crypto;
     if (!anyMethod) return fatal('Online payment is not open yet. Please check back soon.');
     if (!S.plan.buyable) return fatal('This plan is not on sale yet.');

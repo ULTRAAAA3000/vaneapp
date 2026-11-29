@@ -357,6 +357,13 @@ INSERT OR IGNORE INTO plans (id, name, tagline, price_cents, features, limits, c
 INSERT OR IGNORE INTO plans (id, kind, name, tagline, price_cents, limits, is_active, sort) VALUES
   ('api-addon', 'addon', 'Need the dashboard and the API?', 'Add the API to Pro for {price} a month. It adds 180 API posts and keeps Pro’s low overage rates.', 499,
    '{"apiPostsPerMonth":180}', 0, 50);
+-- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
+-- in /admin → Plans like any other plan. Not on the price list (is_public 0) and price 0, so it can never be bought; it is given by hand in
+-- /admin → Users, and automatically at sign-up while Beta mode is on (/admin → Beta).
+INSERT OR IGNORE INTO plans (id, name, tagline, price_cents, features, limits, is_public, sort) VALUES
+  ('beta', 'Beta', 'Everything in Pro, free while Vane is in Beta.', 0,
+   '["Full dashboard with calendar and Kanban","Unlimited workspaces and channels","1,000 posts a month","180 API posts a month","30 AI credits a month","100 MB media library on Cloudflare R2","Priority dispatch: posts leave on the second you chose","Advanced MCP tools for Claude and Notion: results, best times, series"]',
+   '{"postsPerMonth":1000,"apiPostsPerMonth":180,"aiCredits":30,"storageMb":100,"apiAccess":1,"overagePostUsd":0.015,"overageAiPostUsd":0.045}', 0, 35);
 
 -- ───────────────────────── Library ─────────────────────────
 -- Every file a person uploads for their posts (POST /api/media/upload) leaves a row here, so the Library tab can list, reuse and delete

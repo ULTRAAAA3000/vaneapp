@@ -18,6 +18,7 @@ import type { Env } from '../../../types';
 import { markSeen } from './activity';
 import { logAttempt } from './attempts';
 import { hasProof, isBlockedMinor, recordAgeConfirmed } from './age';
+import { grantBetaOnSignup } from './beta';
 import { emailConfigured } from './mail';
 import { callJson } from './httpcall';
 import { createSession, SESSION_TTL_SECONDS, sessionCookie } from './session';
@@ -110,6 +111,7 @@ export async function signInWith(env: Env, request: Request, p: Provider, id: Id
         await env.DB.prepare('INSERT INTO users (id, email, password_hash, name, timezone) VALUES (?1, ?2, NULL, ?3, \'UTC\')').bind(userId, id.email, id.name).run();
         created = true;
         await recordAgeConfirmed(env, userId);
+        await grantBetaOnSignup(env, userId);   // Beta mode on (admin → Beta): the new account starts on the Beta plan
       } catch {
         return { ok: false, code: 'failed' };
       }

@@ -61,7 +61,7 @@ console.log('\nThe switch');
   settings.invalidateSettings();
   check('unknown ids in the stored value are ignored', (await modules.disabledModules(env)).join() === 'ai,library');
   check('other settings are untouched', (await settings.getSettings(env)).registration_open === true);
-  const res = await pub.onRequestGet({ env });
+  const res = await pub.onRequestGet({ env, request: new Request('https://vaneapp.dev/api/modules') });
   const body = await res.json();
   check('the public list answers without signing in', res.status === 200 && body.ok && body.off.join() === 'ai,library');
   check('and can be cached for a few seconds', /max-age=15/.test(res.headers.get('cache-control')));

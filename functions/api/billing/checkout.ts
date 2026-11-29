@@ -9,8 +9,8 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
-import { fail, isRecord, json, methodNotAllowed, readJson, EMAIL_RE } from '../lib/http';
-import { addonAllowed, billingEnabled, billingMethods, getPlan, previewActive, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
+import { fail, failCode, isRecord, json, methodNotAllowed, readJson, EMAIL_RE } from '../lib/http';
+import { addonAllowed, billingEnabled, billingMethods, getPlan, previewActive, publicInBeta, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
 import { BALANCE_PLAN_ID, parseTopUpCents, topUpPlan } from '../lib/balance';
 import { createInvoice, monobankCcy } from '../lib/monobank';
 import { CSOB_CURRENCIES, initPayment, processUrl, randomOrderNo } from '../lib/csob';
@@ -26,6 +26,7 @@ const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.rep
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
+  if (await publicInBeta(env)) return failCode(409, 'public_in_beta', 'Public in Beta: payments are not open yet.');   // admin → Beta
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;

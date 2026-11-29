@@ -1893,6 +1893,7 @@ vane_create_post
         try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur || 'USD', minimumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100); }
         catch (e) { return '$' + (c % 100 === 0 ? c / 100 : (c / 100).toFixed(2)); }
       }
+      var beta = false;   // Beta mode (admin → Beta): every pay button says "Public in Beta"
       function planCard(p, i) {
         var price = fmt(p.priceCents, p.currency);
         var per = p.priceCents > 0 ? '<span class="pb-1 text-sm text-white/50">/ ' + (p.interval === 'once' ? 'one-time' : esc(p.interval)) + '</span>' : '';
@@ -1912,7 +1913,7 @@ vane_create_post
             ? '<a href="/checkout?plan=' + encodeURIComponent(p.id) + '" class="block w-full rounded-full px-6 py-3 text-center text-sm font-semibold ' + btn + '">' + esc(p.ctaLabel) + '</a>'
             : p.id === 'free'
               ? '<a href="/login?mode=register" class="block w-full rounded-full px-6 py-3 text-center text-sm font-semibold ' + btn + '">Get started</a>'
-              : '<span class="block w-full cursor-default rounded-full bg-white/5 px-6 py-3 text-center text-sm font-semibold text-white/40">' + (p.comingSoon ? 'Coming soon' : 'Opens soon') + '</span>') + '</div></div>';
+              : '<span class="block w-full cursor-default rounded-full bg-white/5 px-6 py-3 text-center text-sm font-semibold text-white/40">' + (beta ? 'Public in Beta' : p.comingSoon ? 'Coming soon' : 'Opens soon') + '</span>') + '</div></div>';
       }
       function reveal(root) {
         $$('.reveal', root).forEach(function (el) { if (typeof io !== 'undefined' && io) io.observe(el); else el.classList.add('in'); });
@@ -1949,7 +1950,7 @@ vane_create_post
       }
       fetch('/api/plans')
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d && d.ok && d.plans && d.plans.length) apply(d.plans); })
+        .then(function (d) { if (d && d.ok && d.plans && d.plans.length) { beta = d.beta === true; apply(d.plans); } })
         .catch(function () { /* offline or blocked: the static prices stay */ });
     })();
 
@@ -2017,8 +2018,8 @@ vane_create_post
     })();
   })();
   </script>
-  <script src="/assets/estimate.js?v=98be5c8ac2" defer></script>
+  <script src="/assets/estimate.js?v=eed5e0193c" defer></script>
   <script src="/assets/track.js?v=a3d04e70d1" defer></script>
-  <script src="/assets/modules.js?v=1f1ada1053"></script>
+  <script src="/assets/modules.js?v=7add69139a"></script>
 </body>
 </html>

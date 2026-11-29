@@ -12,6 +12,7 @@
  *
  * The callback talks to the browser, so it never shows JSON: it always redirects, with a short reason code (never text from the other network).
  */
+import { betaNetworkBlock } from '../lib/beta';
 import { networkEnabled, networkOff } from '../lib/networks';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -57,6 +58,8 @@ export const startHandler = (net: Network): PagesFunction<Env> => async ({ reque
   if (!configured(net, env)) return fail(503, `${LABEL[net]} is not set up on this server yet.`);
   const paused = await networkOff(env, net);   // switched off in /admin → Networks
   if (paused) return paused;
+  const betaLocked = await betaNetworkBlock(env, auth.userId, net);   // locked for Beta accounts in /admin → Beta
+  if (betaLocked) return betaLocked;
 
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;

@@ -17,6 +17,7 @@
  * apart by the "https://" prefix.
  */
 import { tagLinks } from '../lib/utm';
+import { betaNetworkBlock } from '../lib/beta';
 import { networkInfo, pausedNetworks } from '../lib/networks';
 import type { D1PreparedStatement, PagesFunction } from '@cloudflare/workers-types';
 import type { ChannelRow, ChannelType, Env } from '../../../types';
@@ -152,6 +153,10 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
   const paused = new Set(await pausedNetworks(env));   // only what the admin switched off; networks without code keep behaving as before
   for (const ch of owned) {
     if (paused.has(ch.type)) return bad(failCode(409, 'network_disabled', `${networkInfo(ch.type)?.name ?? ch.type} is switched off right now, so nothing can be scheduled to it. Try again later.`));
+  }
+  for (const type of new Set(owned.map((ch) => ch.type))) {
+    const locked = await betaNetworkBlock(env, userId, type);   // locked for Beta accounts in /admin → Beta
+    if (locked) return bad(locked);
   }
 
   // ── per-platform limits

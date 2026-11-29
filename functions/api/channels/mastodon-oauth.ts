@@ -20,6 +20,7 @@ import { fail, isRecord, json, readJson } from '../lib/http';
 import { sha256Hex } from '../lib/session';
 import { bump, clientIp, retryAfter } from '../lib/throttle';
 import { checkChannelQuota } from '../lib/catalog';
+import { betaNetworkBlock } from '../lib/beta';
 import { networkEnabled, networkOff } from '../lib/networks';
 import { appFor, authorizeUrl, exchangeCode, findDuplicateMastodonChannel, normalizeInstance, readAccount } from './mastodon';
 
@@ -37,6 +38,8 @@ export const handleMastodonStart: PagesFunction<Env> = async ({ request, env }) 
   if (!auth.ok) return auth.response;
   const paused = await networkOff(env, 'mastodon');   // switched off in /admin → Networks
   if (paused) return paused;
+  const betaLocked = await betaNetworkBlock(env, auth.userId, 'mastodon');   // locked for Beta accounts in /admin → Beta
+  if (betaLocked) return betaLocked;
   if (!env.ENCRYPTION_KEY || env.ENCRYPTION_KEY.length < 32) {
     console.error('ENCRYPTION_KEY is missing or shorter than 32 characters');
     return fail(500, 'Server is not configured correctly');

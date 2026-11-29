@@ -8,7 +8,7 @@
     try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur || 'USD', minimumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100); }
     catch (e) { return '$' + (c / 100).toFixed(2); }
   }
-  function card(p, interval) {
+  function card(p, interval, beta) {   // beta: Beta mode (admin → Beta), every pay button says "Public in Beta"
     var yearly = interval === 'year' && p.yearlyPriceCents && p.interval !== 'year';
     var cents = yearly ? p.yearlyPriceCents : p.priceCents;
     var per = cents > 0 ? '/ ' + (yearly || p.interval === 'year' ? 'year' : 'month') : '';
@@ -19,7 +19,7 @@
     var btn = p.highlight ? 'bg-white text-[#010101] hover:opacity-90' : 'bg-white/10 text-white hover:bg-white/20';
     var cta = p.buyable ? '<a href="' + href + '" class="block w-full rounded-full px-6 py-3 text-center text-sm font-semibold transition ' + btn + '">' + esc(p.ctaLabel) + '</a>'
       : p.id === 'free' ? '<a href="/login" class="block w-full rounded-full bg-white/10 px-6 py-3 text-center text-sm font-semibold text-white transition hover:bg-white/20">Start free</a>'
-      : '<span class="block w-full cursor-default rounded-full bg-white/5 px-6 py-3 text-center text-sm font-semibold text-white/40">' + (p.comingSoon ? 'Coming soon' : 'Opens soon') + '</span>';
+      : '<span class="block w-full cursor-default rounded-full bg-white/5 px-6 py-3 text-center text-sm font-semibold text-white/40">' + (beta ? 'Public in Beta' : p.comingSoon ? 'Coming soon' : 'Opens soon') + '</span>';
     return '<div class="glass-d card relative flex flex-col' + (p.highlight ? ' ring-1 ring-white/30' : '') + '">' + badge +
       '<div class="flex items-center justify-between gap-3"><p class="eyebrow">' + esc(p.name) + '</p>' + soon + '</div>' +
       '<div class="mt-4 flex items-end gap-2">' + was + '<span class="pixel text-5xl leading-none">' + esc(fmt(cents, p.currency)) + '</span><span class="pb-1 text-sm text-white/50">' + per + '</span></div>' +

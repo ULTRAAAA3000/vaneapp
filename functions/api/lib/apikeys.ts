@@ -13,12 +13,14 @@
  *     if (!auth.ok) return auth.response;
  */
 import type { Env, KeyMode, KeyScope } from '../../../types';
+import { betaBlock } from './beta';
 import { failCode } from './http';
 import {
   INTEGRATION_NAMES, inferIntegration, integrationDisabled, isIntegrationId, isMissingSchema, mcpClientOf, mcpOuterOf, opOf, rememberAuth,
   recordApiUse, rememberMcpKey, type IntegrationId,
 } from './integrations';
 import { apiAllowed, refreshPlanSpecs, resolveSubscription, type Subscription, type SubscriptionRow } from './plans';
+import { moduleOfPath } from './modules';
 import { bump, clientIp, retryAfter } from './throttle';
 import { loadVideoSubscription, videoEngineRequired } from './videoplans';
 
@@ -233,6 +235,10 @@ export async function requireApiKey(request: Request, env: Env, need: KeyScope):
       response: failCode(403, 'integration_disabled', `The ${INTEGRATION_NAMES[integration]} integration is switched off for the moment. Try again later.`),
     };
   }
+  // Locked for Beta accounts in /admin → Beta: the integration the request came from, and the module the path belongs to.
+  const moduleId = moduleOfPath(new URL(request.url).pathname);
+  const betaRefused = (await betaBlock(env, row.user_id, `integration:${integration}`, sub)) ?? (moduleId ? await betaBlock(env, row.user_id, `module:${moduleId}`, sub) : null);
+  if (betaRefused) return { ok: false, response: betaRefused };
   // A request made by the MCP endpoint is counted once, as the tool call (mcp.ts), not once per inner REST call.
   rememberAuth(request, { userId: row.user_id, keyId: row.id, integration });
   if (outer) rememberMcpKey(outer, row.id);

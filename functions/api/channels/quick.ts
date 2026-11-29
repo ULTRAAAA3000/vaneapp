@@ -13,6 +13,7 @@
  *
  * This file only exports handlers/helpers (route files: ./quick/start.ts, ./quick/status.ts).
  */
+import { betaNetworkBlock } from '../lib/beta';
 import { networkOff } from '../lib/networks';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -57,6 +58,8 @@ export const handleQuickStart: PagesFunction<Env> = async ({ request, env }) => 
   if (!quickConnectAvailable(env)) return fail(503, NOT_AVAILABLE);
   const paused = await networkOff(env, 'telegram');   // switched off in /admin → Networks
   if (paused) return paused;
+  const betaLocked = await betaNetworkBlock(env, auth.userId, 'telegram');   // locked for Beta accounts in /admin → Beta
+  if (betaLocked) return betaLocked;
 
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;

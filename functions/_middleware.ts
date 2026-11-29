@@ -16,6 +16,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../types';
 import { fail, failCode } from './api/lib/http';
+import { betaModuleBlock } from './api/lib/beta';
 import { disabledModules, moduleOfPath } from './api/lib/modules';
 import { productUrl, siteOf } from './api/lib/hosts';
 import { clientOf } from './api/lib/guard';
@@ -99,6 +100,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const module = moduleOfPath(url.pathname);
       if (module && (await disabledModules(context.env)).includes(module)) {
         return withApiHeaders(failCode(503, 'module_disabled', 'This module is not available right now. Please check back later.', { module }));
+      }
+      if (module) {
+        const locked = await betaModuleBlock(context.env, context.request, module);   // locked for Beta accounts in /admin → Beta
+        if (locked) return withApiHeaders(locked);
       }
     }
     const res = await route(context);

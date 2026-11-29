@@ -67,12 +67,13 @@
     return '<div class="flex items-baseline justify-between gap-4"><dt class="text-white/55">' + label + (note ? ' <span class="text-white/35">' + esc(note) + '</span>' : '') + '</dt><dd class="font-medium text-white">' + esc(value) + '</dd></div>';
   }
 
+  var beta = false;   // Beta mode (admin → Beta): every pay button says "Public in Beta"
   function cta(p) {
     var cls = 'mt-5 block w-full rounded-full px-6 py-3 text-center text-sm font-semibold ';
     var label = esc(p.ctaLabel || 'Get started');
     if (p.id === 'free' || !live) return '<a href="/login?mode=register" class="' + cls + 'bg-white text-[#010101] transition-opacity hover:opacity-90">' + label + '</a>';
     if (p.buyable) return '<a href="/checkout?plan=' + encodeURIComponent(p.id) + '" class="' + cls + 'bg-white text-[#010101] transition-opacity hover:opacity-90">' + label + '</a>';
-    return '<span class="' + cls + 'cursor-default bg-white/5 text-white/40">Opens soon</span>';
+    return '<span class="' + cls + 'cursor-default bg-white/5 text-white/40">' + (beta ? 'Public in Beta' : 'Opens soon') + '</span>';
   }
 
   function render() {
@@ -109,6 +110,6 @@
 
   fetch('/api/plans')
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) { if (d && d.ok && d.plans && d.plans.length) { plans = d.plans; live = true; render(); } })
+    .then(function (d) { if (d && d.ok && d.plans && d.plans.length) { plans = d.plans; live = true; beta = d.beta === true; render(); } })
     .catch(function () { /* offline or blocked: the fallback prices stay */ });
 })();

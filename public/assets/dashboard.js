@@ -188,6 +188,16 @@
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* address bar left as it is */ }
   }
 
+  // ───────────────────────── Beta plan ─────────────────────────
+  var fmtBetaEnd = function (ts) { return new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }); };
+  function renderBetaBanner() {
+    var b = S.beta, el = $('betaBanner');
+    if (!b || !el) return;
+    el.textContent = 'You are on the Beta plan: Vane is free for you while it is in Beta. ' +
+      (b.endsAt ? 'It runs until ' + fmtBetaEnd(b.endsAt) + ' (' + b.daysLeft + (b.daysLeft === 1 ? ' day' : ' days') + ' left).' : 'It has no end date.');
+    el.hidden = false;
+  }
+
   // ───────────────────────── boot ─────────────────────────
   async function boot() {
     var me = await Vane.api('GET', '/api/auth/me'); // 401 → /login
@@ -204,6 +214,12 @@
     NET.pinterest.ready = !!feats.pinterest;
     // networks the admin switched off (/admin → Networks): shown as paused and cannot be connected
     (feats.pausedNetworks || []).forEach(function (k) { if (NET[k]) { NET[k].ready = false; NET[k].paused = true; } });
+    // the Beta plan (/admin → Beta): the banner with the days left, and the networks it does not include
+    S.beta = me.data.beta && me.data.beta.active ? me.data.beta : null;
+    if (S.beta) {
+      S.beta.locked.forEach(function (key) { var k = key.indexOf('network:') === 0 ? key.slice(8) : ''; if (NET[k]) { NET[k].ready = false; NET[k].paused = true; NET[k].beta = true; } });
+      renderBetaBanner();
+    }
 
     var display = S.user.name || S.user.email.split('@')[0];
     $('userEmail').textContent = S.user.email;
@@ -709,8 +725,8 @@
       var n = NET[k];
       return '<button type="button" class="net-card" data-net="' + k + '"' + (n.ready ? '' : ' disabled') + '>' +
         '<span class="net-tile ' + n.tile + '">' + netIcon(k, 'h-5 w-5') + '</span>' +
-        '<span class="min-w-0 flex-1"><span class="block text-sm font-semibold">' + esc(n.name) + '</span><span class="block truncate text-xs text-white/45">' + esc(n.ready ? n.blurb : n.paused ? 'Switched off for now' : 'Not open yet') + '</span></span>' +
-        (n.ready ? '' : '<span class="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/50">' + (n.paused ? 'Paused' : 'Soon') + '</span>') +
+        '<span class="min-w-0 flex-1"><span class="block text-sm font-semibold">' + esc(n.name) + '</span><span class="block truncate text-xs text-white/45">' + esc(n.ready ? n.blurb : n.beta ? 'Not included in the Beta plan' : n.paused ? 'Switched off for now' : 'Not open yet') + '</span></span>' +
+        (n.ready ? '' : '<span class="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/50">' + (n.beta ? 'Not in Beta' : n.paused ? 'Paused' : 'Soon') + '</span>') +
       '</button>';
     }).join('');
   }
@@ -1591,7 +1607,8 @@
     var u = S.usage, html =
       '<div class="flex items-start justify-between gap-3">' +
         '<div><div class="text-xs font-medium uppercase tracking-widest text-white/40">Your plan</div>' +
-        '<div class="mt-1 text-base font-semibold">' + esc(u.plan.label) + '</div></div>' +
+        '<div class="mt-1 text-base font-semibold">' + esc(u.plan.label) + '</div>' +
+        (u.plan.id === 'beta' && !u.plan.lapsed ? '<div class="mt-0.5 text-xs text-emerald-200">' + (u.plan.currentPeriodEnd ? 'Beta runs until ' + fmtBetaEnd(u.plan.currentPeriodEnd) : 'Beta, no end date') + '</div>' : '') + '</div>' +
         '<a href="' + esc(Vane.siteHome()) + '#pricing" class="shrink-0 text-xs text-white/45 underline underline-offset-4 transition-colors hover:text-white">Compare plans</a>' +
       '</div>';
 
