@@ -900,7 +900,7 @@
     if (ch === 0) return '<span class="text-white/45">±0%</span>';
     return '<span class="' + (ch > 0 ? 'text-emerald-300' : 'text-red-300') + '">' + (ch > 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '%</span>';
   }
-  var INT_STATE = { live: ['Live', 'ok'], partial: ['Works through the API', 'info'], planned: ['Planned', ''], paused: ['Paused', 'bad'] };
+  var INT_STATE = { live: ['Live', 'ok'], partial: ['Works through the API', 'info'], planned: ['Coming soon', ''], paused: ['Paused', 'bad'] };
   var INT_ACTIVITY = { active: ['Active', 'ok'], idle: ['Idle: no use in 7 days', 'warn'], none: ['No traffic yet', ''] };
 
   function intCard(i, days, listingOptions) {
