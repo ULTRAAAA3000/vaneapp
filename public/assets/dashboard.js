@@ -192,9 +192,10 @@
   var fmtBetaEnd = function (ts) { return new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }); };
   function renderBetaBanner() {
     var b = S.beta, el = $('betaBanner');
-    if (!b || !el) return;
-    el.textContent = 'You are on the Beta plan: Vane is free for you while it is in Beta. ' +
-      (b.endsAt ? 'It runs until ' + fmtBetaEnd(b.endsAt) + ' (' + b.daysLeft + (b.daysLeft === 1 ? ' day' : ' days') + ' left).' : 'It has no end date.');
+    if (!el || (!b && !S.earlyBird)) return;
+    el.textContent = (b ? 'You are on the Beta plan: Vane is free for you while it is in Beta. ' +
+      (b.endsAt ? 'It runs until ' + fmtBetaEnd(b.endsAt) + ' (' + b.daysLeft + (b.daysLeft === 1 ? ' day' : ' days') + ' left). ' : 'It has no end date. ') : '') +
+      (S.earlyBird ? (b ? 'And ' : 'You ') + 'keep the Early Bird price for life: ' + S.earlyBird + '% off every plan when you upgrade.' : '');
     el.hidden = false;
   }
 
@@ -216,10 +217,9 @@
     (feats.pausedNetworks || []).forEach(function (k) { if (NET[k]) { NET[k].ready = false; NET[k].paused = true; } });
     // the Beta plan (/admin → Beta): the banner with the days left, and the networks it does not include
     S.beta = me.data.beta && me.data.beta.active ? me.data.beta : null;
-    if (S.beta) {
-      S.beta.locked.forEach(function (key) { var k = key.indexOf('network:') === 0 ? key.slice(8) : ''; if (NET[k]) { NET[k].ready = false; NET[k].paused = true; NET[k].beta = true; } });
-      renderBetaBanner();
-    }
+    S.earlyBird = me.data.earlyBird || 0;   // a Beta tester's lifetime discount at checkout, in percent (0 = none)
+    if (S.beta) S.beta.locked.forEach(function (key) { var k = key.indexOf('network:') === 0 ? key.slice(8) : ''; if (NET[k]) { NET[k].ready = false; NET[k].paused = true; NET[k].beta = true; } });
+    renderBetaBanner();
 
     var display = S.user.name || S.user.email.split('@')[0];
     $('userEmail').textContent = S.user.email;

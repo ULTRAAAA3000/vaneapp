@@ -42,16 +42,21 @@ export const publicInBeta = async (env: Env): Promise<boolean> => (await getSett
 /** A plan the checkout can sell right now. */
 export const isBuyable = (p: Plan): boolean => p.isActive && !p.comingSoon && p.id !== 'free' && p.priceCents > 0;
 
-export function quote(plan: Plan, interval: Interval): { ok: true; amountCents: number; interval: Interval } | { ok: false; error: string } {
+/** A price with the Early Bird percentage taken off (a Beta tester's price); never below 1 cent for a price that is not free. */
+export const earlyBirdCents = (cents: number, percent: number): number =>
+  percent > 0 && cents > 0 ? Math.max(1, Math.round((cents * (100 - percent)) / 100)) : cents;
+
+/** What `plan` costs for `interval`; `percent` is the buyer's Early Bird discount (a Beta tester, see lib/beta.ts), 0 for everybody else. */
+export function quote(plan: Plan, interval: Interval, percent = 0): { ok: true; amountCents: number; interval: Interval } | { ok: false; error: string } {
   if (!isBuyable(plan)) return { ok: false, error: 'This plan is not on sale yet.' };
   if (plan.interval === 'once') return { ok: false, error: 'This plan cannot be bought online yet.' };
   if (interval === 'year') {
-    if (plan.interval === 'year') return { ok: true, amountCents: plan.priceCents, interval: 'year' };
+    if (plan.interval === 'year') return { ok: true, amountCents: earlyBirdCents(plan.priceCents, percent), interval: 'year' };
     if (!plan.yearlyPriceCents) return { ok: false, error: 'This plan has no yearly price.' };
-    return { ok: true, amountCents: plan.yearlyPriceCents, interval: 'year' };
+    return { ok: true, amountCents: earlyBirdCents(plan.yearlyPriceCents, percent), interval: 'year' };
   }
-  if (plan.interval === 'year') return { ok: true, amountCents: plan.priceCents, interval: 'year' };
-  return { ok: true, amountCents: plan.priceCents, interval: 'month' };
+  if (plan.interval === 'year') return { ok: true, amountCents: earlyBirdCents(plan.priceCents, percent), interval: 'year' };
+  return { ok: true, amountCents: earlyBirdCents(plan.priceCents, percent), interval: 'month' };
 }
 
 export function addInterval(from: number, interval: Interval): number {

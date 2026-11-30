@@ -67,6 +67,17 @@
     var typed = ($('email').value || '').trim();
     if (typed) { e.preventDefault(); location.assign('/reset?email=' + encodeURIComponent(typed)); }   // carry the address over
   });
+  // Beta mode (admin → Beta): the sign-up form says what a new account gets. Nothing is shown unless the server reports an offer.
+  var betaOffer = null;
+  function paintBetaOffer(o) {
+    betaOffer = o && (o.days || o.percent) ? o : null;
+    if (!betaOffer) { $('betaPromo').hidden = true; return; }
+    $('betaPromoTitle').textContent = betaOffer.days && betaOffer.percent ? 'Join the Beta: ' + betaOffer.days + ' days free and a lifetime Early Bird discount.'
+      : betaOffer.days ? 'Join the Beta: ' + betaOffer.days + ' days of everything, free.' : 'Join the Beta and lock in a lifetime Early Bird discount.';
+    $('betaPromoText').textContent = (betaOffer.days ? 'Create your account now and get the full Pro experience free for ' + betaOffer.days + ' days. ' : '') +
+      (betaOffer.percent ? 'Beta testers keep ' + betaOffer.percent + '% off every plan for as long as they stay, once payments open. This offer is only for accounts created during the Beta.' : '');
+    $('betaPromo').hidden = mode !== 'register';
+  }
   function setMode(next) {
     mode = next;
     var reg = mode === 'register';
@@ -80,6 +91,7 @@
     $('sub').textContent = reg
       ? (studio ? 'One account for Vane Post and Vane Studio. You will land in Studio.' : 'Connect a channel and schedule your first post in a minute.')
       : (studio ? 'Sign in to your video library.' : 'Sign in to schedule your next post.');
+    $('betaPromo').hidden = !(reg && betaOffer);   // Beta mode is on: only the sign-up form carries the offer
     $('nameRow').classList.toggle('hidden', !reg);
     $('meter').classList.toggle('hidden', !reg);
     $('birthRow').classList.toggle('hidden', !reg);
@@ -91,6 +103,7 @@
   }
   $('tabLogin').addEventListener('click', function () { setMode('login'); });
   $('tabRegister').addEventListener('click', function () { setMode('register'); });
+  fetch('/api/plans').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { if (d && d.ok) paintBetaOffer(d.betaOffer); }).catch(function () {});
   paintProduct();
   setMode(new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login');
 

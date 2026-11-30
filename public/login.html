@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css?v=3d5e6aaa21" />
+  <link rel="stylesheet" href="/assets/site.css?v=af13941cde" />
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
 </head>
 
@@ -81,6 +81,13 @@
               <span id="seg" class="absolute bottom-1 left-1 top-1 w-[calc(50%-0.25rem)] rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]" aria-hidden="true"></span>
               <button type="button" id="tabLogin" role="tab" aria-selected="true" class="relative z-10 rounded-full py-2 text-sm font-semibold transition-colors">Sign in</button>
               <button type="button" id="tabRegister" role="tab" aria-selected="false" class="relative z-10 rounded-full py-2 text-sm font-semibold transition-colors">Create account</button>
+            </div>
+
+            <!-- Beta mode on (admin → Beta): the offer for people who create an account now, filled by assets/auth.js from /api/plans → betaOffer -->
+            <div id="betaPromo" hidden class="mt-6 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 p-4">
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-emerald-300">Public in Beta</p>
+              <p id="betaPromoTitle" class="mt-1 text-base font-semibold leading-snug"></p>
+              <p id="betaPromoText" class="mt-1.5 text-sm leading-relaxed text-white/70"></p>
             </div>
 
             <h2 id="title" class="mt-7 text-2xl font-semibold tracking-tight">Welcome back</h2>
@@ -183,7 +190,7 @@
   </div>
 
   <script src="/assets/vane.js?v=a2c867edc4"></script>
-  <script src="/assets/auth.js?v=1c019a70c8"></script>
+  <script src="/assets/auth.js?v=7b6232b954"></script>
   <script src="/assets/track.js?v=a3d04e70d1" defer></script>
 </body>
 </html>

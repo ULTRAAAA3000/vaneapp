@@ -337,6 +337,7 @@
               '<div class="text-xs text-white/45">' + (a2.active ? (a2.endsAt ? 'until ' + esc(when(a2.endsAt)) : 'no end date') + (a2.provider === 'manual' ? ' · given by hand' : a2.provider ? ' · paid · ' + esc(a2.provider) : '') : 'Not active.') + '</div></div>' +
               '<div class="flex gap-2">' + (a2.active ? '<button class="btn btn-danger btn-sm" type="button" data-product="' + k[0] + '" data-on="0">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="button" data-product="' + k[0] + '" data-on="1">' + (a2.active ? 'Renew' : 'Switch on') + '</button></div></div>';
           }).join('') +
+          earlyBirdRow(d.earlyBird || {}) +
           '<div class="flex flex-wrap items-center justify-between gap-2"><div><span class="font-medium">API add-on</span> ' + (d.plan.apiAddon ? tag('active', 'ok') : tag('off')) + '<div class="text-xs text-white/45">Needs an active Pro plan.</div></div>' +
             '<button class="btn ' + (d.plan.apiAddon ? 'btn-danger' : 'btn-white') + ' btn-sm" type="button" data-api="' + (d.plan.apiAddon ? '0' : '1') + '">' + (d.plan.apiAddon ? 'Switch off' : 'Switch on') + '</button></div>' +
           '<div class="grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-3">' + field('xDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
@@ -372,7 +373,8 @@
         var b = e.target.closest('button'); if (!b) return;
         var req = b.dataset.product
           ? { action: 'access', userId: id, product: b.dataset.product, enabled: b.dataset.on === '1', days: $('xDays').value.trim() ? Number($('xDays').value.trim()) : null }
-          : b.dataset.api ? { action: 'api_addon', userId: id, enabled: b.dataset.api === '1' } : null;
+          : b.dataset.api ? { action: 'api_addon', userId: id, enabled: b.dataset.api === '1' }
+          : b.dataset.early ? { action: 'earlybird', userId: id, enabled: b.dataset.early === '1' } : null;
         if (!req) return;
         call('POST', '/api/admin/users', req).then(function (g) { if (g.ok) { Vane.toast('ok', 'Done.'); openUser(id); } else Vane.toast('err', g.error); });
       });
@@ -841,6 +843,13 @@
     });
   };
 
+  // The Early Bird price of a Beta tester, as a row in the user detail (admin → Beta sets the percentage)
+  function earlyBirdRow(eb) {
+    var note = eb.active ? esc(eb.percent) + '% off at checkout, for life' + (eb.source === 'signup' ? ' · registered during Beta' : ' · given by hand') : eb.since ? 'Switched off for this account.' : 'Not a Beta tester.';
+    return '<div class="flex flex-wrap items-center justify-between gap-2"><div><span class="font-medium">Early Bird price</span> ' + (eb.active ? tag('active', 'ok') : tag('off')) + '<div class="text-xs text-white/45">' + note + '</div></div>' +
+      '<button class="btn ' + (eb.active ? 'btn-danger' : 'btn-white') + ' btn-sm" type="button" data-early="' + (eb.active ? '0' : '1') + '">' + (eb.active ? 'Switch off' : 'Switch on') + '</button></div>';
+  }
+
   // ── Beta: the free plan of the test period. Its numbers live in Plans (row "Beta"); here: the switch, how long it lasts, and what it may use
   var BETA_PRESETS = [[30, '1 month'], [60, '2 months'], [90, '3 months']];
   VIEWS.beta = function (seq) {
@@ -860,6 +869,10 @@
           card('Beta mode',
             row('Beta mode', 'On: pay buttons say “Public in Beta”, checkout is closed, and every new account gets the Beta plan automatically. Off: nothing is taken away, Beta accounts keep their plan until it ends.',
               '<button type="button" class="switch" role="switch" data-act="beta-toggle" aria-checked="' + b.settings.enabled + '" aria-label="Beta mode"></button>') +
+            row('Early Bird for new Beta testers', 'On: everyone who registers while Beta mode is on becomes a Beta tester and keeps the Early Bird price for life: the percentage below off every plan at checkout. Switching it off only stops NEW sign-ups from getting it. You can switch it off or on for one person in Users.',
+              '<button type="button" class="switch" role="switch" data-act="beta-early-toggle" aria-checked="' + b.settings.earlyBird + '" aria-label="Early Bird for new Beta testers"></button>') +
+            row('Early Bird discount', 'Percent off the plan price at checkout, monthly and yearly. Not applied to balance top-ups.',
+              '<div class="flex items-center justify-end gap-2"><input class="field !w-20 text-right" type="number" min="1" max="90" step="1" data-act="beta-pct-input" value="' + b.settings.discountPercent + '" aria-label="Percent off" /><span class="text-xs text-white/45">% off</span></div>') +
             row('How long Beta lasts', 'From sign-up, or from a grant in Users that leaves the days empty. When it ends the account falls back to the Free Trial.',
               '<div class="flex flex-wrap items-center justify-end gap-2">' + presets + '<input class="field !w-24 text-right" type="number" min="1" max="3650" step="1" data-act="beta-days-input" value="' + b.settings.days + '" aria-label="Days" /><span class="text-xs text-white/45">days</span></div>')) +
           groups.map(function (g) {
@@ -870,7 +883,7 @@
             ], b.features.filter(function (f) { return f.group === g; })));
           }).join('') +
         '</div><div class="space-y-4">' +
-          card('Beta plan', '<p class="text-sm leading-relaxed text-white/60"><b class="text-white">' + num(b.accounts) + '</b> accounts are on Beta right now.</p>' +
+          card('Beta plan', '<p class="text-sm leading-relaxed text-white/60"><b class="text-white">' + num(b.accounts) + '</b> accounts are on Beta right now, and <b class="text-white">' + num(b.holders) + '</b> hold the Early Bird price.</p>' +
             '<p class="mt-3 text-sm leading-relaxed text-white/60">Posts a month, API posts, AI credits, channels, storage and extra-use prices are set like any other plan: <a class="underline" href="#plans">Plans → Beta</a>. Set the API posts to 0 and API access to 0 to close the API for Beta accounts.</p>' +
             '<p class="mt-3 text-sm leading-relaxed text-white/60">A locked feature answers a Beta account with “not included in the Beta plan” (HTTP 403). Everybody else is unaffected.</p>') +
         '</div></div>');
@@ -1233,6 +1246,8 @@
       call('PUT', '/api/admin/integrations?id=' + encodeURIComponent(intField.dataset.id), intBody).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); });
       return;
     }
+    var betaPct = e.target.closest('[data-act="beta-pct-input"]');
+    if (betaPct) { putBeta({ discountPercent: Math.round(Number(betaPct.value)) }, 'Saved.'); return; }
     var betaDays = e.target.closest('[data-act="beta-days-input"]');
     if (betaDays) { putBeta({ days: Math.round(Number(betaDays.value)) }, 'Saved.'); return; }
     var el = e.target.closest('[data-act="num"]');
@@ -1279,6 +1294,7 @@
       if (betaOn) confirmBox('Switch <b>Beta mode</b> on? Every pay button will say “Public in Beta”, checkout closes, and each new account gets the Beta plan for ' + S.beta.settings.days + ' days.', 'Switch on', function () { putBeta({ enabled: true }, 'Beta mode is on.'); });
       else putBeta({ enabled: false }, 'Beta mode is off.');
     }
+    else if (a === 'beta-early-toggle') putBeta({ earlyBird: el.getAttribute('aria-checked') !== 'true' }, el.getAttribute('aria-checked') !== 'true' ? 'New Beta testers get the Early Bird price.' : 'New Beta testers no longer get the Early Bird price.');
     else if (a === 'beta-days') putBeta({ days: Number(el.dataset.days) }, 'Beta now lasts ' + el.dataset.days + ' days.');
     else if (a === 'beta-lock') {
       var open = el.getAttribute('aria-checked') !== 'true';   // the switch says "allowed"

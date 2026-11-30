@@ -1,6 +1,7 @@
 /**
- * GET /api/admin/beta   → { settings: { enabled, days }, features: [{ key, kind, id, name, group, about, locked }], plan, accounts }
- * PUT /api/admin/beta   { enabled?, days?, locked? }   Beta mode on/off, how many days a Beta plan lasts, and the keys the Beta plan does NOT include
+ * GET /api/admin/beta   → { settings: { enabled, days, earlyBird, discountPercent }, features: [{ key, kind, id, name, group, about, locked }], plan, accounts, holders }
+ * PUT /api/admin/beta   { enabled?, days?, earlyBird?, discountPercent?, locked? }   Beta mode on/off, how many days a Beta plan lasts, whether new sign-ups become
+ *                       Beta testers with the Early Bird price (and how many percent off), and the keys the Beta plan does NOT include
  *
  * The plan's own numbers (prices, posts, API posts, AI credits, channels, storage, overage) are edited in /admin → Plans, row "beta".
  * What this screen adds is the switch, the length and the lock list (see lib/beta.ts). Nothing is deleted by switching Beta mode off.
@@ -25,9 +26,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     .prepare(`SELECT COUNT(*) n FROM subscriptions WHERE plan = ?1 AND status = 'active' AND (current_period_end IS NULL OR current_period_end > ?2)`)
     .bind(BETA_PLAN_ID, now)
     .first<{ n: number }>();
+  const holders = await env.DB.prepare('SELECT COUNT(*) n FROM beta_testers WHERE revoked_at IS NULL').first<{ n: number }>().catch(() => null);   // no table yet: nobody
   return json({
     ok: true,
-    settings: { enabled: s.beta_mode, days: s.beta_days },
+    settings: { enabled: s.beta_mode, days: s.beta_days, earlyBird: s.beta_earlybird, discountPercent: s.beta_discount_percent },
+    holders: holders?.n ?? 0,
     features: betaFeatures().map((f) => ({ ...f, locked: locked.has(f.key) })),
     plan: plan ? { exists: true, name: plan.name, active: plan.isActive, limits: plan.limits } : { exists: false, name: 'Beta', active: false, limits: {} },
     accounts: count?.n ?? 0,
@@ -50,6 +53,14 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (b.days !== undefined) {
     if (typeof b.days !== 'number' || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650) return fail(400, 'days must be a whole number from 1 to 3650.');
     patch.beta_days = b.days;
+  }
+  if (b.earlyBird !== undefined) {
+    if (typeof b.earlyBird !== 'boolean') return fail(400, 'earlyBird must be true or false.');
+    patch.beta_earlybird = b.earlyBird;
+  }
+  if (b.discountPercent !== undefined) {
+    if (typeof b.discountPercent !== 'number' || !Number.isInteger(b.discountPercent) || b.discountPercent < 1 || b.discountPercent > 90) return fail(400, 'discountPercent must be a whole number from 1 to 90.');
+    patch.beta_discount_percent = b.discountPercent;
   }
   if (b.locked !== undefined) {
     const valid = new Set(betaFeatures().map((f) => f.key));

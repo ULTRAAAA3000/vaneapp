@@ -8,6 +8,7 @@
  *        balance { userId, amountUsd, note? }       put money on the prepaid balance by hand (a gift, a refund paid outside the card), or take it away (negative); never below 0
  *        ai_pass { userId, enabled, days?, note? }   switch the AI Pass (monthly AI credits, any plan) on or off for one account
  *        access  { userId, product: 'studio'|'analytics', enabled, days?, note? }   switch Vane Studio or Vane Analytics Pro on or off alone, next to any plan
+ *        earlybird { userId, enabled }               the Beta tester's Early Bird price (a percentage off at checkout, set in /admin → Beta) on or off for one account
  *        api_addon { userId, enabled }               the API add-on on top of an active Pro plan
  *        storage { userId, mb, note? }               the library allowance of one account in MB (mb empty = follow the plan again)
  *        revoke  { userId }                         end their plan now (they fall back to the Free Trial)
@@ -18,7 +19,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { audit, requireAdmin } from '../lib/admin';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
-import { BETA_PLAN_ID } from '../lib/beta';
+import { BETA_PLAN_ID, earlyBirdOf, setEarlyBird } from '../lib/beta';
 import { getPlan, listPlans } from '../lib/catalog';
 import { getSettings } from '../lib/settings';
 import { specOf } from '../lib/plans';
@@ -91,6 +92,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       user,
       plan: { id: sub.plan, name: spec.label, apiAddon: sub.apiAddon, overageEnabled: sub.overageEnabled, status: sub.status, lapsed: sub.lapsed, endsAt: sub.currentPeriodEnd, provider: (d[0].results[0] as { provider?: string } | undefined)?.provider ?? null },
       aiPass: await loadAiPass(env, id, now),
+      earlyBird: { ...(await earlyBirdOf(env, id)), percent: (await getSettings(env)).beta_discount_percent },
       storage: { ...(await libraryUsage(env, id)), ownMb: await userStorageMb(env, id), planMb: typeof spec.storageMb === 'number' ? spec.storageMb : null },
       access: await loadAccess(env, id, now),
       subscription: d[0].results[0] ?? null, usage: await usageSummary(env, id, sub), channels: d[1].results,
@@ -295,6 +297,21 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       throw err;
     }
     await audit(env, request, b.enabled ? `user.${b.product}_on` : `user.${b.product}_off`, user.email, { days, note: typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null });
+    return json({ ok: true });
+  }
+
+  if (b.action === 'earlybird') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    if (typeof b.enabled !== 'boolean') return fail(400, 'enabled must be true or false.');
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    try {
+      await setEarlyBird(env, b.userId, b.enabled, 'admin', now);
+    } catch (err) {
+      if (isMissingTable(err)) return fail(409, 'This database has no beta_testers table yet. Run schema.sql once (npm run db:remote).');
+      throw err;
+    }
+    await audit(env, request, b.enabled ? 'user.earlybird_on' : 'user.earlybird_off', user.email);
     return json({ ok: true });
   }
 

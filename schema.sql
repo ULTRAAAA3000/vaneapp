@@ -357,6 +357,15 @@ INSERT OR IGNORE INTO plans (id, name, tagline, price_cents, features, limits, c
 INSERT OR IGNORE INTO plans (id, kind, name, tagline, price_cents, limits, is_active, sort) VALUES
   ('api-addon', 'addon', 'Need the dashboard and the API?', 'Add the API to Pro for {price} a month. It adds 180 API posts and keeps Pro’s low overage rates.', 499,
    '{"apiPostsPerMonth":180}', 0, 50);
+-- Beta testers (functions/api/lib/beta.ts): who signed up while Beta mode was on and keeps the Early Bird price for life (a percentage off at
+-- checkout, set in /admin → Beta). One row per account; revoked_at is set when the admin switches it off for that person in /admin → Users.
+CREATE TABLE IF NOT EXISTS beta_testers (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  granted_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  source      TEXT    NOT NULL DEFAULT 'signup',            -- 'signup' (registered during Beta) or 'admin' (given by hand)
+  revoked_at  INTEGER                                       -- set = the Early Bird price is off for this person
+);
+
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
 -- in /admin → Plans like any other plan. Not on the price list (is_public 0) and price 0, so it can never be bought; it is given by hand in
 -- /admin → Users, and automatically at sign-up while Beta mode is on (/admin → Beta).

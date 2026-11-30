@@ -59,6 +59,7 @@ WITH expected(name, fix) AS (VALUES
   ('post_metrics', 'its CREATE TABLE in schema.sql'),
   ('channel_followers', 'its CREATE TABLE in schema.sql'),
   ('analytics_subscriptions', 'its CREATE TABLE in schema.sql'),
+  ('beta_testers', 'its CREATE TABLE in schema.sql'),
   ('analytics_reports', 'its CREATE TABLE in schema.sql'),
   ('analytics_bot', 'its CREATE TABLE in schema.sql'),
   ('analytics_bot_links', 'its CREATE TABLE in schema.sql'),

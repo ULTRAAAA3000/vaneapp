@@ -9,6 +9,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
+import { earlyBirdPercent } from '../lib/beta';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, EMAIL_RE } from '../lib/http';
 import { addonAllowed, billingEnabled, billingMethods, getPlan, previewActive, publicInBeta, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
 import { BALANCE_PLAN_ID, parseTopUpCents, topUpPlan } from '../lib/balance';
@@ -53,6 +54,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // A top-up is not a plan from the catalog: the amount comes from the buyer and is checked here ($10 to $500, whole dollars).
   let plan: Awaited<ReturnType<typeof getPlan>>;
   let q: ReturnType<typeof quote>;
+  let earlyBird = 0;
   if (b.planId === BALANCE_PLAN_ID) {
     const cents = parseTopUpCents(b.amountUsd);
     if (cents === null) return fail(400, 'Choose an amount in whole dollars, from $10 to $500.');
@@ -61,7 +63,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   } else {
     plan = typeof b.planId === 'string' ? await getPlan(env, b.planId) : null;
     if (!plan) return fail(404, 'Plan not found.');
-    q = quote(plan, interval);
+    earlyBird = await earlyBirdPercent(env, auth.userId);   // a Beta tester pays less, for life (admin → Beta)
+    q = quote(plan, interval, earlyBird);
   }
   if (!plan) return fail(404, 'Plan not found.');
   if (!q.ok) return fail(409, q.error);
@@ -109,6 +112,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     )
     .bind(id, auth.userId, plan.id, plan.name, q.interval, q.amountCents, method, mint, payMicro, JSON.stringify(record), now, now + PAY_WINDOW_SECONDS, plan.currency)
     .run();
+  if (earlyBird > 0) await env.DB.prepare('UPDATE orders SET note = ?2 WHERE id = ?1').bind(id, `Early Bird -${earlyBird}%`).run();
 
   if (method === 'monobank') {
     const origin = ((env.APP_URL ?? '').replace(/\/+$/, '') || new URL(request.url).origin);

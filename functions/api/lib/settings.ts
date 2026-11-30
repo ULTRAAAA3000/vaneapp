@@ -17,6 +17,8 @@ export interface Settings {
   ai_budget_usd: number;        // monthly budget for AI model calls, shown against the real spend in /admin → AI (0 = none)
   beta_mode: boolean;           // Beta mode (see lib/beta.ts): every pay button says "Public in Beta", nothing can be bought, new sign-ups get the Beta plan
   beta_days: number;            // how many days a Beta plan lasts (from sign-up, or from an admin grant that gives no number of days)
+  beta_earlybird: boolean;      // accounts created while Beta mode is on become Beta testers: they keep the Early Bird price (beta_discount_percent off) for life
+  beta_discount_percent: number; // the Early Bird price of a Beta tester, in percent off the plan's price at checkout
   beta_off: string;             // comma-separated keys of what the Beta plan does NOT include (module:<id>, integration:<id>, network:<id>), set in /admin → Beta
 }
 
@@ -36,6 +38,8 @@ export const DEFAULT_SETTINGS: Settings = {
   ai_budget_usd: 0,
   beta_mode: false,
   beta_days: 30,
+  beta_earlybird: true,
+  beta_discount_percent: 20,
   beta_off: '',
 };
 
@@ -46,6 +50,7 @@ const RANGES: Partial<Record<keyof Settings, [number, number, boolean?]>> = {
   auto_ban_hours: [1, 24 * 365],
   ai_budget_usd: [0, 1_000_000, true],
   beta_days: [1, 3650],
+  beta_discount_percent: [1, 90],
 };
 
 const TTL_MS = 15_000;

@@ -27,7 +27,8 @@
     var p = S.plan;
     $('planName').textContent = p.name;
     $('planTagline').textContent = (p.tagline || '').replace('{price}', fmt(p.priceCents, p.currency));
-    $('planBadge').textContent = p.badge || ''; $('planBadge').classList.toggle('hidden', !p.badge);
+    var badge = p.earlyBirdPercent ? 'Early Bird −' + p.earlyBirdPercent + '%' : p.badge || '';   // a Beta tester's lifetime price
+    $('planBadge').textContent = badge; $('planBadge').classList.toggle('hidden', !badge);
     $('planFeatures').innerHTML = (p.features || []).map(function (f) { return '<li class="flex gap-3"><span class="text-emerald-400">✓</span><span></span></li>'; }).join('');
     Array.prototype.forEach.call($('planFeatures').children, function (li, i) { li.lastChild.textContent = p.features[i]; });
     var yearly = p.interval !== 'year' && p.yearlyPriceCents;

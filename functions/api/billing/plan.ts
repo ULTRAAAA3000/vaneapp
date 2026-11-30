@@ -3,7 +3,9 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed } from '../lib/http';
 import { BALANCE_PLAN_ID, parseTopUpCents, topUpPlan } from '../lib/balance';
-import { billingEnabled, getPlan, isBuyable, previewActive, publicInBeta } from '../lib/billing';
+import { earlyBirdPercent } from '../lib/beta';
+import { requireUser } from '../lib/auth';
+import { billingEnabled, earlyBirdCents, getPlan, isBuyable, previewActive, publicInBeta } from '../lib/billing';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const q = new URL(request.url).searchParams;
@@ -15,12 +17,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const beta = await publicInBeta(env);   // Beta mode: nothing is for sale, the buttons say "Public in Beta"
   const preview = !beta && !billingEnabled(env) && (await previewActive(env, request));
   if (!p || (!p.isActive && !preview)) return fail(404, 'This plan does not exist or is not on sale.');
+  // A signed-in Beta tester sees (and pays) the Early Bird price: the plan's own price is shown struck through (not for a top-up)
+  const auth = p.id === BALANCE_PLAN_ID ? null : await requireUser(request, env);
+  const percent = auth?.ok ? await earlyBirdPercent(env, auth.userId) : 0;
+  const off = (c: number | null): number | null => (c !== null && percent > 0 ? earlyBirdCents(c, percent) : c);
   return json({
     ok: true,
     beta,
     plan: {
-      id: p.id, kind: p.kind, name: p.name, tagline: p.tagline, badge: p.badge, priceCents: p.priceCents, yearlyPriceCents: p.yearlyPriceCents,
-      comparePriceCents: p.comparePriceCents, currency: p.currency, interval: p.interval, features: p.features, ctaLabel: p.ctaLabel, buyable: preview || (!beta && billingEnabled(env) && isBuyable(p)),
+      id: p.id, kind: p.kind, name: p.name, tagline: p.tagline, badge: p.badge, priceCents: off(p.priceCents), yearlyPriceCents: off(p.yearlyPriceCents),
+      earlyBirdPercent: percent, comparePriceCents: percent > 0 ? p.priceCents : p.comparePriceCents, currency: p.currency, interval: p.interval, features: p.features, ctaLabel: p.ctaLabel, buyable: preview || (!beta && billingEnabled(env) && isBuyable(p)),
     },
   });
 };

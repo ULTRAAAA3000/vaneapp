@@ -8,6 +8,9 @@
  *                 Beta plan for settings.beta_days (see grantBetaOnSignup, called by both sign-up paths). Off: nothing is taken away,
  *                 Beta accounts keep their plan until it ends.
  *   The length    current_period_end of the subscription. When it passes, resolveSubscription() serves the Free Trial limits again.
+ *   Early Bird    a Beta tester (beta_testers row) pays settings.beta_discount_percent less at checkout, for life. The status is given at sign-up
+ *                 while Beta mode and settings.beta_earlybird are on, and the admin can switch it off or on for one account in /admin → Users.
+ *                 Switching the setting off only stops NEW sign-ups from getting it; accounts that have it keep it.
  *   The locks     settings.beta_off: what a Beta account may NOT use, one key per feature (module:<id>, integration:<id>, network:<id>).
  *                 They bind only accounts on the active Beta plan, never anybody else. Enforced in functions/_middleware.ts (modules
  *                 behind a session), lib/apikeys.ts (integrations and modules behind an API key) and the channel routes (networks).
@@ -112,13 +115,68 @@ export async function grantBeta(env: Env, userId: string, days: number, now = Ma
   return (r.meta?.changes ?? 0) > 0;
 }
 
-/** Called right after a new account is created: with Beta mode on, the account starts on the Beta plan. Never throws: sign-up must not fail over it. */
-export async function grantBetaOnSignup(env: Env, userId: string): Promise<boolean> {
+export interface EarlyBird { active: boolean; since: number | null; source: string | null }
+
+/** Does this account hold the Early Bird status? A database that has not been given the beta_testers table yet simply has nobody who does. */
+export async function earlyBirdOf(env: Env, userId: string): Promise<EarlyBird> {
   try {
-    const s = await getSettings(env);
-    return s.beta_mode ? await grantBeta(env, userId, s.beta_days) : false;
-  } catch (err) {
-    console.error('beta grant failed', err instanceof Error ? err.message : 'unknown');
+    const row = await env.DB.prepare('SELECT granted_at, source, revoked_at FROM beta_testers WHERE user_id = ?1').bind(userId).first<{ granted_at: number; source: string; revoked_at: number | null }>();
+    return row ? { active: row.revoked_at === null, since: row.granted_at, source: row.source } : { active: false, since: null, source: null };
+  } catch {
+    return { active: false, since: null, source: null };
+  }
+}
+
+/** The percentage off at checkout for this account: the admin's Early Bird percentage for a Beta tester, 0 for everybody else. */
+export async function earlyBirdPercent(env: Env, userId: string): Promise<number> {
+  return (await earlyBirdOf(env, userId)).active ? (await getSettings(env)).beta_discount_percent : 0;
+}
+
+/** Gives (or takes away, enabled = false) the Early Bird status of one account. A revoked account stays on record, so it is not given back by itself. */
+export async function setEarlyBird(env: Env, userId: string, enabled: boolean, source: 'signup' | 'admin', now = Math.floor(Date.now() / 1000)): Promise<void> {
+  await env.DB
+    .prepare(
+      `INSERT INTO beta_testers (user_id, granted_at, source, revoked_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(user_id) DO UPDATE SET revoked_at = excluded.revoked_at, source = excluded.source, granted_at = CASE WHEN excluded.revoked_at IS NULL THEN excluded.granted_at ELSE beta_testers.granted_at END`,
+    )
+    .bind(userId, now, source, enabled ? null : now)
+    .run();
+}
+
+/** What the sign-up form offers while Beta mode is on: the free days and the Early Bird percentage (0 = no discount); null = no offer. */
+export async function betaOffer(env: Env): Promise<{ days: number; percent: number } | null> {
+  const s = await getSettings(env);
+  if (!s.beta_mode) return null;
+  const plan = await getPlan(env, BETA_PLAN_ID);
+  const days = plan && plan.kind === 'plan' && plan.isActive ? s.beta_days : 0;
+  const percent = s.beta_earlybird ? s.beta_discount_percent : 0;
+  return days || percent ? { days, percent } : null;
+}
+
+/**
+ * Called right after a new account is created: with Beta mode on, the account starts on the Beta plan and, if the Early Bird setting is on,
+ * becomes a Beta tester. Never throws: sign-up must not fail over it. true = the Beta plan was given.
+ */
+export async function grantBetaOnSignup(env: Env, userId: string): Promise<boolean> {
+  let s;
+  try {
+    s = await getSettings(env);
+  } catch {
     return false;
   }
+  if (!s.beta_mode) return false;
+  let given = false;
+  try {
+    given = await grantBeta(env, userId, s.beta_days);
+  } catch (err) {
+    console.error('beta grant failed', err instanceof Error ? err.message : 'unknown');
+  }
+  if (s.beta_earlybird) {
+    try {
+      await setEarlyBird(env, userId, true, 'signup');
+    } catch (err) {
+      console.error('beta early bird failed', err instanceof Error ? err.message : 'unknown');
+    }
+  }
+  return given;
 }

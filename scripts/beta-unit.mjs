@@ -152,5 +152,86 @@ console.log('\nPay buttons and pages');
   check('the admin has a Beta tab with the switch, the length and the locks', /\['beta', 'Beta'\]/.test(read('public/assets/admin.js')) && /beta-toggle/.test(read('public/assets/admin.js')) && /beta-lock/.test(read('public/assets/admin.js')) && /beta-days/.test(read('public/assets/admin.js')));
 }
 
+console.log('\nEarly Bird for Beta testers');
+{
+  const { env, db } = make();
+  const pro = await catalog.getPlan(env, 'pro');
+  check('the price math: 20% off $11.99 is $9.59, off $0 stays $0, never below 1 cent, 0% changes nothing',
+    billing.earlyBirdCents(1199, 20) === 959 && billing.earlyBirdCents(0, 20) === 0 && billing.earlyBirdCents(1, 90) === 1 && billing.earlyBirdCents(1199, 0) === 1199);
+  const plain = billing.quote(pro, 'month');
+  const cheap = billing.quote(pro, 'month', 20);
+  check('quote: the same for everybody without a discount', plain.ok && plain.amountCents === pro.priceCents);
+  check('quote: a Beta tester pays the Early Bird price', cheap.ok && cheap.amountCents === billing.earlyBirdCents(pro.priceCents, 20));
+  const yearly = billing.quote(pro, 'year', 20);
+  check('quote: the yearly price is reduced too', !yearly.ok || yearly.amountCents === billing.earlyBirdCents(pro.yearlyPriceCents ?? pro.priceCents, 20));
+
+  user(db, 'x1'); user(db, 'x2'); user(db, 'x3');
+  await set(env, 'beta_mode', true);
+  await beta.grantBetaOnSignup(env, 'x1');
+  const st = await beta.earlyBirdOf(env, 'x1');
+  check('registering during Beta makes the account a Beta tester', st.active && st.source === 'signup' && st.since > 0);
+  check('its discount is the admin percentage (default 20)', (await beta.earlyBirdPercent(env, 'x1')) === 20);
+  await set(env, 'beta_discount_percent', 35);
+  check('changing the percentage applies to every holder', (await beta.earlyBirdPercent(env, 'x1')) === 35);
+  check('an account that did not register in Beta has no discount', (await beta.earlyBirdPercent(env, 'x2')) === 0);
+
+  await beta.setEarlyBird(env, 'x1', false, 'admin');
+  check('the admin can switch it off for one account', (await beta.earlyBirdPercent(env, 'x1')) === 0 && !(await beta.earlyBirdOf(env, 'x1')).active);
+  check('the record stays, so it is clear it was switched off', (await beta.earlyBirdOf(env, 'x1')).since > 0);
+  await beta.setEarlyBird(env, 'x1', true, 'admin');
+  check('and on again', (await beta.earlyBirdPercent(env, 'x1')) === 35 && (await beta.earlyBirdOf(env, 'x1')).source === 'admin');
+  await beta.setEarlyBird(env, 'x2', true, 'admin');
+  check('or given by hand to an account that never registered in Beta', (await beta.earlyBirdPercent(env, 'x2')) === 35);
+
+  await set(env, 'beta_earlybird', false);
+  await beta.grantBetaOnSignup(env, 'x3');
+  check('with the Early Bird setting off, new sign-ups get no status', !(await beta.earlyBirdOf(env, 'x3')).active);
+  check('and the ones who already have it keep it', (await beta.earlyBirdPercent(env, 'x1')) === 35);
+  await set(env, 'beta_mode', false);
+  check('with Beta mode off, nobody new gets anything', (await beta.grantBetaOnSignup(env, 'x2')) === false);
+}
+
+console.log('\nThe offer on the sign-up form');
+{
+  const { env, db } = make();
+  check('Beta mode off: no offer', (await beta.betaOffer(env)) === null);
+  await set(env, 'beta_mode', true);
+  await set(env, 'beta_days', 60);
+  await set(env, 'beta_discount_percent', 25);
+  const o = await beta.betaOffer(env);
+  check('on: the free days and the percentage', o?.days === 60 && o?.percent === 25);
+  await set(env, 'beta_earlybird', false);
+  check('without the Early Bird setting: days only', (await beta.betaOffer(env))?.percent === 0 && (await beta.betaOffer(env))?.days === 60);
+  db.prepare(`UPDATE plans SET is_active = 0 WHERE id = 'beta'`).run();
+  check('with the Beta plan switched off and no discount: no offer at all', (await beta.betaOffer(env)) === null);
+  await set(env, 'beta_earlybird', true);
+  check('discount only: the percentage and no free days', (await beta.betaOffer(env))?.days === 0 && (await beta.betaOffer(env))?.percent === 25);
+  const list = await (await pub.onRequestGet({ env, request: new Request('https://vaneapp.dev/api/plans') })).json();
+  check('the public price list carries the offer', list.beta === true && list.betaOffer?.percent === 25);
+  await set(env, 'beta_mode', false);
+  check('and drops it when Beta mode is off', (await (await pub.onRequestGet({ env, request: new Request('https://vaneapp.dev/api/plans') })).json()).betaOffer === null);
+}
+
+console.log('\nA database without the beta_testers table');
+{
+  const { env, db } = make();
+  user(db, 'y1');
+  await set(env, 'beta_mode', true);
+  db.prepare(`DROP TABLE beta_testers`).run();
+  check('nobody has a discount and nothing throws', (await beta.earlyBirdPercent(env, 'y1')) === 0);
+  check('sign-up still gives the Beta plan', (await beta.grantBetaOnSignup(env, 'y1')) === true);
+}
+
+console.log('\nEarly Bird in the pages');
+{
+  const read = (f) => readFileSync(f, 'utf8');
+  check('the sign-up form carries the Beta offer, shown only on the register tab', read('public/login.html').includes('id="betaPromo"') && /betaOffer/.test(read('public/assets/auth.js')) && /reg && betaOffer/.test(read('public/assets/auth.js')));
+  check('the admin Beta tab has the Early Bird switch and percentage, and a per-person switch in Users', /beta-early-toggle/.test(read('public/assets/admin.js')) && /beta-pct-input/.test(read('public/assets/admin.js')) && /action: 'earlybird'/.test(read('public/assets/admin.js')));
+  check('the checkout names the Early Bird price', /earlyBirdPercent/.test(read('public/assets/checkout.js')));
+  check('the dashboard tells a Beta tester the discount', /keep the Early Bird price for life/.test(read('public/assets/dashboard.js')));
+  check('the admin API has the per-person action', /b\.action === 'earlybird'/.test(read('functions/api/admin/users.ts')));
+  check('the order records the discount in its note', /Early Bird -\$\{earlyBird\}%/.test(read('functions/api/billing/checkout.ts')));
+}
+
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) process.exit(1);
