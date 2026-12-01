@@ -22,6 +22,7 @@ import { productUrl, siteOf } from './api/lib/hosts';
 import { clientOf } from './api/lib/guard';
 import { adminHidden, isAdminPath } from './api/lib/admin';
 import { shieldAfter, shieldBefore, withApiHeaders } from './api/lib/shield';
+import { profilePage } from './api/lib/publicprofile';
 
 const VIDEO_API = ['/api/video/', '/api/v1/video/'];
 
@@ -69,6 +70,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
   } else {
+    if (path.length > 1 && path.charCodeAt(1) === 64 && !(await disabledModules(env)).includes('profile')) return profilePage(env, path.slice(2));   // charCodeAt(1) === 64: '@'
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);

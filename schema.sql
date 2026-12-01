@@ -1206,3 +1206,19 @@ CREATE TABLE IF NOT EXISTS feed_items (
   created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
   PRIMARY KEY (feed_id, guid)
 ) WITHOUT ROWID;
+
+-- ───────────────────────── Public author profile (vaneapp.dev/@handle) ─────────────────────────
+-- Shown and indexed only when enabled AND the author has at least one active channel (see lib/profiles.ts).
+CREATE TABLE IF NOT EXISTS profiles (
+  user_id         TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  handle          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+  name            TEXT    NOT NULL DEFAULT '',
+  bio             TEXT    NOT NULL DEFAULT '',
+  avatar_key      TEXT,                                     -- R2 key in `vane-media`, same bucket as post media
+  background_key  TEXT,
+  links           TEXT    NOT NULL DEFAULT '[]',             -- JSON [{label, url}], https only
+  enabled         INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+  created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_profiles_enabled ON profiles(enabled);

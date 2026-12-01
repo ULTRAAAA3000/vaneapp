@@ -193,3 +193,4 @@ Disallow: /copy
 Disallow: /reset
 
 Sitemap: https://vaneapp.dev/sitemap.xml
+Sitemap: https://vaneapp.dev/sitemap-profiles.xml
