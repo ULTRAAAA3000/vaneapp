@@ -1,0 +1,121 @@
+/**
+ * Public author profile (vaneapp.dev/@handle). See documentation/future/public-page.md for the design.
+ * Shown and indexed only when the row is enabled AND the author has at least one active channel; otherwise the page is a 404.
+ */
+import type { Env } from '../../../types';
+import { networkName } from './postpreview';
+import { publicHttpsUrl } from './netsafe';
+import { textProblem } from './moderation';
+
+export const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
+
+const RESERVED = new Set([
+  'admin', 'app', 'api', 'studio', 'analytics', 'login', 'signup', 'register', 'logout', 'pricing', 'security',
+  'changelog', 'about', 'partners', 'wordpress', 'privacy', 'terms', 'checkout', 'assets', 'static', 'public',
+  'p', 'autoposter', 'ru', 'uk', 'sitemap', 'robots', 'favicon', 'vane', 'vaneapp', 'www', 'mail', 'ftp', 'blog',
+  'help', 'support', 'status', 'docs', 'media', 'networks', 'developers', 'integrations', 'official', 'team',
+  'staff', 'moderator', 'moderation', 'report', 'contact', 'me', 'null', 'undefined', 'copy', 'reset', 'connect',
+]);
+
+export interface LinkItem { label: string; url: string }
+
+export interface ProfileRow {
+  user_id: string;
+  handle: string;
+  name: string;
+  bio: string;
+  avatar_key: string | null;
+  background_key: string | null;
+  links: string;
+  enabled: number;
+  created_at: number;
+}
+
+/** null = fine, otherwise the message to show. */
+export function handleProblem(handle: unknown): string | null {
+  if (typeof handle !== 'string') return 'Choose a handle.';
+  const h = handle.trim().toLowerCase();
+  if (!HANDLE_RE.test(h)) return 'A handle is 3 to 30 characters: lowercase letters, numbers, "_" and "-" only.';
+  if (RESERVED.has(h)) return 'This handle is reserved. Please choose another one.';
+  return null;
+}
+
+export const normalizeHandle = (handle: string): string => handle.trim().toLowerCase();
+
+const MAX_LINKS = 8;
+const MAX_LABEL = 40;
+
+/** null = fine, otherwise the message to show. Also returns the cleaned list via `out` when valid. */
+export function parseLinks(raw: unknown): { problem: string | null; links: LinkItem[] } {
+  if (raw === undefined || raw === null) return { problem: null, links: [] };
+  if (!Array.isArray(raw)) return { problem: 'Links must be a list.', links: [] };
+  if (raw.length > MAX_LINKS) return { problem: `Up to ${MAX_LINKS} links.`, links: [] };
+  const links: LinkItem[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) return { problem: 'Each link needs a label and a URL.', links: [] };
+    const label = typeof (item as { label?: unknown }).label === 'string' ? (item as { label: string }).label.trim().slice(0, MAX_LABEL) : '';
+    const url = publicHttpsUrl((item as { url?: unknown }).url);
+    if (!url) return { problem: 'Each link must be a public https address.', links: [] };
+    links.push({ label: label || networkGuess(url), url });
+  }
+  return { problem: null, links };
+}
+
+const GUESS: [RegExp, string][] = [
+  [/instagram\.com/i, 'Instagram'], [/tiktok\.com/i, 'TikTok'], [/threads\.net/i, 'Threads'],
+  [/bsky\.app/i, 'Bluesky'], [/(^|\.)x\.com|twitter\.com/i, 'X'], [/youtube\.com|youtu\.be/i, 'YouTube'],
+  [/t\.me|telegram\.(me|org)/i, 'Telegram'], [/mastodon|\.social/i, 'Mastodon'], [/linkedin\.com/i, 'LinkedIn'],
+  [/facebook\.com/i, 'Facebook'], [/pinterest\./i, 'Pinterest'], [/dev\.to/i, 'Dev.to'], [/discord\./i, 'Discord'],
+];
+function networkGuess(url: string): string {
+  const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+  return GUESS.find(([re]) => re.test(host))?.[1] ?? 'Link';
+}
+
+export { networkName };
+
+export async function getOwnProfile(env: Env, userId: string): Promise<ProfileRow | null> {
+  return env.DB.prepare('SELECT * FROM profiles WHERE user_id = ?1').bind(userId).first<ProfileRow>();
+}
+
+export async function getProfileByHandle(env: Env, handle: string): Promise<ProfileRow | null> {
+  return env.DB.prepare('SELECT * FROM profiles WHERE handle = ?1 COLLATE NOCASE').bind(handle).first<ProfileRow>();
+}
+
+export async function handleTaken(env: Env, handle: string, exceptUserId: string): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT 1 AS x FROM profiles WHERE handle = ?1 COLLATE NOCASE AND user_id != ?2').bind(handle, exceptUserId).first();
+  return !!row;
+}
+
+export async function hasConnectedChannel(env: Env, userId: string): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT 1 AS x FROM channels WHERE user_id = ?1 AND is_active = 1 LIMIT 1').bind(userId).first();
+  return !!row;
+}
+
+/** A profile is live on the public page only when both are true; checked again at render time, not only on save. */
+export async function isPublishable(env: Env, row: Pick<ProfileRow, 'enabled' | 'user_id'>): Promise<boolean> {
+  return row.enabled === 1 && (await hasConnectedChannel(env, row.user_id));
+}
+
+interface SimilarAuthor { handle: string; name: string; avatarKey: string | null }
+
+/** Other enabled, publishable profiles that share at least one network with this author. Newest first. */
+export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<SimilarAuthor[]> {
+  const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(userId).all<{ type: string }>();
+  const types = mine.results.map((r) => r.type);
+  if (!types.length) return [];
+  // the join itself requires a matching active channel to exist, so every row is already publishable on that count
+  const placeholders = types.map((_, i) => `?${i + 3}`).join(', ');
+  const { results } = await env.DB
+    .prepare(
+      `SELECT DISTINCT p.handle, p.name, p.avatar_key, p.created_at
+         FROM profiles p JOIN channels c ON c.user_id = p.user_id AND c.is_active = 1
+        WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders})
+        ORDER BY p.created_at DESC LIMIT ?2`,
+    )
+    .bind(userId, limit, ...types)
+    .all<{ handle: string; name: string; avatar_key: string | null }>();
+  return results.map((r) => ({ handle: r.handle, name: r.name, avatarKey: r.avatar_key }));
+}
+
+export const bioProblem = (env: Env, name: string, bio: string): string | null => textProblem(env, name, bio);
