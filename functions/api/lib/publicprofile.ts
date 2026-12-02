@@ -6,6 +6,7 @@ import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
 import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
+import { getPromo } from './profilepromo';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
@@ -21,13 +22,15 @@ const gone = (): Response => new Response(
   { status: 404, headers: { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } },
 );
 
-export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; avatar: string | null }[]; site: string }): string {
+export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; avatar: string | null }[]; site: string; verified?: boolean }): string {
   const title = `${o.name || `@${o.handle}`} on Vane`;
   const desc = (o.bio || `${o.name || o.handle} publishes on multiple networks, all in one place.`).replace(/\s+/g, ' ').trim().slice(0, 200);
   const address = `${o.site}/@${o.handle}`;
   const shown = o.name || `@${o.handle}`;
   const initial = esc((o.name || o.handle).slice(0, 1).toUpperCase());
   const glyph = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${d === WEBSITE_GLYPH ? 'none' : 'currentColor'}" ${d === WEBSITE_GLYPH ? 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' : ''}aria-hidden="true"><path d="${d}"/></svg>`;
+  // the check mark is given by hand only (admin → Profiles)
+  const badge = o.verified ? '<svg class="ok" viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Verified by Vane"><title>Verified by Vane</title><path fill="currentColor" d="M12 1.8l2.6 1.9 3.2-.1 1 3 2.6 1.9-1 3 1 3-2.6 1.9-1 3-3.2-.1L12 22.2l-2.6-1.9-3.2.1-1-3-2.6-1.9 1-3-1-3 2.6-1.9 1-3 3.2.1z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8 12.2l2.6 2.6L16.2 9"/></svg>' : '';
   const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${glyph(platformOf(l.url).d)}<span>${esc(l.label || l.url)}</span></a>`).join('');
   const similar = o.similar.map((s) => `<a class="row" href="/@${esc(s.handle)}">${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<span class="who"><b>${esc(s.name || `@${s.handle}`)}</b><small>@${esc(s.handle)}</small></span><span class="pill">View</span></a>`).join('');
   const ld = {
@@ -68,6 +71,7 @@ a{color:inherit}
 .act{position:absolute;right:1rem;top:.75rem}
 .btn{display:inline-block;font-size:.9375rem;font-weight:700;color:#0f1419;background:#eff3f4;border-radius:999px;padding:.45rem 1.1rem;text-decoration:none}.btn:hover{background:#d7dbdc}
 h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.ok{display:inline-block;vertical-align:-3px;margin-left:.3rem;color:#1d9bf0}
 .handle{margin:.05rem 0 0;font-size:.9375rem;color:#71767b}
 .bio{margin:.75rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem;color:#e7e9ea}
 .meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;margin:.75rem 0 0}
@@ -91,7 +95,7 @@ footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#7176
 <article class="head">
 ${o.avatar ? `<img class="avatar" src="${esc(o.avatar)}" alt="" referrerpolicy="no-referrer" />` : `<div class="avatar ph" aria-hidden="true">${initial}</div>`}
 <div class="act"><a class="btn" href="${esc(o.site)}/login?mode=register">Create your profile</a></div>
-<h1>${esc(shown)}</h1>
+<h1>${esc(shown)}${badge}</h1>
 <p class="handle">@${esc(o.handle)}</p>
 ${o.bio ? `<p class="bio">${esc(o.bio)}</p>` : ''}
 ${links ? `<div class="meta">${links}</div>` : ''}
@@ -122,6 +126,7 @@ export async function profilePage(env: Env, rawHandle: string): Promise<Response
   const site = `https://${ROOT_DOMAIN}`;
   const mediaUrl = (key: string | null): string | null => (key ? `${site}/api/media/${key}` : null);
   const similar = await similarAuthors(env, row.user_id, 6);
+  const promo = await getPromo(env, row.user_id);
   const html = renderProfile({
     handle: row.handle,
     name: row.name,
@@ -131,6 +136,7 @@ export async function profilePage(env: Env, rawHandle: string): Promise<Response
     links: JSON.parse(row.links) as LinkItem[],
     similar: similar.map((s) => ({ handle: s.handle, name: s.name, avatar: mediaUrl(s.avatarKey) })),
     site,
+    verified: promo?.verified === 1,
   });
   return new Response(html, { status: 200, headers: { ...PAGE_HEADERS, 'Cache-Control': 'public, max-age=300' } });
 }
