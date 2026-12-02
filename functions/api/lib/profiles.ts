@@ -92,6 +92,12 @@ export async function hasConnectedChannel(env: Env, userId: string): Promise<boo
   return !!row;
 }
 
+/** The networks (one entry per network, not per channel) the account has connected, for the "Networks" row of the own profile page. */
+export async function connectedNetworks(env: Env, userId: string): Promise<{ type: string; name: string }[]> {
+  const r = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1 ORDER BY type').bind(userId).all<{ type: string }>();
+  return r.results.map((x) => ({ type: x.type, name: networkName(x.type) }));
+}
+
 /** A profile is live on the public page only when both are true; checked again at render time, not only on save. */
 export async function isPublishable(env: Env, row: Pick<ProfileRow, 'enabled' | 'user_id'>): Promise<boolean> {
   return row.enabled === 1 && (await hasConnectedChannel(env, row.user_id));

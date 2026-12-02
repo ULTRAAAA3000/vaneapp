@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Profile — Vane</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0a0a0b" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
+  <link rel="stylesheet" href="/assets/app.css?v=78827e110f" />
+  <style>
+    body { margin: 0; background: #000; }
+    .pf { max-width: 600px; min-height: 100vh; margin: 0 auto; background: #0a0a0b; border-left: 1px solid #2f3336; border-right: 1px solid #2f3336; transition: opacity .2s; }
+    .pf-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1.1rem; padding: .5rem 1rem; background: rgba(10,10,11,.82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    .pf-top b { display: block; font-size: 1.0625rem; line-height: 1.2; font-weight: 700; }
+    .pf-top small { display: block; font-size: .8125rem; color: #71767b; }
+    .pf-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: #e7e9ea; background: transparent; border: 0; cursor: pointer; text-decoration: none; transition: background .15s; }
+    .pf-icon:hover { background: rgba(255,255,255,.1); }
+    .pf-icon.bordered { border: 1px solid #536471; }
+    .pf-cover { aspect-ratio: 3 / 1; background: linear-gradient(135deg, #1c2b3a, #2c1f3d) center / cover no-repeat; }
+    .pf-head { position: relative; padding: 0 1rem; }
+    .pf-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+    .pf-avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 96px; height: 96px; margin-top: -48px; border-radius: 50%; border: 4px solid #0a0a0b; object-fit: cover; background: #2a2d33; font-size: 2.2rem; font-weight: 700; color: #8b98a5; overflow: hidden; }
+    .pf-actions { display: flex; align-items: center; gap: .5rem; padding-top: .75rem; }
+    .pf-pill { display: inline-flex; align-items: center; font-size: .9375rem; font-weight: 700; color: #eff3f4; background: transparent; border: 1px solid #536471; border-radius: 999px; padding: .42rem 1.05rem; cursor: pointer; text-decoration: none; transition: background .15s; }
+    .pf-pill:hover { background: rgba(239,243,244,.1); }
+    .pf-pill.solid { color: #0f1419; background: #eff3f4; border-color: #eff3f4; }
+    .pf-pill.solid:hover { background: #d7dbdc; }
+    .pf h1 { margin: .6rem 0 0; font-size: 1.25rem; line-height: 1.25; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
+    .pf-handle { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; margin: .05rem 0 0; font-size: .9375rem; color: #71767b; }
+    .pf-badge { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 600; border-radius: 999px; padding: .12rem .6rem; background: rgba(255,255,255,.08); color: #aab3bb; }
+    .pf-badge i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .pf-badge.live { background: rgba(0,186,124,.15); color: #00ba7c; }
+    .pf-badge.warn { background: rgba(255,173,31,.15); color: #ffad1f; }
+    .pf-bio { margin: .75rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9375rem; color: #e7e9ea; }
+    .pf-muted { color: #71767b; }
+    .pf-meta { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: .75rem 0 0; }
+    .pf-lnk { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; font-size: .9375rem; color: #1d9bf0; text-decoration: none; }
+    .pf-lnk:hover { text-decoration: underline; }
+    .pf-lnk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pf-lnk svg { flex: none; color: #71767b; }
+    .pf-note { margin: 1rem 1rem 0; padding: .8rem 1rem; border-radius: 1rem; background: rgba(255,173,31,.1); color: #ffcc66; font-size: .8125rem; line-height: 1.5; border: 1px solid rgba(255,173,31,.2); }
+    .pf-sec { margin-top: 1.2rem; border-top: 1px solid #2f3336; padding: .9rem 1rem 1.6rem; }
+    .pf-sec h2 { margin: 0 0 .7rem; font-size: 1.125rem; font-weight: 800; }
+    .pf-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .pf-chip { font-size: .875rem; font-weight: 600; color: #e7e9ea; background: #16181c; border: 1px solid #2f3336; border-radius: 999px; padding: .35rem .9rem; }
+    /* edit dialog */
+    .pf-ov { position: fixed; inset: 0; z-index: 50; display: none; align-items: flex-start; justify-content: center; background: rgba(91,112,131,.4); overflow-y: auto; }
+    .pf-ov.open { display: flex; }
+    .pf-dlg { width: 100%; max-width: 600px; min-height: 100vh; background: #0a0a0b; }
+    @media (min-width: 640px) { .pf-dlg { min-height: 0; margin: 4vh 0; border-radius: 1rem; overflow: hidden; } }
+    .pf-dh { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: .9rem; padding: .55rem 1rem; background: rgba(10,10,11,.88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    .pf-dh h2 { flex: 1; margin: 0; font-size: 1.25rem; font-weight: 800; }
+    .pf-banner { position: relative; aspect-ratio: 3 / 1; background: #2a2d33 center / cover no-repeat; }
+    .pf-banner .pf-tools { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .75rem; background: rgba(0,0,0,.35); }
+    .pf-cam { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; color: #fff; background: rgba(15,20,25,.75); border: 0; cursor: pointer; }
+    .pf-cam:hover { background: rgba(39,44,48,.85); }
+    .pf-dav { position: relative; width: 96px; height: 96px; margin: -48px 0 0 1rem; border-radius: 50%; border: 4px solid #0a0a0b; background: #2a2d33 center / cover no-repeat; overflow: hidden; }
+    .pf-dav .pf-tools { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+    .pf-form { padding: .9rem 1rem 2rem; }
+    .pf-f { position: relative; margin-top: 1rem; }
+    .pf-f .n { position: absolute; right: .2rem; top: 0; font-size: .75rem; color: #71767b; }
+    .pf-hint { margin: .35rem 0 0; font-size: .75rem; color: #71767b; }
+    .pf-prefix { display: flex; align-items: center; gap: .25rem; font-size: .875rem; color: #71767b; }
+    .pf-lrow { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+  </style>
+</head>
+
+<body class="text-white">
+  <div id="app" class="pf opacity-0">
+    <header class="pf-top">
+      <a id="backBtn" class="pf-icon" href="/app" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </a>
+      <div class="min-w-0">
+        <b id="topName" class="truncate">Profile</b>
+        <small id="topSub"></small>
+      </div>
+    </header>
+
+    <div id="cover" class="pf-cover" role="img" aria-label="Profile banner"></div>
+
+    <section class="pf-head" aria-labelledby="pName">
+      <div class="pf-bar">
+        <div id="pAvatar" class="pf-avatar" aria-hidden="true">·</div>
+        <div class="pf-actions">
+          <a id="openBtn" class="pf-icon bordered" hidden target="_blank" rel="noopener" aria-label="Open your public page" title="Open your public page">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
+          </a>
+          <button id="copyBtn" type="button" class="pf-icon bordered" hidden aria-label="Copy the link" title="Copy the link">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>
+          </button>
+          <button id="editBtn" type="button" class="pf-pill">Edit profile</button>
+        </div>
+      </div>
+      <h1 id="pName">&nbsp;</h1>
+      <p class="pf-handle"><span id="pHandle"></span><span id="pStatus" class="pf-badge" hidden></span></p>
+      <p id="pBio" class="pf-bio"></p>
+      <div id="pLinks" class="pf-meta"></div>
+    </section>
+
+    <div id="pNote" class="pf-note" hidden></div>
+
+    <section class="pf-sec" aria-labelledby="netTitle">
+      <h2 id="netTitle">Networks</h2>
+      <div id="pNets" class="pf-chips"></div>
+      <p id="netEmpty" class="pf-muted mt-1 text-sm" hidden>No networks connected yet. <a href="/app" class="underline underline-offset-2">Connect a channel</a> to publish and to put your page live.</p>
+    </section>
+  </div>
+
+  <div id="unavailable" class="hidden mx-auto max-w-[600px] px-6 py-24 text-center">
+    <p class="text-lg font-semibold">The public profile is not available right now.</p>
+    <p class="mt-2 text-sm text-white/50">Please check back later.</p>
+    <a href="/app" class="btn btn-white btn-sm mt-6 inline-flex">Back to the dashboard</a>
+  </div>
+
+  <!-- Edit profile -->
+  <div id="editOv" class="pf-ov" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <form id="editForm" class="pf-dlg" autocomplete="off" novalidate>
+      <div class="pf-dh">
+        <button id="editClose" type="button" class="pf-icon" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 id="editTitle">Edit profile</h2>
+        <button id="editSave" type="submit" class="pf-pill solid">Save</button>
+      </div>
+
+      <div id="eBanner" class="pf-banner">
+        <div class="pf-tools">
+          <button id="eBannerBtn" type="button" class="pf-cam" aria-label="Upload a banner" title="Upload a banner">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+          <button id="eBannerClear" type="button" class="pf-cam" hidden aria-label="Remove the banner" title="Remove the banner">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="eAvatar" class="pf-dav">
+        <div class="pf-tools">
+          <button id="eAvatarBtn" type="button" class="pf-cam" aria-label="Upload a profile picture" title="Upload a profile picture">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="px-4 pt-2"><button id="eAvatarClear" type="button" class="text-xs text-white/50 underline underline-offset-2 hover:text-white" hidden>Remove the profile picture</button></div>
+
+      <div class="pf-form">
+        <div class="pf-f"><span class="lbl">Name</span><span id="eNameN" class="n">0/60</span><input id="eName" class="field mt-1 w-full" maxlength="60" aria-label="Display name" /></div>
+        <div class="pf-f">
+          <span class="lbl">Handle</span>
+          <div class="pf-prefix mt-1"><span>vaneapp.dev/@</span><input id="eHandle" class="field flex-1" maxlength="30" placeholder="yourname" aria-label="Handle" /></div>
+          <p class="pf-hint">3 to 30 letters, numbers, dots, dashes or underscores.</p>
+        </div>
+        <div class="pf-f"><span class="lbl">Bio</span><span id="eBioN" class="n">0/280</span><textarea id="eBio" class="field mt-1 w-full" rows="3" maxlength="280" aria-label="Bio"></textarea></div>
+        <div class="pf-f">
+          <span class="lbl">Links</span>
+          <div id="eLinks"></div>
+          <button id="eLinkAdd" type="button" class="btn btn-ghost btn-sm mt-2">Add a link</button>
+        </div>
+        <label class="mt-5 flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug text-white/65"><input id="eEnabled" type="checkbox" class="mt-0.5" /><span>Show the page publicly and let search engines index it. It goes live only while at least one channel is connected.</span></label>
+      </div>
+    </form>
+  </div>
+
+  <script src="/assets/vane.js?v=a2c867edc4"></script>
+  <script src="/assets/profile.js?v=34cdb2c9ab"></script>
+</body>
+</html>

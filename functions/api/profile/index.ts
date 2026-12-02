@@ -1,5 +1,5 @@
 /**
- * GET  /api/profile — your own public profile (vaneapp.dev/@handle), plus whether it is actually publishable.
+ * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, and the networks you have connected (the /profile page).
  * PUT  /api/profile — create or update it. `enabled: true` is refused while no channel is connected.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
@@ -8,7 +8,7 @@ import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
 import {
-  bioProblem, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, parseLinks, type ProfileRow,
+  bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, parseLinks, type ProfileRow,
 } from '../lib/profiles';
 
 const MAX_NAME = 60;
@@ -41,7 +41,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!auth.ok) return auth.response;
   const row = await getOwnProfile(env, auth.userId);
   const hasChannel = await hasConnectedChannel(env, auth.userId);
-  return json({ ok: true, profile: view(row, request), hasChannel });
+  return json({ ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId) });
 };
 
 /** The media key must belong to this user and be an image, or be null to clear the picture. */

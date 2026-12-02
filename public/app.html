@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
-  <link rel="stylesheet" href="/assets/app.css?v=8f9e354f1a" />
+  <link rel="stylesheet" href="/assets/app.css?v=78827e110f" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -32,8 +32,8 @@
         <span class="text-lg font-semibold">vane</span>
       </a>
       <div class="flex items-center gap-2.5">
-        <!-- your account: opens the Public profile tab (handle, bio, links and the "Open page" button for vaneapp.dev/@handle) -->
-        <a id="accountChip" href="#profile" data-module="profile" data-module-nobadge data-module-name="Public profile" title="Your public profile" class="group glass-d hidden items-center gap-2 rounded-full py-1 pl-1 pr-4 transition-colors hover:bg-white/10 sm:flex">
+        <!-- your account: opens your profile page, /profile (banner, picture, name, @handle, bio, links and Edit profile; the public page is vaneapp.dev/@handle) -->
+        <a id="accountChip" href="/profile" data-module="profile" data-module-nobadge data-module-name="Public profile" title="Your profile" class="group glass-d hidden items-center gap-2 rounded-full py-1 pl-1 pr-4 transition-colors hover:bg-white/10 sm:flex">
           <span id="avatar" class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-400 text-xs font-bold">·</span>
           <span id="userEmail" class="max-w-[14rem] truncate text-sm text-white/70 transition-colors group-hover:text-white"></span>
         </a>
@@ -166,7 +166,6 @@
       <a href="#notion" data-tab="notion" data-module="notion" class="dtab">Notion</a>
       <a href="#obsidian" data-tab="obsidian" data-module="obsidian" class="dtab">Obsidian</a>
       <a href="#feeds" data-tab="feeds" data-module="feeds" class="dtab">Feeds</a>
-      <a href="#profile" data-tab="profile" data-module="profile" class="dtab">Public profile</a>
       <a href="#shortcuts" data-tab="shortcuts" data-module="shortcuts" class="dtab">Shortcuts</a>
       <a href="#agents" data-tab="agents" data-module="agents" class="dtab">Agents</a>
     </nav>
@@ -518,53 +517,6 @@
       </form>
       <div id="feedList" class="mt-5 space-y-3" aria-live="polite"></div>
       <p class="mt-4 text-xs leading-relaxed text-white/40">The feed is checked every 30 minutes. At most 3 new items are posted per check, and items older than 3 days are skipped, so a blog that was offline never floods your channels. The Free Trial follows 1 feed, paid plans up to 10. Posts count against your plan like any post made here.</p>
-    </section>
-
-    <section id="viewProfile" data-view="profile" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="profileTitle">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="profileTitle" class="text-lg font-semibold tracking-tight">Public profile</h2>
-          <p class="mt-1 text-xs text-white/45">One page with your bio and all your networks: <code>vaneapp.dev/@handle</code>. Free. It goes live only once you connect at least one channel.</p>
-        </div>
-        <span id="profileLinkWrap" class="hidden flex items-center gap-2">
-          <a id="profileLink" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Open page ↗</a>
-          <button id="profileCopy" type="button" class="btn btn-ghost btn-sm">Copy link</button>
-        </span>
-      </div>
-      <div id="profileNoChannel" class="mt-4 hidden rounded-2xl bg-amber-400/10 px-4 py-3 text-xs text-amber-200 ring-1 ring-amber-400/20">Connect at least one channel first — the page goes live only after that.</div>
-      <form id="profileForm" class="mt-5 space-y-4" autocomplete="off">
-        <div>
-          <span class="lbl">Handle</span>
-          <div class="mt-1 flex items-center gap-1 text-sm text-white/50"><span>vaneapp.dev/@</span><input id="profileHandle" class="field" style="width:14rem" maxlength="30" placeholder="yourname" aria-label="Handle" /></div>
-        </div>
-        <div><span class="lbl">Name</span><input id="profileName" class="field mt-1 w-full" maxlength="60" aria-label="Display name" /></div>
-        <div><span class="lbl">Bio</span><textarea id="profileBio" class="field mt-1 w-full" rows="3" maxlength="280" aria-label="Bio"></textarea></div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <span class="lbl">Avatar</span>
-            <div class="mt-1 flex items-center gap-2">
-              <img id="profileAvatarPreview" class="h-12 w-12 rounded-full object-cover bg-white/10" alt="" hidden />
-              <button id="profileAvatarBtn" type="button" class="btn btn-ghost btn-sm">Upload</button>
-              <button id="profileAvatarClear" type="button" class="btn btn-ghost btn-sm hidden">Remove</button>
-            </div>
-          </div>
-          <div>
-            <span class="lbl">Background</span>
-            <div class="mt-1 flex items-center gap-2">
-              <img id="profileBgPreview" class="h-12 w-20 rounded-lg object-cover bg-white/10" alt="" hidden />
-              <button id="profileBgBtn" type="button" class="btn btn-ghost btn-sm">Upload</button>
-              <button id="profileBgClear" type="button" class="btn btn-ghost btn-sm hidden">Remove</button>
-            </div>
-          </div>
-        </div>
-        <div>
-          <span class="lbl">Links</span>
-          <div id="profileLinks" class="mt-1 space-y-2"></div>
-          <button id="profileLinkAdd" type="button" class="btn btn-ghost btn-sm mt-2">Add a link</button>
-        </div>
-        <label class="flex cursor-pointer items-center gap-2.5 text-[13px] leading-snug text-white/65"><input id="profileEnabled" type="checkbox" /><span>Show the page publicly and let search engines index it</span></label>
-        <button type="submit" class="btn btn-white btn-sm">Save</button>
-      </form>
     </section>
 
     <section id="viewShortcuts" data-view="shortcuts" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="shortcutsTitle">
@@ -1400,7 +1352,6 @@
   <script src="/assets/library-picker.js?v=ea039ee487"></script>
   <script src="/assets/snippets.js?v=2833a28950"></script>
   <script src="/assets/feeds.js?v=bce71eb587"></script>
-  <script src="/assets/profile.js?v=6b7e239ab8"></script>
   <script src="/assets/drafts.js?v=9ce82a983a"></script>
   <script src="/assets/csv-import.js?v=95941ee259"></script>
   <script src="/assets/aistudio.js?v=39adbe9fb7"></script>

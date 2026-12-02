@@ -1176,7 +1176,6 @@
     S.user = me.data.user;
     $('userEmail').textContent = S.user.email;
     $('avatar').textContent = (S.user.name || S.user.email).charAt(0).toUpperCase();
-    $('accountChip').setAttribute('href', Vane.productUrl('post') + '#profile');   // the public profile lives in the post dashboard
     await Promise.all([loadLibrary(), Keys.refresh(), loadChannels(), loadPublications()]);
     $('app').classList.remove('opacity-0');
   })();
