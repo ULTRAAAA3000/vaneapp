@@ -1233,7 +1233,7 @@
   // ── Profiles (public author profiles: the check mark, hiding, pinning, and what people are into)
   var PIN_DAYS = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [0, 'No end']];
   function profStatus(p) {
-    return (p.live ? tag('live', 'ok') : tag(p.enabled ? 'no channel' : 'off')) + (p.hidden ? ' ' + tag('hidden', 'bad') : '') + (p.pinned ? ' ' + tag('pinned', 'info') : '');
+    return (p.live ? tag('live', 'ok') : tag(p.enabled ? 'no channel' : 'off')) + (p.hidden ? ' ' + tag('hidden', 'bad') : '') + (p.pinned ? ' ' + tag('pinned', 'info') : '') + (p.participant ? ' ' + tag('program', 'info') : '');
   }
   function loadProfiles(seq, reopen) {
     call('GET', '/api/admin/profiles?q=' + encodeURIComponent(S.profQ) + '&page=' + S.profPage).then(function (r) {
@@ -1372,6 +1372,8 @@
           '<button type="button" class="switch" role="switch" data-act="prof-verify" data-id="' + esc(p.userId) + '" aria-checked="' + p.verified + '" aria-label="Verified"></button></div>' +
         '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">Hide from the public</div><div class="text-xs text-white/45">The page, the lists and the search engines stop showing this profile. The author is not told.</div></div>' +
           '<button type="button" class="switch" role="switch" data-act="prof-hide" data-id="' + esc(p.userId) + '" aria-checked="' + p.hidden + '" aria-label="Hidden"></button></div>' +
+        '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">In the promotion program</div><div class="text-xs text-white/45">The small star on the author\'s card on the Authors page. Approving an application turns it on; turn it off if the author took the post down.</div></div>' +
+          '<button type="button" class="switch" role="switch" data-act="prof-part" data-id="' + esc(p.userId) + '" aria-checked="' + p.participant + '" aria-label="In the promotion program"></button></div>' +
         '<div><div class="font-medium">Pin to the first places ' + (p.pinned ? tag('on · ' + until, 'info') : '') + '</div><div class="text-xs text-white/45">Nobody sees that it was pinned by hand; the author just comes up first.</div>' +
           '<div class="mt-3 flex flex-wrap items-end gap-3"><div><label class="lbl" for="profPinDays">For</label><select id="profPinDays" class="field">' + PIN_DAYS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select></div>' +
           field('profPinRank', 'Place (0 = first)', p.pinRank, { type: 'number', cls: 'w-32', attrs: 'min="0" max="999"' }) +
@@ -1432,6 +1434,7 @@
     else if (a === 'ppage') { S.profPage = Math.max(1, S.profPage + Number(el.dataset.dir)); loadProfiles(S.seq); }
     else if (a === 'prof-verify') saveProfile(el.dataset.id, { verified: el.getAttribute('aria-checked') !== 'true' });
     else if (a === 'prof-hide') saveProfile(el.dataset.id, { hidden: el.getAttribute('aria-checked') !== 'true' });
+    else if (a === 'prof-part') saveProfile(el.dataset.id, { participant: el.getAttribute('aria-checked') !== 'true' });
     else if (a === 'prof-pin') {
       var pinDays = Number($('profPinDays').value), pinRank = Math.round(Number($('profPinRank').value) || 0);
       saveProfile(el.dataset.id, { pinned: true, pinDays: pinDays || null, pinRank: pinRank });

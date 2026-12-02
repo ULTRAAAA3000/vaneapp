@@ -54,6 +54,8 @@ export interface PromoPatch {
   /** how long the pin lasts from now, in days; null = no end. Only read together with pinned: true */
   pinDays?: number | null;
   pinRank?: number;
+  /** in the promotion program = the small star on the Authors page */
+  participant?: boolean;
 }
 
 /** The admin's request, checked field by field; only what was sent is changed. */
@@ -66,6 +68,10 @@ export function parsePromoPatch(b: Record<string, unknown>): { ok: true; patch: 
   if (b.hidden !== undefined) {
     if (typeof b.hidden !== 'boolean') return { ok: false, error: 'hidden must be true or false.' };
     patch.hidden = b.hidden;
+  }
+  if (b.participant !== undefined) {
+    if (typeof b.participant !== 'boolean') return { ok: false, error: 'participant must be true or false.' };
+    patch.participant = b.participant;
   }
   if (b.note !== undefined) {
     if (typeof b.note !== 'string') return { ok: false, error: 'note must be text.' };
@@ -85,12 +91,14 @@ export function parsePromoPatch(b: Record<string, unknown>): { ok: true; patch: 
     if (!Number.isInteger(b.pinRank) || (b.pinRank as number) < 0 || (b.pinRank as number) > MAX_PIN_RANK) return { ok: false, error: `pinRank is 0 to ${MAX_PIN_RANK}.` };
     patch.pinRank = b.pinRank as number;
   }
-  if (!Object.keys(patch).length) return { ok: false, error: 'Send verified, hidden, pinned, pinDays, pinRank and / or note.' };
+  if (!Object.keys(patch).length) return { ok: false, error: 'Send verified, hidden, participant, pinned, pinDays, pinRank and / or note.' };
   return { ok: true, patch };
 }
 
-/** Creates the row if the profile has none yet, then changes only what the patch carries. Taking a pin off also clears its end date. */
+/** Creates the row if the profile has none yet, then changes only what the patch carries. Taking a pin off also clears its end date. The program flag is its own row in program_members. */
 export async function setPromo(env: Env, userId: string, patch: PromoPatch): Promise<PromoRow> {
+  if (patch.participant === true) await env.DB.prepare('INSERT OR IGNORE INTO program_members (user_id) VALUES (?1)').bind(userId).run();
+  if (patch.participant === false) await env.DB.prepare('DELETE FROM program_members WHERE user_id = ?1').bind(userId).run();
   await env.DB.prepare('INSERT OR IGNORE INTO profile_promos (user_id) VALUES (?1)').bind(userId).run();
   const sets: string[] = [];
   const vals: unknown[] = [];

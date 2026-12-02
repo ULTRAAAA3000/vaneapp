@@ -5,7 +5,7 @@
  *                                    and the open reports (newest first, with how many open reports that profile has in all)
  * PUT /api/admin/profile-requests
  *   { kind: "application", id, action: "approve", pin?: boolean, pinDays?: number|null, pinRank?: number, verified?: boolean }
- *       approve: pins the profile (unless pin is false; pinDays null = no end) and gives the check mark when verified is true
+ *       approve: the author joins the promotion program (the star), the profile is pinned (unless pin is false; pinDays null = no end) and gets the check mark when verified is true
  *   { kind: "application", id, action: "reject", reply? }      reject: the author sees the reply and may send another application
  *   { kind: "report", id, action: "dismiss" | "hide" }         dismiss: nothing to do · hide: the profile leaves the public pages and every open report about it is closed
  */
@@ -96,23 +96,20 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       return json({ ok: true });
     }
     if (b.action === 'approve') {
-      const patch: Record<string, unknown> = {};
+      const patch: Record<string, unknown> = { participant: true };   // approved = in the promotion program (the star on the Authors page)
       if (b.pin !== false) {
         patch.pinned = true;
         patch.pinDays = b.pinDays === undefined ? null : b.pinDays;
         if (b.pinRank !== undefined) patch.pinRank = b.pinRank;
       }
       if (b.verified === true) patch.verified = true;
-      let promo: PromoPatch | null = null;
-      if (Object.keys(patch).length) {
-        const v = parsePromoPatch(patch);
-        if (!v.ok) return fail(400, v.error);
-        promo = v.patch;
-      }
+      const v = parsePromoPatch(patch);
+      if (!v.ok) return fail(400, v.error);
+      const promo: PromoPatch = v.patch;
       const res = await env.DB.prepare(`UPDATE promo_applications SET status = 'approved', decided_at = unixepoch() WHERE id = ?1 AND status = 'pending'`).bind(b.id).run();
       if (!res.meta.changes) return fail(409, 'This application was already decided.');
-      if (promo) await setPromo(env, row.user_id, promo);
-      await audit(env, request, 'profile.application.approve', b.id, { userId: row.user_id, ...(promo ?? {}) });
+      await setPromo(env, row.user_id, promo);
+      await audit(env, request, 'profile.application.approve', b.id, { userId: row.user_id, ...promo });
       return json({ ok: true });
     }
     return fail(400, 'action must be approve or reject.');

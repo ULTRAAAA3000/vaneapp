@@ -1,4 +1,4 @@
-/** vaneapp.dev/sitemap-profiles.xml — every enabled, publishable author profile (not the ones the admin hid). Linked from robots.txt. */
+/** vaneapp.dev/sitemap-profiles.xml — the Authors page and every enabled, publishable author profile (not the ones the admin hid). Linked from robots.txt. */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../types';
 import { ROOT_DOMAIN } from './api/lib/hosts';
@@ -15,7 +15,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     )
     .all<{ handle: string; updated_at: number }>());
   const site = `https://${ROOT_DOMAIN}`;
-  const urls = results
+  const urls = `<url><loc>${esc(site)}/authors</loc></url>` + results
     .map((r) => `<url><loc>${esc(site)}/@${esc(r.handle)}</loc><lastmod>${new Date(r.updated_at * 1000).toISOString().slice(0, 10)}</lastmod></url>`)
     .join('');
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`;
