@@ -126,4 +126,12 @@ export async function similarAuthors(env: Env, userId: string, limit = 6): Promi
   return results.map((r) => ({ handle: r.handle, name: r.name, avatarKey: r.avatar_key }));
 }
 
+/** The media key must belong to this user and be an image, or be null to clear the picture. */
+export async function ownedImageKey(env: Env, userId: string, key: unknown): Promise<{ ok: true; key: string | null } | { ok: false; error: string }> {
+  if (key === null || key === undefined) return { ok: true, key: null };
+  if (typeof key !== 'string') return { ok: false, error: 'Invalid picture.' };
+  const row = await env.DB.prepare('SELECT 1 AS x FROM media_assets WHERE user_id = ?1 AND r2_key = ?2 AND kind = \'image\'').bind(userId, key).first();
+  return row ? { ok: true, key } : { ok: false, error: 'Upload the picture first, then save the profile.' };
+}
+
 export const bioProblem = (env: Env, name: string, bio: string): string | null => textProblem(env, name, bio);

@@ -1,6 +1,7 @@
 /**
  * Public profiles, admin side (/admin → Profiles).
  *
+ * GET /api/admin/profiles?referral=<userId>   the invite-link numbers of one author: { code, clicks, signups }
  * GET /api/admin/profiles?q=&page=1   every public profile (search by handle, name or e-mail, 25 per page) with its owner, topics, links, bio
  *                                      and what the admin decided (check mark, hidden, pinned, note), plus the totals and which topics people picked
  * PUT /api/admin/profiles { userId, verified?, hidden?, pinned?, pinDays?, pinRank?, note? }
@@ -9,6 +10,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { audit, requireAdmin } from '../lib/admin';
+import { referralStats } from '../lib/applications';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { interestStats, parseTopics } from '../lib/interests';
 import { parsePromoPatch, pinActive, setPromo } from '../lib/profilepromo';
@@ -20,6 +22,7 @@ interface Row {
   user_id: string; handle: string; name: string; bio: string; avatar_key: string | null; links: string; enabled: number; created_at: number;
   email: string; channels: number; topics: string | null; skipped: number | null;
   verified: number; hidden: number; pinned: number; pin_rank: number; pin_until: number | null; note: string;
+  app_status: string | null; open_reports: number;
 }
 
 const links = (raw: string): { label: string; url: string }[] => {
@@ -35,6 +38,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if (!auth.ok) return auth.response;
   const url = new URL(request.url);
+  const refOf = url.searchParams.get('referral');   // the invite-link numbers of one author, for the profile drawer
+  if (refOf !== null) {
+    if (!UUID_RE.test(refOf)) return fail(400, 'referral must be a user id.');
+    return json({ ok: true, referral: await referralStats(env, refOf) });
+  }
   const search = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
   const page = Math.max(1, Math.min(10_000, Number(url.searchParams.get('page')) || 1));
   const like = `%${likeEscape(search)}%`;
@@ -47,7 +55,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
                   (SELECT COUNT(*) FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1) AS channels,
                   i.topics, i.skipped,
                   COALESCE(m.verified, 0) AS verified, COALESCE(m.hidden, 0) AS hidden, COALESCE(m.pinned, 0) AS pinned,
-                  COALESCE(m.pin_rank, 0) AS pin_rank, m.pin_until, COALESCE(m.note, '') AS note
+                  COALESCE(m.pin_rank, 0) AS pin_rank, m.pin_until, COALESCE(m.note, '') AS note,
+                  (SELECT a.status FROM promo_applications a WHERE a.user_id = p.user_id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS app_status,
+                  (SELECT COUNT(*) FROM profile_reports r WHERE r.profile_user_id = p.user_id AND r.status = 'open') AS open_reports
              FROM profiles p
              JOIN users u ON u.id = p.user_id
              LEFT JOIN user_interests i ON i.user_id = p.user_id
@@ -95,6 +105,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         pinRank: r.pin_rank,
         pinUntil: r.pin_until,
         note: r.note,
+        application: r.app_status,
+        openReports: r.open_reports,
       })),
     });
   } catch (err) {

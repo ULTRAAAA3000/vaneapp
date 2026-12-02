@@ -8,7 +8,7 @@ import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
 import {
-  bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, parseLinks, type ProfileRow,
+  bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, ownedImageKey, parseLinks, type ProfileRow,
 } from '../lib/profiles';
 
 const MAX_NAME = 60;
@@ -43,14 +43,6 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const hasChannel = await hasConnectedChannel(env, auth.userId);
   return json({ ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId) });
 };
-
-/** The media key must belong to this user and be an image, or be null to clear the picture. */
-async function ownedImageKey(env: Env, userId: string, key: unknown): Promise<{ ok: true; key: string | null } | { ok: false; error: string }> {
-  if (key === null || key === undefined) return { ok: true, key: null };
-  if (typeof key !== 'string') return { ok: false, error: 'Invalid picture.' };
-  const row = await env.DB.prepare('SELECT 1 AS x FROM media_assets WHERE user_id = ?1 AND r2_key = ?2 AND kind = \'image\'').bind(userId, key).first();
-  return row ? { ok: true, key } : { ok: false, error: 'Upload the picture first, then save the profile.' };
-}
 
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
