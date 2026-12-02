@@ -7,12 +7,13 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
   var LINK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>';
-  var S = { p: null, hasChannel: false, networks: [], email: '', suggestions: [] };
+  var S = { p: null, hasChannel: false, networks: [], email: '', suggestions: [], followers: null };
   var PL = Vane.profileLinks;
   var MAX_LINKS = 8;
   var HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
   var draft = { avatarKey: null, bgKey: null, links: [] };   // links: [{ platform, value, label }] as typed in the editor
   var opener = null;
+  var list = { type: '', page: 1, more: false, busy: false };   // the open Following / Followers dialog
 
   var glyph = function (id, size) {
     var p = PL.get(id), n = size || 18;
@@ -53,6 +54,9 @@
     });
     if (p.handle && !(p.links || []).length) rows += '<button type="button" class="pf-lnk" data-act="addlinks" style="background:none;border:0;padding:0;cursor:pointer;font:inherit">' + glyph('website') + '<span>Add your social links</span></button>';
     $('pLinks').innerHTML = rows;
+    $('pStats').hidden = !p.handle || S.followers === null;
+    if (!$('pStats').hidden) { $('fNum').textContent = S.followers.toLocaleString('en-US'); $('fLabel').textContent = S.followers === 1 ? 'follower' : 'followers'; }
+    $('moreBtn').hidden = !p.handle;
 
     var open = $('openBtn'), copy = $('copyBtn');
     open.hidden = copy.hidden = !live;
@@ -224,14 +228,104 @@
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }
     S.p = r.data.profile; S.hasChannel = !!r.data.hasChannel;
     closeEditor(); render();
+    if (S.followers === null) loadFollowers();
     Vane.toast('ok', 'Saved.');
   }
+
+  // ───────────────────────── following and followers ─────────────────────────
+  // Only your followers are counted. How many people you follow is never shown: the list has no total.
+  async function loadFollowers() {
+    var r = await Vane.api('GET', '/api/follows?type=followers&page=1');
+    if (!r.ok || typeof r.data.followers !== 'number') return;   // e.g. the follows table is not set up yet: the count stays hidden
+    S.followers = r.data.followers;
+    render();
+  }
+  function personRow(x) {
+    var pic = x.avatarKey ? ' style="background-image:url(' + media(x.avatarKey) + ')"' : '';
+    var label = x.youFollow ? 'Following' : 'Follow back';
+    return '<div class="pf-fr" data-h="' + esc(x.handle) + '">' +
+      '<a class="pf-fa" href="/@' + esc(x.handle) + '" target="_blank" rel="noopener"><span class="pf-fav"' + pic + ' aria-hidden="true">' + (x.avatarKey ? '' : esc((x.name || x.handle).charAt(0).toUpperCase())) + '</span>' +
+        '<span class="pf-fw"><b>' + esc(x.name || '@' + x.handle) + '</b><small>@' + esc(x.handle) + '</small></span></a>' +
+      '<button type="button" class="pf-pill' + (x.youFollow ? '' : ' solid') + '" data-fh="' + esc(x.handle) + '" data-on="' + (x.youFollow ? '1' : '0') + '">' + label + '</button>' +
+    '</div>';
+  }
+  function paintEmpty() {
+    var empty = !$('fList').children.length;
+    $('fEmpty').hidden = !empty;
+    $('fEmpty').textContent = list.type === 'following'
+      ? 'You are not following anyone yet. Open an author’s page and press Follow.'
+      : 'No followers yet. Share the link to your page to get the first one.';
+  }
+  async function loadList(more) {
+    if (list.busy) return;
+    list.busy = true;
+    var page = more ? list.page + 1 : 1;
+    var r = await Vane.api('GET', '/api/follows?type=' + list.type + '&page=' + page);
+    list.busy = false;
+    if (!r.ok) { Vane.toast('err', r.error || 'Could not load the list.'); return; }
+    list.page = page; list.more = !!r.data.more;
+    if (!more) $('fList').innerHTML = '';
+    $('fList').insertAdjacentHTML('beforeend', r.data.people.map(personRow).join(''));
+    $('fMore').hidden = !list.more;
+    paintEmpty();
+    if (typeof r.data.followers === 'number') { S.followers = r.data.followers; render(); }
+  }
+  function openList(type) {
+    opener = document.activeElement;
+    list = { type: type, page: 1, more: false, busy: false };
+    $('fTitle').textContent = type === 'following' ? 'Following' : 'Followers';
+    $('fList').innerHTML = ''; $('fEmpty').hidden = true; $('fMore').hidden = true;
+    $('fOv').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    loadList(false);
+    $('fClose').focus();
+  }
+  function closeList() {
+    $('fOv').classList.remove('open');
+    document.body.style.overflow = '';
+    if (opener && opener.focus) opener.focus();
+  }
+  function closeMenu() { $('moreMenu').hidden = true; $('moreBtn').setAttribute('aria-expanded', 'false'); }
 
   // ───────────────────────── wiring ─────────────────────────
   $('editBtn').addEventListener('click', function () { openEditor(); });
   $('editClose').addEventListener('click', closeEditor);
   $('editOv').addEventListener('mousedown', function (e) { if (e.target === $('editOv')) closeEditor(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('editOv').classList.contains('open')) closeEditor(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!$('moreMenu').hidden) { closeMenu(); $('moreBtn').focus(); }
+    else if ($('fOv').classList.contains('open')) closeList();
+    else if ($('editOv').classList.contains('open')) closeEditor();
+  });
+  $('moreBtn').addEventListener('click', function () {
+    var open = $('moreMenu').hidden;
+    $('moreMenu').hidden = !open;
+    $('moreBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) $('moreMenu').querySelector('button').focus();
+  });
+  document.addEventListener('click', function (e) { if (!$('moreMenu').hidden && !e.target.closest('#moreMenu, #moreBtn')) closeMenu(); });
+  $('moreMenu').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-list]');
+    if (!b) return;
+    closeMenu(); openList(b.getAttribute('data-list'));
+  });
+  $('fCount').addEventListener('click', function () { openList('followers'); });
+  $('fClose').addEventListener('click', closeList);
+  $('fOv').addEventListener('mousedown', function (e) { if (e.target === $('fOv')) closeList(); });
+  $('fMore').addEventListener('click', function () { loadList(true); });
+  $('fList').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-fh]');
+    if (!b || b.disabled) return;
+    var on = b.getAttribute('data-on') === '1';
+    b.disabled = true;
+    var r = await Vane.api('PUT', '/api/follows', { handle: b.getAttribute('data-fh'), follow: !on });
+    b.disabled = false;
+    if (!r.ok) { Vane.toast('err', r.error || 'Could not change that.'); return; }
+    if (list.type === 'following') { b.closest('.pf-fr').remove(); paintEmpty(); return; }   // unfollowed: gone from the list
+    b.setAttribute('data-on', on ? '0' : '1');
+    b.textContent = on ? 'Follow back' : 'Following';
+    b.classList.toggle('solid', on);
+  });
   $('editForm').addEventListener('submit', save);
   $('eName').addEventListener('input', counters);
   $('eBio').addEventListener('input', counters);
@@ -298,6 +392,7 @@
     S.suggestions = pr.data.suggestions || [];
     S.p = pr.data.profile; S.hasChannel = !!pr.data.hasChannel; S.networks = pr.data.networks || [];
     render();
+    if (S.p.handle) loadFollowers();
     if (location.hash === '#edit') openEditor();
   }
   boot();
