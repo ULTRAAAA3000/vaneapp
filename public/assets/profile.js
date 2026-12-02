@@ -20,6 +20,8 @@
     if (id === 'website' || !p.d) return LINK_ICON.replace(/width="18" height="18"/, 'width="' + n + '" height="' + n + '"');
     return '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="currentColor" aria-hidden="true"><path d="' + p.d + '"/></svg>';
   };
+  /** The brand colour of a network as an inline custom property (the icon tiles and chips tint themselves with it). */
+  var tint = function (id) { return ' style="--c:' + esc(PL.get(id).color || '#e7e9ea') + '"'; };
   var media = function (key) { return key ? '/api/media/' + encodeURIComponent(key) : ''; };
   var shownName = function (p) { return p.name || (p.handle ? '@' + p.handle : (S.email.split('@')[0] || 'Your profile')); };
   var isLive = function (p) { return !!(p.handle && p.enabled && S.hasChannel); };
@@ -31,8 +33,9 @@
     $('topName').textContent = name;
     $('topSub').textContent = S.networks.length ? S.networks.length + (S.networks.length === 1 ? ' network' : ' networks') + ' connected' : 'Your public profile';
     $('cover').style.backgroundImage = p.backgroundKey ? 'url(' + media(p.backgroundKey) + ')' : '';
+    $('cover').classList.toggle('has-img', !!p.backgroundKey);   // without a picture the cover shows its gradient
     var av = $('pAvatar');
-    if (p.avatarKey) { av.textContent = ''; av.style.cssText = 'background:#2a2d33 url(' + media(p.avatarKey) + ') center / cover no-repeat'; }
+    if (p.avatarKey) { av.textContent = ''; av.style.cssText = 'background:#0d1117 url(' + media(p.avatarKey) + ') center / cover no-repeat'; }
     else { av.style.cssText = ''; av.textContent = name.replace(/^@/, '').charAt(0).toUpperCase() || '·'; }
     $('pName').textContent = name;
     $('pHandle').textContent = p.handle ? '@' + p.handle : 'No handle yet';
@@ -50,7 +53,7 @@
       ? '<a class="pf-lnk" href="' + esc(p.publicUrl) + '" target="_blank" rel="noopener">' + LINK_ICON + '<span>vaneapp.dev/@' + esc(p.handle) + '</span></a>'
       : '<span class="pf-lnk pf-muted" style="cursor:default">' + LINK_ICON + '<span>vaneapp.dev/@' + esc(p.handle) + '</span></span>';
     (p.links || []).forEach(function (l) {
-      rows += '<a class="pf-lnk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + glyph(l.network || PL.detect(l.url)) + '<span>' + esc(l.label || l.url) + '</span></a>';
+      rows += '<a class="pf-lnk"' + tint(l.network || PL.detect(l.url)) + ' href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + glyph(l.network || PL.detect(l.url)) + '<span>' + esc(l.label || l.url) + '</span></a>';
     });
     if (p.handle && !(p.links || []).length) rows += '<button type="button" class="pf-lnk" data-act="addlinks" style="background:none;border:0;padding:0;cursor:pointer;font:inherit">' + glyph('website') + '<span>Add your social links</span></button>';
     $('pLinks').innerHTML = rows;
@@ -77,6 +80,7 @@
   // ───────────────────────── the edit dialog ─────────────────────────
   function paintPics() {
     $('eBanner').style.backgroundImage = draft.bgKey ? 'url(' + media(draft.bgKey) + ')' : '';
+    $('eBanner').classList.toggle('has-img', !!draft.bgKey);
     $('eAvatar').style.backgroundImage = draft.avatarKey ? 'url(' + media(draft.avatarKey) + ')' : '';
     $('eBannerClear').hidden = !draft.bgKey;
     $('eAvatarClear').hidden = !draft.avatarKey;
@@ -86,7 +90,7 @@
   function rowHtml(i, it) {
     var p = PL.get(it.platform), kindUser = p.kind === 'user';
     return '<div class="pf-lr" data-i="' + i + '">' +
-      '<span class="pf-li" data-r="icon" aria-hidden="true">' + glyph(it.platform, 20) + '</span>' +
+      '<span class="pf-li" data-r="icon"' + tint(it.platform) + ' aria-hidden="true">' + glyph(it.platform, 20) + '</span>' +
       '<div class="pf-lb">' +
         '<div class="pf-lin">' + (kindUser ? '<span data-r="pre">' + esc(p.prefix) + '</span>' : '<span data-r="pre" hidden></span>') +
           '<input data-f="value" inputmode="' + (kindUser ? 'text' : 'url') + '" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="' + esc(p.placeholder) + '" value="' + esc(it.value) + '" aria-label="' + esc(p.name) + ' link" /></div>' +
@@ -108,7 +112,9 @@
   }
   function paintRow(i) {
     var it = draft.links[i], row = linkOf(i), p = PL.get(it.platform);
-    row.querySelector('[data-r=icon]').innerHTML = glyph(it.platform, 20);
+    var ic = row.querySelector('[data-r=icon]');
+    ic.innerHTML = glyph(it.platform, 20);
+    ic.style.setProperty('--c', p.color || '#e7e9ea');
     var pre = row.querySelector('[data-r=pre]');
     pre.hidden = p.kind !== 'user'; pre.textContent = p.prefix || '';
     var inp = row.querySelector('[data-f=value]');
@@ -121,7 +127,7 @@
     var full = draft.links.length >= MAX_LINKS;
     $('ePicker').innerHTML = PL.all().map(function (p) {
       var on = have[p.id] && p.id !== 'website';
-      return '<button type="button" class="pf-pc' + (on ? ' on' : '') + '" data-add="' + esc(p.id) + '"' + (full && !on ? ' disabled' : '') + ' title="' + (on ? 'Already added' : 'Add ' + esc(p.name)) + '">' + glyph(p.id, 16) + esc(p.name) + '</button>';
+      return '<button type="button" class="pf-pc' + (on ? ' on' : '') + '"' + tint(p.id) + ' data-add="' + esc(p.id) + '"' + (full && !on ? ' disabled' : '') + ' title="' + (on ? 'Already added' : 'Add ' + esc(p.name)) + '">' + glyph(p.id, 16) + esc(p.name) + '</button>';
     }).join('');
     $('eLinkN').textContent = draft.links.length + '/' + MAX_LINKS;
     var sug = S.suggestions.filter(function (x) {
@@ -129,7 +135,7 @@
     });
     $('eSuggest').hidden = !sug.length || full;
     $('eSugChips').innerHTML = sug.map(function (x) {
-      return '<button type="button" class="pf-pc" data-sug="' + esc(x.url) + '" data-net="' + esc(x.network) + '" title="' + esc(x.url) + '">' + glyph(x.network, 16) + '+ ' + esc(x.name) + '<span style="color:#71767b;font-weight:500">' + esc(PL.valueOf(x.network, x.url)) + '</span></button>';
+      return '<button type="button" class="pf-pc"' + tint(x.network) + ' data-sug="' + esc(x.url) + '" data-net="' + esc(x.network) + '" title="' + esc(x.url) + '">' + glyph(x.network, 16) + '+ ' + esc(x.name) + '<span style="color:#71767b;font-weight:500">' + esc(PL.valueOf(x.network, x.url)) + '</span></button>';
     }).join('');
   }
   function renderLinks(focusIdx) {
@@ -174,12 +180,14 @@
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
     renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
+    $('app').inert = true;   // the page behind is dimmed and blurred; keep focus and screen readers inside the dialog
     document.body.style.overflow = 'hidden';
     if (toLinks === true) { $('eLinks').scrollIntoView({ block: 'center' }); if (!draft.links.length) $('ePicker').querySelector('button').focus(); }
     else $('eName').focus();
   }
   function closeEditor() {
     $('editOv').classList.remove('open');
+    $('app').inert = false;
     document.body.style.overflow = '';
     if (opener && opener.focus) opener.focus();
   }
@@ -276,12 +284,14 @@
     $('fTitle').textContent = type === 'following' ? 'Following' : 'Followers';
     $('fList').innerHTML = ''; $('fEmpty').hidden = true; $('fMore').hidden = true;
     $('fOv').classList.add('open');
+    $('app').inert = true;
     document.body.style.overflow = 'hidden';
     loadList(false);
     $('fClose').focus();
   }
   function closeList() {
     $('fOv').classList.remove('open');
+    $('app').inert = false;
     document.body.style.overflow = '';
     if (opener && opener.focus) opener.focus();
   }

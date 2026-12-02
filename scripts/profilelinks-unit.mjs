@@ -71,6 +71,7 @@ console.log('\nThe network catalog');
   check('X, TikTok, Pinterest and GitHub are in it too', ['x', 'tiktok', 'pinterest', 'github'].every((k) => links.platformById(k)?.d.length > 50));
   check('a username network has a base address, a prefix and a username pattern; the others need a full address', links.LINK_PLATFORMS.every((p) => p.kind === 'user' ? p.base && p.prefix && p.pattern : !p.base));
   check('every prefix is the base address without https://www.', links.LINK_PLATFORMS.filter((p) => p.kind === 'user').every((p) => p.base.replace(/^https:\/\/(www\.)?/, '') === p.prefix));
+  check('every network has a brand colour for its icon tile', [...links.LINK_PLATFORMS, links.WEBSITE].every((p) => /^#[0-9A-F]{6}$/i.test(p.color)) && JSON.parse(JSON.stringify(links.platformCatalog())).every((p) => /^#[0-9A-F]{6}$/i.test(p.color)));
   check('there is a Website entry for everything else', links.platformById('website')?.kind === 'url');
   check('an address is recognised by its host', links.platformOf('https://www.instagram.com/a').id === 'instagram' && links.platformOf('https://twitter.com/a').id === 'x' && links.platformOf('https://youtu.be/xyz').id === 'youtube' && links.platformOf('https://threads.net/@a').id === 'threads' && links.platformOf('https://example.com').id === 'website');
   check('the catalog is plain JSON for the browser (regular expressions as their source)', JSON.parse(JSON.stringify(links.platformCatalog())).every((p) => typeof p.hosts === 'string' && (p.pattern === null || typeof p.pattern === 'string')));
@@ -165,6 +166,20 @@ console.log('\nThe editor page');
   check('the visibility option is a switch that keeps its id', /id="eEnabled" type="checkbox" role="switch"/.test(pg));
   check('the script reads the list and the suggestions from the API and nothing is typed twice', /pr\.data\.platforms/.test(js) && /pr\.data\.suggestions/.test(js) && !/GUESS|instagram\.com/.test(js));
   check('a wrong link stops the save and is shown on its own row', /Fix the highlighted link/.test(js) && /paintMsg\(i\)/.test(js));
+}
+
+console.log('\nThe setting around the form');
+{
+  const pg = read('public/profile.html'), js = read('public/assets/profile.js');
+  const ov = pg.match(/\.pf-ov \{[^}]*\}/)[0];
+  check('the backdrop is the site\'s dark, blurred one, not the grey-blue scrim of X', /rgba\(3,4,7/.test(ov) && /backdrop-filter: blur/.test(ov) && !/91, ?112, ?131/.test(pg));
+  check('the banner, the avatar and the cover have gradients, not a flat grey', !/#2a2d33/.test(pg + js) && /\.pf-banner::before/.test(pg) && /\.pf-dav \{[^}]*linear-gradient/.test(pg));
+  check('the page behind a dialog (editor, followers list) is switched off while it is open, and back on after', (js.match(/\$\('app'\)\.inert = true/g) || []).length === 2 && (js.match(/\$\('app'\)\.inert = false/g) || []).length === 2);   // the editor and the followers list
+  check('a picture replaces the gradient (has-img) in the page and in the editor', (js.match(/classList\.toggle\('has-img'/g) || []).length === 2 && /\.has-img::before \{ display: none/.test(pg));
+  check('icons take their brand colour from one place', /--c:/.test(js) && /\.pf-li \{[^}]*var\(--c/.test(pg) && /\.pf-lnk svg \{[^}]*var\(--c/.test(pg));
+  check('motion is switched off for people who ask for less', /prefers-reduced-motion: reduce[\s\S]*animation: none/.test(pg));
+  check('a pill or icon button with the hidden attribute really is hidden ("Show more" with nothing more)', /\.pf-pill\[hidden\]/.test(pg));
+  check('no remote images or fonts were added (the page CSP stays as it is)', !/url\(['"]?https?:/.test(pg));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

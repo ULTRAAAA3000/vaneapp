@@ -13,6 +13,8 @@ import { publicHttpsUrl } from './netsafe';
 export interface LinkPlatform {
   id: string;
   name: string;
+  /** The brand colour, tuned to stay readable on the dark profile page. */
+  color: string;
   /** 24×24 glyph path. */
   d: string;
   /** Tested against the lower-case host name of an address. */
@@ -49,25 +51,25 @@ const GLYPH = {
 };
 
 export const LINK_PLATFORMS: LinkPlatform[] = [
-  { id: 'instagram', name: 'Instagram', d: GLYPH.instagram, hosts: /(^|\.)instagram\.com$/, kind: 'user', base: 'https://instagram.com/', prefix: 'instagram.com/', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,30}$/ },
-  { id: 'tiktok', name: 'TikTok', d: GLYPH.tiktok, hosts: /(^|\.)tiktok\.com$/, kind: 'user', base: 'https://www.tiktok.com/@', prefix: 'tiktok.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,24}$/ },
-  { id: 'x', name: 'X', d: GLYPH.x, hosts: /(^|\.)(x|twitter)\.com$/, kind: 'user', base: 'https://x.com/', prefix: 'x.com/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{1,15}$/ },
-  { id: 'youtube', name: 'YouTube', d: GLYPH.youtube, hosts: /(^|\.)(youtube\.com|youtu\.be)$/, kind: 'user', base: 'https://www.youtube.com/@', prefix: 'youtube.com/@', placeholder: 'channel', pattern: /^[A-Za-z0-9._-]{3,30}$/ },
-  { id: 'telegram', name: 'Telegram', d: GLYPH.telegram, hosts: /(^|\.)(t\.me|telegram\.(me|org))$/, kind: 'user', base: 'https://t.me/', prefix: 't.me/', placeholder: 'username', pattern: /^[A-Za-z][A-Za-z0-9_]{3,31}$/ },
-  { id: 'threads', name: 'Threads', d: GLYPH.threads, hosts: /(^|\.)threads\.(net|com)$/, kind: 'user', base: 'https://www.threads.com/@', prefix: 'threads.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,30}$/ },
-  { id: 'bluesky', name: 'Bluesky', d: GLYPH.bluesky, hosts: /(^|\.)bsky\.app$/, kind: 'user', base: 'https://bsky.app/profile/', prefix: 'bsky.app/profile/', placeholder: 'name.bsky.social', pattern: /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/ },
-  { id: 'linkedin', name: 'LinkedIn', d: GLYPH.linkedin, hosts: /(^|\.)linkedin\.com$/, kind: 'user', base: 'https://www.linkedin.com/in/', prefix: 'linkedin.com/in/', placeholder: 'your-name', pattern: /^[A-Za-z0-9%_-]{3,100}$/ },
-  { id: 'facebook', name: 'Facebook', d: GLYPH.facebook, hosts: /(^|\.)(facebook\.com|fb\.com|fb\.me)$/, kind: 'user', base: 'https://www.facebook.com/', prefix: 'facebook.com/', placeholder: 'page-name', pattern: /^[A-Za-z0-9.-]{5,80}$/ },
-  { id: 'pinterest', name: 'Pinterest', d: GLYPH.pinterest, hosts: /(^|\.)pinterest\.[a-z.]+$/, kind: 'user', base: 'https://www.pinterest.com/', prefix: 'pinterest.com/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{3,30}$/ },
-  { id: 'github', name: 'GitHub', d: GLYPH.github, hosts: /(^|\.)github\.com$/, kind: 'user', base: 'https://github.com/', prefix: 'github.com/', placeholder: 'username', pattern: /^[A-Za-z0-9-]{1,39}$/ },
-  { id: 'mastodon', name: 'Mastodon', d: GLYPH.mastodon, hosts: /mastodon|mstdn|fosstodon|hachyderm|\.social$/, kind: 'url', placeholder: 'https://mastodon.social/@name' },
-  { id: 'reddit', name: 'Reddit', d: GLYPH.reddit, hosts: /(^|\.)reddit\.com$/, kind: 'user', base: 'https://www.reddit.com/user/', prefix: 'reddit.com/user/', placeholder: 'username', pattern: /^[A-Za-z0-9_-]{3,20}$/ },
-  { id: 'discord', name: 'Discord', d: GLYPH.discord, hosts: /(^|\.)(discord\.(com|gg)|discordapp\.com)$/, kind: 'url', placeholder: 'https://discord.gg/invite' },
-  { id: 'devto', name: 'Dev.to', d: GLYPH.devto, hosts: /(^|\.)dev\.to$/, kind: 'user', base: 'https://dev.to/', prefix: 'dev.to/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{2,30}$/ },
-  { id: 'hashnode', name: 'Hashnode', d: GLYPH.hashnode, hosts: /(^|\.)hashnode\.(com|dev)$/, kind: 'user', base: 'https://hashnode.com/@', prefix: 'hashnode.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9_.-]{2,40}$/ },
+  { id: 'instagram', name: 'Instagram', color: '#E4405F', d: GLYPH.instagram, hosts: /(^|\.)instagram\.com$/, kind: 'user', base: 'https://instagram.com/', prefix: 'instagram.com/', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,30}$/ },
+  { id: 'tiktok', name: 'TikTok', color: '#25F4EE', d: GLYPH.tiktok, hosts: /(^|\.)tiktok\.com$/, kind: 'user', base: 'https://www.tiktok.com/@', prefix: 'tiktok.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,24}$/ },
+  { id: 'x', name: 'X', color: '#E7E9EA', d: GLYPH.x, hosts: /(^|\.)(x|twitter)\.com$/, kind: 'user', base: 'https://x.com/', prefix: 'x.com/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{1,15}$/ },
+  { id: 'youtube', name: 'YouTube', color: '#FF3B30', d: GLYPH.youtube, hosts: /(^|\.)(youtube\.com|youtu\.be)$/, kind: 'user', base: 'https://www.youtube.com/@', prefix: 'youtube.com/@', placeholder: 'channel', pattern: /^[A-Za-z0-9._-]{3,30}$/ },
+  { id: 'telegram', name: 'Telegram', color: '#26A5E4', d: GLYPH.telegram, hosts: /(^|\.)(t\.me|telegram\.(me|org))$/, kind: 'user', base: 'https://t.me/', prefix: 't.me/', placeholder: 'username', pattern: /^[A-Za-z][A-Za-z0-9_]{3,31}$/ },
+  { id: 'threads', name: 'Threads', color: '#E7E9EA', d: GLYPH.threads, hosts: /(^|\.)threads\.(net|com)$/, kind: 'user', base: 'https://www.threads.com/@', prefix: 'threads.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9._]{1,30}$/ },
+  { id: 'bluesky', name: 'Bluesky', color: '#1185FE', d: GLYPH.bluesky, hosts: /(^|\.)bsky\.app$/, kind: 'user', base: 'https://bsky.app/profile/', prefix: 'bsky.app/profile/', placeholder: 'name.bsky.social', pattern: /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/ },
+  { id: 'linkedin', name: 'LinkedIn', color: '#3B8BE0', d: GLYPH.linkedin, hosts: /(^|\.)linkedin\.com$/, kind: 'user', base: 'https://www.linkedin.com/in/', prefix: 'linkedin.com/in/', placeholder: 'your-name', pattern: /^[A-Za-z0-9%_-]{3,100}$/ },
+  { id: 'facebook', name: 'Facebook', color: '#1877F2', d: GLYPH.facebook, hosts: /(^|\.)(facebook\.com|fb\.com|fb\.me)$/, kind: 'user', base: 'https://www.facebook.com/', prefix: 'facebook.com/', placeholder: 'page-name', pattern: /^[A-Za-z0-9.-]{5,80}$/ },
+  { id: 'pinterest', name: 'Pinterest', color: '#E60023', d: GLYPH.pinterest, hosts: /(^|\.)pinterest\.[a-z.]+$/, kind: 'user', base: 'https://www.pinterest.com/', prefix: 'pinterest.com/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{3,30}$/ },
+  { id: 'github', name: 'GitHub', color: '#E7E9EA', d: GLYPH.github, hosts: /(^|\.)github\.com$/, kind: 'user', base: 'https://github.com/', prefix: 'github.com/', placeholder: 'username', pattern: /^[A-Za-z0-9-]{1,39}$/ },
+  { id: 'mastodon', name: 'Mastodon', color: '#8C8DFF', d: GLYPH.mastodon, hosts: /mastodon|mstdn|fosstodon|hachyderm|\.social$/, kind: 'url', placeholder: 'https://mastodon.social/@name' },
+  { id: 'reddit', name: 'Reddit', color: '#FF4500', d: GLYPH.reddit, hosts: /(^|\.)reddit\.com$/, kind: 'user', base: 'https://www.reddit.com/user/', prefix: 'reddit.com/user/', placeholder: 'username', pattern: /^[A-Za-z0-9_-]{3,20}$/ },
+  { id: 'discord', name: 'Discord', color: '#7983F5', d: GLYPH.discord, hosts: /(^|\.)(discord\.(com|gg)|discordapp\.com)$/, kind: 'url', placeholder: 'https://discord.gg/invite' },
+  { id: 'devto', name: 'Dev.to', color: '#E7E9EA', d: GLYPH.devto, hosts: /(^|\.)dev\.to$/, kind: 'user', base: 'https://dev.to/', prefix: 'dev.to/', placeholder: 'username', pattern: /^[A-Za-z0-9_]{2,30}$/ },
+  { id: 'hashnode', name: 'Hashnode', color: '#4F7CFF', d: GLYPH.hashnode, hosts: /(^|\.)hashnode\.(com|dev)$/, kind: 'user', base: 'https://hashnode.com/@', prefix: 'hashnode.com/@', placeholder: 'username', pattern: /^[A-Za-z0-9_.-]{2,40}$/ },
 ];
 
-export const WEBSITE: LinkPlatform = { id: 'website', name: 'Website', d: WEBSITE_GLYPH, hosts: /./, kind: 'url', placeholder: 'https://your-site.com' };
+export const WEBSITE: LinkPlatform = { id: 'website', name: 'Website', color: '#9CA3AF', d: WEBSITE_GLYPH, hosts: /./, kind: 'url', placeholder: 'https://your-site.com' };
 
 const byId = new Map<string, LinkPlatform>([...LINK_PLATFORMS, WEBSITE].map((p) => [p.id, p]));
 export const platformById = (id: string): LinkPlatform | undefined => byId.get(id);
@@ -94,7 +96,7 @@ export function normalizeLinkInput(raw: unknown): unknown {
 /** The list the editor needs, as plain JSON (regular expressions travel as their source). */
 export function platformCatalog() {
   return [...LINK_PLATFORMS, WEBSITE].map((p) => ({
-    id: p.id, name: p.name, d: p.d, kind: p.kind, base: p.base ?? null, prefix: p.prefix ?? null,
+    id: p.id, name: p.name, color: p.color, d: p.d, kind: p.kind, base: p.base ?? null, prefix: p.prefix ?? null,
     placeholder: p.placeholder, pattern: p.pattern?.source ?? null, hosts: p.hosts.source,
   }));
 }
