@@ -4,6 +4,7 @@
  */
 import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
+import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 import { getPromo } from './profilepromo';
 
@@ -27,10 +28,10 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
   const address = `${o.site}/@${o.handle}`;
   const shown = o.name || `@${o.handle}`;
   const initial = esc((o.name || o.handle).slice(0, 1).toUpperCase());
-  const linkIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>';
+  const glyph = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${d === WEBSITE_GLYPH ? 'none' : 'currentColor'}" ${d === WEBSITE_GLYPH ? 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' : ''}aria-hidden="true"><path d="${d}"/></svg>`;
   // the check mark is given by hand only (admin → Profiles)
   const badge = o.verified ? '<svg class="ok" viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Verified by Vane"><title>Verified by Vane</title><path fill="currentColor" d="M12 1.8l2.6 1.9 3.2-.1 1 3 2.6 1.9-1 3 1 3-2.6 1.9-1 3-3.2-.1L12 22.2l-2.6-1.9-3.2.1-1-3-2.6-1.9 1-3-1-3 2.6-1.9 1-3 3.2.1z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8 12.2l2.6 2.6L16.2 9"/></svg>' : '';
-  const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${linkIcon}<span>${esc(l.label || l.url)}</span></a>`).join('');
+  const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${glyph(platformOf(l.url).d)}<span>${esc(l.label || l.url)}</span></a>`).join('');
   const similar = o.similar.map((s) => `<a class="row" href="/@${esc(s.handle)}">${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<span class="who"><b>${esc(s.name || `@${s.handle}`)}</b><small>@${esc(s.handle)}</small></span><span class="pill">View</span></a>`).join('');
   const ld = {
     '@context': 'https://schema.org', '@type': 'ProfilePage',
