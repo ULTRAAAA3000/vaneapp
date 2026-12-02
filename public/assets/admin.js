@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -203,7 +203,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -1230,12 +1230,99 @@
     });
   };
 
+  // ── Profiles (public author profiles: the check mark, hiding, pinning, and what people are into)
+  var PIN_DAYS = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [0, 'No end']];
+  function profStatus(p) {
+    return (p.live ? tag('live', 'ok') : tag(p.enabled ? 'no channel' : 'off')) + (p.hidden ? ' ' + tag('hidden', 'bad') : '') + (p.pinned ? ' ' + tag('pinned', 'info') : '');
+  }
+  function loadProfiles(seq, reopen) {
+    call('GET', '/api/admin/profiles?q=' + encodeURIComponent(S.profQ) + '&page=' + S.profPage).then(function (r) {
+      if (!alive(seq)) return;
+      var box = $('profilesBox'), head = $('profilesHead');
+      if (!box) return;
+      if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
+      var d = r.data, t = d.totals, it = d.interests, pages = Math.max(1, Math.ceil(d.total / d.pageSize));
+      S.profiles = {}; S.interests = it;
+      d.profiles.forEach(function (p) { S.profiles[p.userId] = p; });
+      var topMax = it.topics.length ? Math.max(it.topics[0].count, 1) : 1;
+      var picked = it.topics.filter(function (x) { return x.count > 0; });
+      head.innerHTML =
+        '<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' +
+          stat('Profiles', num(t.profiles), num(t.live) + ' live on the site') +
+          stat('Verified', num(t.verified), 'check mark, given by hand') +
+          stat('Pinned', num(t.pinned), 'first in the lists') +
+          stat('Hidden', num(t.hidden), 'taken off by moderation') +
+        '</div>' +
+        '<div class="mt-4">' + card('What people are into', picked.length ? picked.map(function (x) { return hbar(esc(x.label), x.count, topMax, num(x.count) + (x.count === 1 ? ' person' : ' people')); }).join('') + '<p class="mt-3 text-xs text-white/40">' + num(it.asked) + ' of ' + num(it.users) + ' accounts have answered the question after sign-up, ' + num(it.skipped) + ' skipped it.</p>' : empty('Nobody has picked topics yet. The question is asked once after sign-up.')) + '</div><div class="mt-4"></div>';
+      box.innerHTML = table([
+        { h: 'Author', r: function (p) { return '<div class="font-medium">' + esc(p.name || '@' + p.handle) + (p.verified ? ' <span class="text-sky-300" title="Verified">✓</span>' : '') + '</div><div class="text-xs text-white/40">@' + esc(p.handle) + ' · ' + esc(p.email) + '</div>'; } },
+        { h: 'Topics', r: function (p) { return p.topics.length ? p.topics.map(function (x) { return tag(topicName(it, x)); }).join(' ') : '<span class="text-white/35">' + (p.skippedTopics ? 'skipped' : 'not asked yet') + '</span>'; } },
+        { h: 'Status', r: profStatus },
+        { h: 'Verified', cls: 'text-right', r: function (p) { return '<button type="button" class="switch" role="switch" data-act="prof-verify" data-id="' + esc(p.userId) + '" aria-checked="' + p.verified + '" aria-label="Verified: ' + esc(p.handle) + '"></button>'; } },
+        { h: 'Joined', r: function (p) { return esc(when(p.createdAt)); } }
+      ], d.profiles, { row: function (p) { return 'class="clickable" data-act="prof" data-id="' + esc(p.userId) + '"'; }, empty: S.profQ ? 'No profile matches.' : 'Nobody has made a public profile yet.' }) +
+      '<div class="mt-4 flex items-center justify-between text-xs text-white/50"><span>' + num(d.total) + ' profiles · page ' + d.page + ' of ' + pages + '</span><span class="flex gap-2">' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="ppage" data-dir="-1"' + (d.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="ppage" data-dir="1"' + (d.page >= pages ? ' disabled' : '') + '>Next</button></span></div>';
+      if (reopen && S.profiles[reopen] && !$('drawerWrap').classList.contains('hidden')) openProfile(reopen);
+    });
+  }
+  function topicName(it, id) { for (var i = 0; i < it.topics.length; i++) { if (it.topics[i].id === id) return it.topics[i].label; } return id; }
+  VIEWS.profiles = function (seq) {
+    show(seq, title('Profiles', 'Every public profile. Open one to look at its page and links, give the check mark, pin it to the first places or hide it.') +
+      '<div id="profilesHead"><div class="skeleton h-24"></div></div>' +
+      '<div class="glass-d rounded-3xl p-5 sm:p-6"><input id="profilesQ" class="field mb-4 max-w-md" type="search" placeholder="Search by handle, name or e-mail…" value="' + esc(S.profQ) + '" autocomplete="off" />' +
+      '<div id="profilesBox"><div class="skeleton h-48"></div></div></div>');
+    var t;
+    $('profilesQ').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { S.profQ = e.target.value.trim(); S.profPage = 1; loadProfiles(seq); }, 250); });
+    loadProfiles(seq);
+  };
+  function openProfile(id) {
+    var p = S.profiles[id];
+    if (!p) return;
+    var until = p.pinned ? (p.pinUntil ? 'until ' + when(p.pinUntil) : 'no end date') : '';
+    openDrawer(
+      '<div class="flex items-start justify-between gap-3"><div class="flex min-w-0 items-center gap-3">' +
+        (p.avatarUrl ? '<img src="' + esc(p.avatarUrl) + '" alt="" class="h-12 w-12 shrink-0 rounded-full object-cover" referrerpolicy="no-referrer" />' : '<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-lg font-semibold">' + esc((p.name || p.handle).slice(0, 1).toUpperCase()) + '</span>') +
+        '<div class="min-w-0"><h2 class="truncate text-xl font-semibold">' + esc(p.name || '@' + p.handle) + '</h2><p class="mt-0.5 truncate text-sm text-white/50">@' + esc(p.handle) + ' · ' + esc(p.email) + '</p></div></div>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="drawer-close">Close</button></div>' +
+      '<div class="mt-4 flex flex-wrap items-center gap-2">' + profStatus(p) + (p.live ? '<a class="text-xs underline text-white/60 hover:text-white" href="/@' + esc(p.handle) + '" target="_blank" rel="noopener">Open the public page</a>' : '<span class="text-xs text-white/40">The public page is not shown right now.</span>') + '</div>' +
+      '<h3 class="mt-7 text-sm font-semibold">What they wrote</h3>' +
+      '<div class="glass-d mt-3 rounded-2xl p-4 text-sm">' + (p.bio ? '<p class="whitespace-pre-wrap break-words text-white/80">' + esc(p.bio) + '</p>' : '<p class="text-white/40">No bio.</p>') +
+        (p.links.length ? '<ul class="mt-3 space-y-1.5">' + p.links.map(function (l) { return '<li class="truncate"><span class="text-white/45">' + esc(l.label || 'Link') + ':</span> <a class="underline text-sky-300 hover:text-sky-200" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.url) + '</a></li>'; }).join('') + '</ul>' : '<p class="mt-3 text-white/40">No links.</p>') +
+        '<p class="mt-3 text-xs text-white/40">' + num(p.channels) + ' connected channel' + (p.channels === 1 ? '' : 's') + ' · joined ' + esc(when(p.createdAt)) + '</p></div>' +
+      '<h3 class="mt-7 text-sm font-semibold">Interests</h3><div class="mt-3 flex flex-wrap gap-1.5">' + (p.topics.length ? p.topics.map(function (x) { return tag(topicName(S.interests, x)); }).join('') : '<span class="text-sm text-white/40">' + (p.skippedTopics ? 'Skipped the question.' : 'Not asked yet.') + '</span>') + '</div>' +
+      '<h3 class="mt-7 text-sm font-semibold">Decisions</h3><div class="glass-d mt-3 space-y-4 rounded-2xl p-4 text-sm">' +
+        '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">Check mark</div><div class="text-xs text-white/45">Only you give it. People searching by name see checked authors first.</div></div>' +
+          '<button type="button" class="switch" role="switch" data-act="prof-verify" data-id="' + esc(p.userId) + '" aria-checked="' + p.verified + '" aria-label="Verified"></button></div>' +
+        '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">Hide from the public</div><div class="text-xs text-white/45">The page, the lists and the search engines stop showing this profile. The author is not told.</div></div>' +
+          '<button type="button" class="switch" role="switch" data-act="prof-hide" data-id="' + esc(p.userId) + '" aria-checked="' + p.hidden + '" aria-label="Hidden"></button></div>' +
+        '<div><div class="font-medium">Pin to the first places ' + (p.pinned ? tag('on · ' + until, 'info') : '') + '</div><div class="text-xs text-white/45">Nobody sees that it was pinned by hand; the author just comes up first.</div>' +
+          '<div class="mt-3 flex flex-wrap items-end gap-3"><div><label class="lbl" for="profPinDays">For</label><select id="profPinDays" class="field">' + PIN_DAYS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select></div>' +
+          field('profPinRank', 'Place (0 = first)', p.pinRank, { type: 'number', cls: 'w-32', attrs: 'min="0" max="999"' }) +
+          '<button type="button" class="btn btn-white btn-sm" data-act="prof-pin" data-id="' + esc(p.userId) + '">' + (p.pinned ? 'Update the pin' : 'Pin') + '</button>' +
+          (p.pinned ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-unpin" data-id="' + esc(p.userId) + '">Take the pin off</button>' : '') + '</div></div>' +
+        '<div><label class="lbl" for="profNote">Your note (nobody else sees it)</label><textarea id="profNote" class="field" rows="3" maxlength="500" data-act="prof-note" data-id="' + esc(p.userId) + '">' + esc(p.note) + '</textarea></div>' +
+      '</div>'
+    );
+  }
+  function saveProfile(id, body, done) {
+    body.userId = id;
+    call('PUT', '/api/admin/profiles', body).then(function (r) {
+      Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error);
+      loadProfiles(S.seq, id);
+      if (done && r.ok) done();
+    });
+  }
+
   // ───────────────────────── clicks ─────────────────────────
   function putSetting(key, value, done) {
     var body = {}; body[key] = value;
     call('PUT', '/api/admin/settings', body).then(function (r) { if (r.ok) { Vane.toast('ok', 'Saved.'); if (done) done(r.data.settings); } else { Vane.toast('err', r.error); route(); } });
   }
   document.addEventListener('change', function (e) {
+    var pNote = e.target.closest('[data-act="prof-note"]');
+    if (pNote) { saveProfile(pNote.dataset.id, { note: pNote.value }); return; }
     var fbSt = e.target.closest('[data-act="fb-status"]');
     if (fbSt) { call('PUT', '/api/admin/feedback', { id: fbSt.dataset.id, status: fbSt.value }).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); }); return; }
     var note = e.target.closest('[data-act="net-note"]');
@@ -1261,6 +1348,15 @@
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
     else if (a === 'user') openUser(el.dataset.id);
+    else if (a === 'prof') openProfile(el.dataset.id);
+    else if (a === 'ppage') { S.profPage = Math.max(1, S.profPage + Number(el.dataset.dir)); loadProfiles(S.seq); }
+    else if (a === 'prof-verify') saveProfile(el.dataset.id, { verified: el.getAttribute('aria-checked') !== 'true' });
+    else if (a === 'prof-hide') saveProfile(el.dataset.id, { hidden: el.getAttribute('aria-checked') !== 'true' });
+    else if (a === 'prof-pin') {
+      var pinDays = Number($('profPinDays').value), pinRank = Math.round(Number($('profPinRank').value) || 0);
+      saveProfile(el.dataset.id, { pinned: true, pinDays: pinDays || null, pinRank: pinRank });
+    }
+    else if (a === 'prof-unpin') saveProfile(el.dataset.id, { pinned: false });
     else if (a === 'upage') { S.usersPage = Math.max(1, S.usersPage + Number(el.dataset.dir)); loadUsers(S.seq); }
     else if (a === 'apage') { S.att.page = Math.max(1, S.att.page + Number(el.dataset.dir)); loadAttempts(S.seq); }
     else if (a === 'drawer-close') closeDrawer();
