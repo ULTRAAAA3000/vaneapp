@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
-  <link rel="stylesheet" href="/assets/app.css?v=8c8a5e5c53" />
+  <link rel="stylesheet" href="/assets/app.css?v=8f9e354f1a" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -32,10 +32,11 @@
         <span class="text-lg font-semibold">vane</span>
       </a>
       <div class="flex items-center gap-2.5">
-        <div class="glass-d hidden items-center gap-2 rounded-full py-1 pl-1 pr-4 sm:flex">
+        <!-- your account: opens the Public profile tab (handle, bio, links and the "Open page" button for vaneapp.dev/@handle) -->
+        <a id="accountChip" href="#profile" data-module="profile" data-module-nobadge data-module-name="Public profile" title="Your public profile" class="group glass-d hidden items-center gap-2 rounded-full py-1 pl-1 pr-4 transition-colors hover:bg-white/10 sm:flex">
           <span id="avatar" class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-400 text-xs font-bold">·</span>
-          <span id="userEmail" class="max-w-[14rem] truncate text-sm text-white/70"></span>
-        </div>
+          <span id="userEmail" class="max-w-[14rem] truncate text-sm text-white/70 transition-colors group-hover:text-white"></span>
+        </a>
         <a id="balancePill" href="/topup" hidden class="glass-d inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm text-white/70 transition-colors hover:text-white" title="Your balance pays for extra use beyond your plan. Add funds.">
           <span class="text-white/45">Balance</span><b id="balanceVal" class="font-semibold text-white">$0</b><span aria-hidden="true" class="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-xs leading-none text-white">+</span>
         </a>
