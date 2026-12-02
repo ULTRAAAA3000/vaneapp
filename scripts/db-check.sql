@@ -94,7 +94,9 @@ WITH expected(name, fix) AS (VALUES
   ('storage_overages', 'scripts/migrations/017-storage-overages.sql'),
   ('profiles', 'migrations/0007-profiles.sql'),
   ('user_interests', 'migrations/0008-authors-hub.sql'),
-  ('profile_promos', 'migrations/0008-authors-hub.sql')
+  ('profile_promos', 'migrations/0008-authors-hub.sql'),
+  ('promo_applications', 'migrations/0009-authors-apply.sql'),
+  ('profile_reports', 'migrations/0009-authors-apply.sql')
 ),
 problems(problem, what, fix) AS (
   SELECT 'missing table', name, fix FROM expected WHERE name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')

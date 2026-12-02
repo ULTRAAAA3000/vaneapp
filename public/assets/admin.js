@@ -1258,6 +1258,7 @@
         { h: 'Author', r: function (p) { return '<div class="font-medium">' + esc(p.name || '@' + p.handle) + (p.verified ? ' <span class="text-sky-300" title="Verified">✓</span>' : '') + '</div><div class="text-xs text-white/40">@' + esc(p.handle) + ' · ' + esc(p.email) + '</div>'; } },
         { h: 'Topics', r: function (p) { return p.topics.length ? p.topics.map(function (x) { return tag(topicName(it, x)); }).join(' ') : '<span class="text-white/35">' + (p.skippedTopics ? 'skipped' : 'not asked yet') + '</span>'; } },
         { h: 'Status', r: profStatus },
+        { h: 'Promo', r: function (p) { return (p.application ? tag(p.application === 'pending' ? 'applied' : p.application, p.application === 'approved' ? 'ok' : p.application === 'pending' ? 'warn' : 'bad') : '<span class="text-white/35">—</span>') + (p.openReports ? ' ' + tag(p.openReports + (p.openReports === 1 ? ' report' : ' reports'), 'bad') : ''); } },
         { h: 'Verified', cls: 'text-right', r: function (p) { return '<button type="button" class="switch" role="switch" data-act="prof-verify" data-id="' + esc(p.userId) + '" aria-checked="' + p.verified + '" aria-label="Verified: ' + esc(p.handle) + '"></button>'; } },
         { h: 'Joined', r: function (p) { return esc(when(p.createdAt)); } }
       ], d.profiles, { row: function (p) { return 'class="clickable" data-act="prof" data-id="' + esc(p.userId) + '"'; }, empty: S.profQ ? 'No profile matches.' : 'Nobody has made a public profile yet.' }) +
@@ -1270,13 +1271,86 @@
   function topicName(it, id) { for (var i = 0; i < it.topics.length; i++) { if (it.topics[i].id === id) return it.topics[i].label; } return id; }
   VIEWS.profiles = function (seq) {
     show(seq, title('Profiles', 'Every public profile. Open one to look at its page and links, give the check mark, pin it to the first places or hide it.') +
+      '<div id="profilesQueue"><div class="skeleton mb-4 h-32"></div></div>' +
       '<div id="profilesHead"><div class="skeleton h-24"></div></div>' +
       '<div class="glass-d rounded-3xl p-5 sm:p-6"><input id="profilesQ" class="field mb-4 max-w-md" type="search" placeholder="Search by handle, name or e-mail…" value="' + esc(S.profQ) + '" autocomplete="off" />' +
       '<div id="profilesBox"><div class="skeleton h-48"></div></div></div>');
     var t;
     $('profilesQ').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { S.profQ = e.target.value.trim(); S.profPage = 1; loadProfiles(seq); }, 250); });
     loadProfiles(seq);
+    loadQueue(seq);
   };
+  // applications and reports waiting for a decision (above the profiles)
+  function proofLinks(a) {
+    return (a.proofUrl ? '<div class="mt-1 truncate text-xs"><a class="underline text-sky-300 hover:text-sky-200" href="' + esc(a.proofUrl) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(a.proofUrl) + '</a></div>' : '') +
+      (a.screenshotUrl ? '<a class="mt-2 inline-block" href="' + esc(a.screenshotUrl) + '" target="_blank" rel="noopener"><img src="' + esc(a.screenshotUrl) + '" alt="Screenshot" class="h-20 w-20 rounded-lg object-cover" /></a>' : '');
+  }
+  function who(x) { return '<span class="font-medium">' + esc(x.name || (x.handle ? '@' + x.handle : 'No profile')) + '</span> <span class="text-xs text-white/40">' + (x.handle ? '@' + esc(x.handle) : '') + (x.email ? ' · ' + esc(x.email) : '') + '</span>'; }
+  function appRow(a) {
+    return '<div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] py-3 last:border-0"><div class="min-w-0 flex-1"><div>' + who(a) + '</div>' + proofLinks(a) +
+      (a.message ? '<p class="mt-2 max-w-xl whitespace-pre-wrap break-words text-sm text-white/70">' + esc(a.message) + '</p>' : '') +
+      '<div class="mt-1 text-[11px] text-white/35">Sent ' + esc(when(a.createdAt)) + '</div></div>' +
+      '<div class="flex shrink-0 flex-wrap gap-2"><button type="button" class="btn btn-white btn-sm" data-act="app-approve" data-id="' + esc(a.id) + '">Approve…</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="app-reject" data-id="' + esc(a.id) + '">Reject…</button>' +
+      (a.handle ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-find" data-handle="' + esc(a.handle) + '">Open profile</button>' : '') + '</div></div>';
+  }
+  function repRow(r) {
+    return '<div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] py-3 last:border-0"><div class="min-w-0 flex-1"><div>' + who(r) + ' ' + tag(r.reasonLabel, 'warn') + (r.openForProfile > 1 ? ' ' + tag(r.openForProfile + ' open reports', 'bad') : '') + '</div>' +
+      (r.details ? '<p class="mt-2 max-w-xl whitespace-pre-wrap break-words text-sm text-white/70">' + esc(r.details) + '</p>' : '') +
+      '<div class="mt-1 text-[11px] text-white/35">' + esc(when(r.createdAt)) + '</div></div>' +
+      '<div class="flex shrink-0 flex-wrap gap-2"><button type="button" class="btn btn-ghost btn-sm" data-act="rep-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>' +
+      '<button type="button" class="btn btn-danger btn-sm" data-act="rep-hide" data-id="' + esc(r.id) + '" data-name="' + esc(r.name || '@' + r.handle) + '">Hide the profile</button>' +
+      (r.handle ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-find" data-handle="' + esc(r.handle) + '">Open profile</button>' : '') + '</div></div>';
+  }
+  function loadQueue(seq) {
+    call('GET', '/api/admin/profile-requests').then(function (r) {
+      if (!alive(seq)) return;
+      var box = $('profilesQueue');
+      if (!box) return;
+      if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
+      var d = r.data, pend = d.applications.pending, done = d.applications.recent, reps = d.reports;
+      S.queue = {};
+      pend.forEach(function (a) { S.queue[a.id] = a; });
+      var decided = done.length ? '<h3 class="mb-2 mt-5 text-[11px] font-medium uppercase tracking-wider text-white/40">Decided recently</h3>' + table([
+        { h: 'Author', r: who },
+        { h: 'Result', r: function (a) { return tag(a.status, a.status === 'approved' ? 'ok' : 'bad'); } },
+        { h: 'Decided', r: function (a) { return esc(when(a.decidedAt)); } }
+      ], done) : '';
+      box.innerHTML =
+        card('Applications (' + num(pend.length) + ')', (pend.length ? pend.map(appRow).join('') : empty('No applications waiting.')) + decided, '', 'mb-4') +
+        card('Reports (' + num(reps.length) + ')', reps.length ? reps.map(repRow).join('') : empty('No open reports.'), '', 'mb-4');
+    });
+  }
+  function openApprove(id) {
+    var a = S.queue && S.queue[id];
+    if (!a) return;
+    openModal('<h2 class="text-lg font-semibold">Approve ' + esc(a.name || '@' + a.handle) + '</h2>' +
+      '<p class="mt-1 text-sm text-white/50">The profile goes to the first places. Nobody sees that it was pinned by hand, and you can take the pin off any time.</p>' +
+      '<div class="mt-5 grid grid-cols-2 gap-3"><div><label class="lbl" for="apPin">Pin for</label><select id="apPin" class="field"><option value="none">Do not pin</option>' +
+        PIN_DAYS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === 0 ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+        field('apRank', 'Place (0 = first)', 0, { type: 'number', attrs: 'min="0" max="999"' }) + '</div>' +
+      '<div class="mt-4">' + check('apVerified', 'Give the check mark too', false) + '</div>' +
+      '<div class="mt-6 flex justify-end gap-2"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button type="button" class="btn btn-white" data-act="app-approve-do" data-id="' + esc(id) + '">Approve</button></div>');
+  }
+  function openReject(id) {
+    var a = S.queue && S.queue[id];
+    if (!a) return;
+    openModal('<h2 class="text-lg font-semibold">Reject ' + esc(a.name || '@' + a.handle) + '</h2>' +
+      '<p class="mt-1 text-sm text-white/50">The author can send another application. What you write here is shown to them.</p>' +
+      '<div class="mt-5"><label class="lbl" for="apReply">What to tell them (optional)</label><textarea id="apReply" class="field" rows="3" maxlength="300" placeholder="e.g. We could not open the link. Please send a screenshot."></textarea></div>' +
+      '<div class="mt-6 flex justify-end gap-2"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button type="button" class="btn btn-danger" data-act="app-reject-do" data-id="' + esc(id) + '">Reject</button></div>');
+  }
+  function decide(body, okText) {
+    call('PUT', '/api/admin/profile-requests', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); closeModal(); route(); });
+  }
+  function openProfileByHandle(handle) {
+    call('GET', '/api/admin/profiles?q=' + encodeURIComponent(handle)).then(function (r) {
+      var hit = r.ok && r.data.profiles.filter(function (p) { return p.handle === handle; })[0];
+      if (!hit) { Vane.toast('err', 'Could not find that profile.'); return; }
+      S.profiles[hit.userId] = hit; S.interests = r.data.interests;
+      openProfile(hit.userId);
+    });
+  }
   function openProfile(id) {
     var p = S.profiles[id];
     if (!p) return;
@@ -1291,6 +1365,7 @@
       '<div class="glass-d mt-3 rounded-2xl p-4 text-sm">' + (p.bio ? '<p class="whitespace-pre-wrap break-words text-white/80">' + esc(p.bio) + '</p>' : '<p class="text-white/40">No bio.</p>') +
         (p.links.length ? '<ul class="mt-3 space-y-1.5">' + p.links.map(function (l) { return '<li class="truncate"><span class="text-white/45">' + esc(l.label || 'Link') + ':</span> <a class="underline text-sky-300 hover:text-sky-200" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.url) + '</a></li>'; }).join('') + '</ul>' : '<p class="mt-3 text-white/40">No links.</p>') +
         '<p class="mt-3 text-xs text-white/40">' + num(p.channels) + ' connected channel' + (p.channels === 1 ? '' : 's') + ' · joined ' + esc(when(p.createdAt)) + '</p></div>' +
+      '<h3 class="mt-7 text-sm font-semibold">Invite link</h3><div id="profRef" class="glass-d mt-3 rounded-2xl p-4 text-sm text-white/60">Loading…</div>' +
       '<h3 class="mt-7 text-sm font-semibold">Interests</h3><div class="mt-3 flex flex-wrap gap-1.5">' + (p.topics.length ? p.topics.map(function (x) { return tag(topicName(S.interests, x)); }).join('') : '<span class="text-sm text-white/40">' + (p.skippedTopics ? 'Skipped the question.' : 'Not asked yet.') + '</span>') + '</div>' +
       '<h3 class="mt-7 text-sm font-semibold">Decisions</h3><div class="glass-d mt-3 space-y-4 rounded-2xl p-4 text-sm">' +
         '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">Check mark</div><div class="text-xs text-white/45">Only you give it. People searching by name see checked authors first.</div></div>' +
@@ -1305,6 +1380,11 @@
         '<div><label class="lbl" for="profNote">Your note (nobody else sees it)</label><textarea id="profNote" class="field" rows="3" maxlength="500" data-act="prof-note" data-id="' + esc(p.userId) + '">' + esc(p.note) + '</textarea></div>' +
       '</div>'
     );
+    call('GET', '/api/admin/profiles?referral=' + encodeURIComponent(id)).then(function (r) {
+      var box = $('profRef');
+      if (!box) return;
+      box.innerHTML = r.ok ? num(r.data.referral.clicks) + ' visits and ' + num(r.data.referral.signups) + ' sign-ups came through the link <span class="text-white/35">(?utm_source=' + esc(r.data.referral.code) + ')</span>.' : esc(r.error);
+    });
   }
   function saveProfile(id, body, done) {
     body.userId = id;
@@ -1357,6 +1437,21 @@
       saveProfile(el.dataset.id, { pinned: true, pinDays: pinDays || null, pinRank: pinRank });
     }
     else if (a === 'prof-unpin') saveProfile(el.dataset.id, { pinned: false });
+    else if (a === 'prof-find') { closeDrawer(); openProfileByHandle(el.dataset.handle); }
+    else if (a === 'app-approve') openApprove(el.dataset.id);
+    else if (a === 'app-reject') openReject(el.dataset.id);
+    else if (a === 'app-approve-do') {
+      var apPin = $('apPin').value, apBody = { kind: 'application', id: el.dataset.id, action: 'approve', verified: $('apVerified').checked };
+      if (apPin === 'none') apBody.pin = false; else { apBody.pin = true; apBody.pinDays = Number(apPin) || null; apBody.pinRank = Math.round(Number($('apRank').value) || 0); }
+      decide(apBody, 'Approved.');
+    }
+    else if (a === 'app-reject-do') decide({ kind: 'application', id: el.dataset.id, action: 'reject', reply: $('apReply').value }, 'Rejected.');
+    else if (a === 'rep-dismiss') decide({ kind: 'report', id: el.dataset.id, action: 'dismiss' }, 'Dismissed.');
+    else if (a === 'rep-hide') {
+      confirmBox('Hide <b>' + esc(el.dataset.name) + '</b> from the public pages, the lists and the search engines? The author is not told. You can show it again in Profiles.', 'Hide the profile', function () {
+        decide({ kind: 'report', id: el.dataset.id, action: 'hide' }, 'Hidden.');
+      }, true);
+    }
     else if (a === 'upage') { S.usersPage = Math.max(1, S.usersPage + Number(el.dataset.dir)); loadUsers(S.seq); }
     else if (a === 'apage') { S.att.page = Math.max(1, S.att.page + Number(el.dataset.dir)); loadAttempts(S.seq); }
     else if (a === 'drawer-close') closeDrawer();
