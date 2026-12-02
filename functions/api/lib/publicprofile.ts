@@ -4,6 +4,7 @@
  */
 import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
+import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -26,8 +27,8 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
   const address = `${o.site}/@${o.handle}`;
   const shown = o.name || `@${o.handle}`;
   const initial = esc((o.name || o.handle).slice(0, 1).toUpperCase());
-  const linkIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>';
-  const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${linkIcon}<span>${esc(l.label || l.url)}</span></a>`).join('');
+  const glyph = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${d === WEBSITE_GLYPH ? 'none' : 'currentColor'}" ${d === WEBSITE_GLYPH ? 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' : ''}aria-hidden="true"><path d="${d}"/></svg>`;
+  const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${glyph(platformOf(l.url).d)}<span>${esc(l.label || l.url)}</span></a>`).join('');
   const similar = o.similar.map((s) => `<a class="row" href="/@${esc(s.handle)}">${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<span class="who"><b>${esc(s.name || `@${s.handle}`)}</b><small>@${esc(s.handle)}</small></span><span class="pill">View</span></a>`).join('');
   const ld = {
     '@context': 'https://schema.org', '@type': 'ProfilePage',

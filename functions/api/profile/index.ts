@@ -1,5 +1,6 @@
 /**
- * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, and the networks you have connected (the /profile page).
+ * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, the networks you have connected (the /profile page),
+ *                      the list of networks a link can point at, and links worth offering from the connected channels.
  * PUT  /api/profile — create or update it. `enabled: true` is refused while no channel is connected.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
@@ -7,6 +8,7 @@ import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
+import { platformCatalog, platformOf, suggestLinks } from '../lib/profilelinks';
 import {
   bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, parseLinks, type ProfileRow,
 } from '../lib/profiles';
@@ -30,7 +32,7 @@ function view(row: ProfileRow | null, request: Request) {
     avatarKey: row?.avatar_key ?? null,
     backgroundUrl: mediaUrl(row?.background_key ?? null),
     backgroundKey: row?.background_key ?? null,
-    links: row ? (JSON.parse(row.links) as unknown[]) : [],
+    links: row ? (JSON.parse(row.links) as { label: string; url: string }[]).map((l) => ({ ...l, network: platformOf(l.url).id })) : [],
     enabled: row?.enabled === 1,
     publicUrl: row?.enabled === 1 ? `${site}/@${row.handle}` : null,
   };
@@ -41,7 +43,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!auth.ok) return auth.response;
   const row = await getOwnProfile(env, auth.userId);
   const hasChannel = await hasConnectedChannel(env, auth.userId);
-  return json({ ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId) });
+  const channels = await env.DB.prepare('SELECT type, name FROM channels WHERE user_id = ?1 AND is_active = 1 ORDER BY created_at').bind(auth.userId).all<{ type: string; name: string }>();
+  return json({
+    ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId),
+    platforms: platformCatalog(), suggestions: suggestLinks(channels.results),
+  });
 };
 
 /** The media key must belong to this user and be an image, or be null to clear the picture. */

@@ -7,10 +7,18 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
   var LINK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>';
-  var S = { p: null, hasChannel: false, networks: [], email: '' };
-  var draft = { avatarKey: null, bgKey: null, links: [] };
+  var S = { p: null, hasChannel: false, networks: [], email: '', suggestions: [] };
+  var PL = Vane.profileLinks;
+  var MAX_LINKS = 8;
+  var HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
+  var draft = { avatarKey: null, bgKey: null, links: [] };   // links: [{ platform, value, label }] as typed in the editor
   var opener = null;
 
+  var glyph = function (id, size) {
+    var p = PL.get(id), n = size || 18;
+    if (id === 'website' || !p.d) return LINK_ICON.replace(/width="18" height="18"/, 'width="' + n + '" height="' + n + '"');
+    return '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="currentColor" aria-hidden="true"><path d="' + p.d + '"/></svg>';
+  };
   var media = function (key) { return key ? '/api/media/' + encodeURIComponent(key) : ''; };
   var shownName = function (p) { return p.name || (p.handle ? '@' + p.handle : (S.email.split('@')[0] || 'Your profile')); };
   var isLive = function (p) { return !!(p.handle && p.enabled && S.hasChannel); };
@@ -41,8 +49,9 @@
       ? '<a class="pf-lnk" href="' + esc(p.publicUrl) + '" target="_blank" rel="noopener">' + LINK_ICON + '<span>vaneapp.dev/@' + esc(p.handle) + '</span></a>'
       : '<span class="pf-lnk pf-muted" style="cursor:default">' + LINK_ICON + '<span>vaneapp.dev/@' + esc(p.handle) + '</span></span>';
     (p.links || []).forEach(function (l) {
-      rows += '<a class="pf-lnk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + LINK_ICON + '<span>' + esc(l.label || l.url) + '</span></a>';
+      rows += '<a class="pf-lnk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + glyph(l.network || PL.detect(l.url)) + '<span>' + esc(l.label || l.url) + '</span></a>';
     });
+    if (p.handle && !(p.links || []).length) rows += '<button type="button" class="pf-lnk" data-act="addlinks" style="background:none;border:0;padding:0;cursor:pointer;font:inherit">' + glyph('website') + '<span>Add your social links</span></button>';
     $('pLinks').innerHTML = rows;
 
     var open = $('openBtn'), copy = $('copyBtn');
@@ -68,30 +77,102 @@
     $('eBannerClear').hidden = !draft.bgKey;
     $('eAvatarClear').hidden = !draft.avatarKey;
   }
-  function linkRow(i, l) {
-    return '<div class="pf-lrow" data-i="' + i + '">' +
-      '<input class="field" style="flex:1;min-width:0" data-f="label" maxlength="40" placeholder="Label" value="' + esc(l.label || '') + '" aria-label="Link label" />' +
-      '<input class="field" style="flex:2;min-width:0" data-f="url" type="url" placeholder="https://…" value="' + esc(l.url || '') + '" aria-label="Link address" />' +
-      '<button type="button" class="pf-icon" data-act="rmlink" aria-label="Remove the link">✕</button></div>';
+  // ── the links list ──
+  var linkOf = function (i) { return $('eLinks').querySelector('[data-i="' + i + '"]'); };
+  function rowHtml(i, it) {
+    var p = PL.get(it.platform), kindUser = p.kind === 'user';
+    return '<div class="pf-lr" data-i="' + i + '">' +
+      '<span class="pf-li" data-r="icon" aria-hidden="true">' + glyph(it.platform, 20) + '</span>' +
+      '<div class="pf-lb">' +
+        '<div class="pf-lin">' + (kindUser ? '<span data-r="pre">' + esc(p.prefix) + '</span>' : '<span data-r="pre" hidden></span>') +
+          '<input data-f="value" inputmode="' + (kindUser ? 'text' : 'url') + '" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="' + esc(p.placeholder) + '" value="' + esc(it.value) + '" aria-label="' + esc(p.name) + ' link" /></div>' +
+        (it.platform === 'website' ? '<input class="pf-lt" data-f="label" maxlength="40" placeholder="Title (optional), e.g. My blog" value="' + esc(it.label) + '" aria-label="Link title" />' : '') +
+        '<p class="pf-lm" data-r="msg" aria-live="polite"></p>' +
+      '</div>' +
+      '<button type="button" class="pf-icon" data-act="rmlink" aria-label="Remove this link" title="Remove"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>' +
+    '</div>';
   }
-  function renderLinks() { $('eLinks').innerHTML = draft.links.map(linkRow).join(''); }
+  /** The line under a row: the address that will be saved, or what to fix. `quiet` = do not nag while the field is empty. */
+  function paintMsg(i) {
+    var it = draft.links[i], row = linkOf(i);
+    if (!row) return null;
+    var r = PL.resolve(it.platform, it.value), msg = row.querySelector('[data-r=msg]');
+    msg.className = 'pf-lm' + (r.error ? ' err' : r.url ? ' ok' : '');
+    msg.textContent = r.error || (r.url ? '→ ' + r.url : '');
+    row.classList.toggle('bad', !!r.error);
+    return r;
+  }
+  function paintRow(i) {
+    var it = draft.links[i], row = linkOf(i), p = PL.get(it.platform);
+    row.querySelector('[data-r=icon]').innerHTML = glyph(it.platform, 20);
+    var pre = row.querySelector('[data-r=pre]');
+    pre.hidden = p.kind !== 'user'; pre.textContent = p.prefix || '';
+    var inp = row.querySelector('[data-f=value]');
+    inp.placeholder = p.placeholder; inp.setAttribute('aria-label', p.name + ' link');
+    paintMsg(i);
+  }
+  function paintPicker() {
+    var have = {};
+    draft.links.forEach(function (it) { have[it.platform] = true; });
+    var full = draft.links.length >= MAX_LINKS;
+    $('ePicker').innerHTML = PL.all().map(function (p) {
+      var on = have[p.id] && p.id !== 'website';
+      return '<button type="button" class="pf-pc' + (on ? ' on' : '') + '" data-add="' + esc(p.id) + '"' + (full && !on ? ' disabled' : '') + ' title="' + (on ? 'Already added' : 'Add ' + esc(p.name)) + '">' + glyph(p.id, 16) + esc(p.name) + '</button>';
+    }).join('');
+    $('eLinkN').textContent = draft.links.length + '/' + MAX_LINKS;
+    var sug = S.suggestions.filter(function (x) {
+      return !draft.links.some(function (it) { var r = PL.resolve(it.platform, it.value); return PL.same(r.url, x.url); });
+    });
+    $('eSuggest').hidden = !sug.length || full;
+    $('eSugChips').innerHTML = sug.map(function (x) {
+      return '<button type="button" class="pf-pc" data-sug="' + esc(x.url) + '" data-net="' + esc(x.network) + '" title="' + esc(x.url) + '">' + glyph(x.network, 16) + '+ ' + esc(x.name) + '<span style="color:#71767b;font-weight:500">' + esc(PL.valueOf(x.network, x.url)) + '</span></button>';
+    }).join('');
+  }
+  function renderLinks(focusIdx) {
+    $('eLinks').innerHTML = draft.links.map(function (it, i) { return rowHtml(i, it); }).join('');
+    draft.links.forEach(function (it, i) { if (it.value) paintMsg(i); });
+    paintPicker();
+    if (focusIdx != null) { var f = linkOf(focusIdx); if (f) { f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); f.querySelector('[data-f=value]').focus(); } }
+  }
+  function addLink(platform, value) {
+    if (draft.links.length >= MAX_LINKS) { Vane.toast('info', 'Up to ' + MAX_LINKS + ' links.'); return; }
+    draft.links.push({ platform: platform, value: value || '', label: '' });
+    renderLinks(draft.links.length - 1);
+  }
+  function fromSaved(l) {
+    var id = l.network || PL.detect(l.url), p = PL.get(id);
+    return { platform: id, value: PL.valueOf(id, l.url), label: l.label && l.label !== p.name ? l.label : '' };
+  }
+
+  // ── the handle ──
+  function checkHandle() {
+    var v = $('eHandle').value.trim().toLowerCase(), bad = !!v && !HANDLE_RE.test(v);
+    $('boxHandle').classList.toggle('bad', bad);
+    var hint = $('eHandleHint');
+    hint.className = 'pf-hint' + (bad ? ' bad' : '');
+    hint.textContent = bad
+      ? (v.length < 3 ? 'Too short: at least 3 characters.' : 'Only letters, numbers, “_” and “-”. No dots or spaces.')
+      : '3 to 30 characters: lowercase letters, numbers, “_” and “-”.';
+    return !bad;
+  }
   function counters() {
     $('eNameN').textContent = $('eName').value.length + '/60';
     $('eBioN').textContent = $('eBio').value.length + '/280';
   }
 
-  function openEditor() {
+  function openEditor(toLinks) {
     var p = S.p;
     opener = document.activeElement;
-    draft = { avatarKey: p.avatarKey || null, bgKey: p.backgroundKey || null, links: (p.links || []).map(function (l) { return { label: l.label || '', url: l.url || '' }; }) };
+    draft = { avatarKey: p.avatarKey || null, bgKey: p.backgroundKey || null, links: (p.links || []).map(fromSaved) };
     $('eName').value = p.name || '';
     $('eHandle').value = p.handle || '';
     $('eBio').value = p.bio || '';
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
-    renderLinks(); paintPics(); counters();
+    renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
     document.body.style.overflow = 'hidden';
-    $('eName').focus();
+    if (toLinks === true) { $('eLinks').scrollIntoView({ block: 'center' }); if (!draft.links.length) $('ePicker').querySelector('button').focus(); }
+    else $('eName').focus();
   }
   function closeEditor() {
     $('editOv').classList.remove('open');
@@ -118,18 +199,28 @@
 
   async function save(e) {
     e.preventDefault();
+    if (!checkHandle()) { $('eHandle').focus(); return; }
+    // every filled row must resolve to an address before anything is sent, so a typo is shown on its own row instead of failing the whole save
+    var links = [], firstBad = -1;
+    draft.links.forEach(function (it, i) {
+      if (!it.value.trim()) return;
+      var r = paintMsg(i);
+      if (r.error) { if (firstBad < 0) firstBad = i; return; }
+      links.push({ label: it.label.trim(), url: r.url });
+    });
+    if (firstBad >= 0) { Vane.toast('err', 'Fix the highlighted link, then save again.'); linkOf(firstBad).scrollIntoView({ block: 'center', behavior: 'smooth' }); linkOf(firstBad).querySelector('[data-f=value]').focus(); return; }
     var btn = $('editSave');
-    btn.disabled = true;
+    btn.disabled = true; btn.textContent = 'Saving…';
     var r = await Vane.api('PUT', '/api/profile', {
       handle: $('eHandle').value.trim().toLowerCase(),
       name: $('eName').value,
       bio: $('eBio').value,
       avatarKey: draft.avatarKey,
       backgroundKey: draft.bgKey,
-      links: draft.links.filter(function (l) { return l.url; }),
+      links: links,
       enabled: $('eEnabled').checked,
     });
-    btn.disabled = false;
+    btn.disabled = false; btn.textContent = 'Save';
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }
     S.p = r.data.profile; S.hasChannel = !!r.data.hasChannel;
     closeEditor(); render();
@@ -137,7 +228,7 @@
   }
 
   // ───────────────────────── wiring ─────────────────────────
-  $('editBtn').addEventListener('click', openEditor);
+  $('editBtn').addEventListener('click', function () { openEditor(); });
   $('editClose').addEventListener('click', closeEditor);
   $('editOv').addEventListener('mousedown', function (e) { if (e.target === $('editOv')) closeEditor(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('editOv').classList.contains('open')) closeEditor(); });
@@ -148,10 +239,17 @@
   $('eAvatarBtn').addEventListener('click', function () { pickImage('eAvatarBtn', 'avatar'); });
   $('eBannerClear').addEventListener('click', function () { draft.bgKey = null; paintPics(); });
   $('eAvatarClear').addEventListener('click', function () { draft.avatarKey = null; paintPics(); });
-  $('eLinkAdd').addEventListener('click', function () {
-    if (draft.links.length >= 8) { Vane.toast('info', 'Up to 8 links.'); return; }
-    draft.links.push({ label: '', url: '' });
-    renderLinks();
+  $('eHandle').addEventListener('input', checkHandle);
+  $('ePicker').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-add]');
+    if (!b || b.disabled) return;
+    var id = b.getAttribute('data-add'), at = -1;
+    if (id !== 'website') draft.links.forEach(function (it, i) { if (it.platform === id) at = i; });
+    if (at >= 0) linkOf(at).querySelector('[data-f=value]').focus(); else addLink(id);
+  });
+  $('eSugChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sug]');
+    if (b) addLink(b.getAttribute('data-net'), PL.valueOf(b.getAttribute('data-net'), b.getAttribute('data-sug')));
   });
   $('eLinks').addEventListener('click', function (e) {
     var b = e.target.closest('[data-act=rmlink]');
@@ -161,8 +259,25 @@
   });
   $('eLinks').addEventListener('input', function (e) {
     var row = e.target.closest('[data-i]');
-    if (row) draft.links[Number(row.getAttribute('data-i'))][e.target.getAttribute('data-f')] = e.target.value;
+    if (!row) return;
+    var i = Number(row.getAttribute('data-i')), it = draft.links[i], f = e.target.getAttribute('data-f');
+    it[f] = e.target.value;
+    if (f !== 'value') return;
+    // the prefix before the field already shows the address (and the @ where the network has one), so a typed leading @ is dropped
+    if (PL.get(it.platform).kind === 'user' && /^@[^@\/]/.test(it.value)) { it.value = it.value.slice(1); e.target.value = it.value; }
+    // pasting a link of another network switches the row to that network, swaps the icon and keeps just the username
+    var r = PL.resolve(it.platform, it.value);
+    if (r.platform !== it.platform) {
+      it.platform = r.platform;
+      it.value = PL.valueOf(r.platform, r.url);
+      renderLinks(i);
+      var inp = linkOf(i).querySelector('[data-f=value]');
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      return;
+    }
+    paintMsg(i); paintPicker();
   });
+  $('pLinks').addEventListener('click', function (e) { if (e.target.closest('[data-act=addlinks]')) openEditor(true); });
   $('copyBtn').addEventListener('click', async function () {
     var url = $('copyBtn').dataset.url;
     if (!url) return;
@@ -179,6 +294,8 @@
     if (!me.ok) return;
     S.email = (me.data.user && me.data.user.email) || '';
     if (!pr.ok) { $('unavailable').classList.remove('hidden'); return; }   // e.g. the module is switched off in /admin → Modules
+    PL.init(pr.data.platforms || []);
+    S.suggestions = pr.data.suggestions || [];
     S.p = pr.data.profile; S.hasChannel = !!pr.data.hasChannel; S.networks = pr.data.networks || [];
     render();
     if (location.hash === '#edit') openEditor();
