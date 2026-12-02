@@ -33,7 +33,7 @@
     fillPic(bgKey, 'profileBgPreview', 'profileBgClear');
     $('profileNoChannel').classList.toggle('hidden', !!hasChannel);
     var a = $('profileLink');
-    if (p.publicUrl) { a.href = p.publicUrl; a.classList.remove('hidden'); } else { a.classList.add('hidden'); }
+    if (p.publicUrl) { a.href = p.publicUrl; a.dataset.url = p.publicUrl; $('profileLinkWrap').classList.remove('hidden'); } else { $('profileLinkWrap').classList.add('hidden'); }
   }
 
   async function load() {
@@ -59,6 +59,11 @@
     input.click();
   }
 
+  $('profileCopy').addEventListener('click', async function () {
+    var url = $('profileLink').dataset.url;
+    if (!url) return;
+    try { await navigator.clipboard.writeText(url); Vane.toast('ok', 'Copied.'); } catch (err) { Vane.toast('err', 'Could not copy.'); }
+  });
   $('profileAvatarBtn').addEventListener('click', function () { uploadInto('profileAvatarBtn', 'avatar'); });
   $('profileBgBtn').addEventListener('click', function () { uploadInto('profileBgBtn', 'background'); });
   $('profileAvatarClear').addEventListener('click', function () { avatarKey = null; fillPic(null, 'profileAvatarPreview', 'profileAvatarClear'); });

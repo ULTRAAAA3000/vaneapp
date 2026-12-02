@@ -24,7 +24,7 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
   const title = `${o.name || `@${o.handle}`} on Vane`;
   const desc = (o.bio || `${o.name || o.handle} publishes on multiple networks, all in one place.`).replace(/\s+/g, ' ').trim().slice(0, 200);
   const address = `${o.site}/@${o.handle}`;
-  const links = o.links.map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
+  const links = o.links.map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
   const similar = o.similar.map((s) => `<a class="sim" href="/@${esc(s.handle)}">${s.avatar ? `<img src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<span class="ph" aria-hidden="true"></span>'}<span>${esc(s.name || `@${s.handle}`)}</span></a>`).join('');
   const ld = {
     '@context': 'https://schema.org', '@type': 'ProfilePage',
