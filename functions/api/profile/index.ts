@@ -1,7 +1,7 @@
 /**
  * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, the networks you have connected (the /profile page),
  *                      the list of networks a link can point at, and links worth offering from the connected channels.
- * PUT  /api/profile — create or update it. `enabled: true` is refused while no channel is connected.
+ * PUT  /api/profile — create or update it. `enabled` is saved as given; the page goes public only while a channel is connected.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -76,8 +76,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const background = await ownedImageKey(env, auth.userId, b.backgroundKey);
   if (!background.ok) return failCode(400, 'bad_background', background.error);
 
-  // the rest always saves; "enabled" only takes effect once a channel is connected (the dashboard explains why)
-  const enabled = b.enabled === true && (await hasConnectedChannel(env, auth.userId));
+  // "enabled" is the person's choice and is saved as given. Whether the page is really public is decided where it is shown, and that needs
+  // a connected channel (isPublishable, the sitemap, the authors list, follows), so a profile switched on before the first channel just waits
+  // for one ("Waiting for a channel" on /profile). Saving 0 here instead lost the choice silently: the switch came back off after Save.
+  const enabled = b.enabled === true;
 
   await env.DB
     .prepare(
