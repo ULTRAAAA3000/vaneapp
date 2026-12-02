@@ -204,6 +204,8 @@
     var me = await Vane.api('GET', '/api/auth/me'); // 401 → /login
     if (!me.ok) return;
     S.user = me.data.user;
+    // the question after sign-up ("What are you interested in?") is asked once; skipping it counts as an answer
+    if (me.data.interests && me.data.interests.asked === false) { Vane.go('/welcome?next=' + encodeURIComponent(location.pathname + location.search)); return; }
     var feats = me.data.features || {};
     S.uploads = !!feats.uploads;
     S.quick = !!feats.quickConnect;

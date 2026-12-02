@@ -6,6 +6,7 @@ import type { Env } from '../../../types';
 import { networkName } from './postpreview';
 import { publicHttpsUrl } from './netsafe';
 import { textProblem } from './moderation';
+import { getPromo, withHiddenFilter } from './profilepromo';
 
 export const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
 
@@ -98,29 +99,30 @@ export async function connectedNetworks(env: Env, userId: string): Promise<{ typ
   return r.results.map((x) => ({ type: x.type, name: networkName(x.type) }));
 }
 
-/** A profile is live on the public page only when both are true; checked again at render time, not only on save. */
+/** A profile is live on the public page only when it is switched on, has a connected channel and was not hidden by the admin; checked again at render time, not only on save. */
 export async function isPublishable(env: Env, row: Pick<ProfileRow, 'enabled' | 'user_id'>): Promise<boolean> {
-  return row.enabled === 1 && (await hasConnectedChannel(env, row.user_id));
+  if (row.enabled !== 1 || !(await hasConnectedChannel(env, row.user_id))) return false;
+  return (await getPromo(env, row.user_id))?.hidden !== 1;
 }
 
 interface SimilarAuthor { handle: string; name: string; avatarKey: string | null }
 
-/** Other enabled, publishable profiles that share at least one network with this author. Newest first. */
+/** Other enabled, publishable profiles (not hidden by the admin) that share at least one network with this author. Newest first. */
 export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<SimilarAuthor[]> {
   const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(userId).all<{ type: string }>();
   const types = mine.results.map((r) => r.type);
   if (!types.length) return [];
   // the join itself requires a matching active channel to exist, so every row is already publishable on that count
   const placeholders = types.map((_, i) => `?${i + 3}`).join(', ');
-  const { results } = await env.DB
+  const { results } = await withHiddenFilter((hidden) => env.DB
     .prepare(
       `SELECT DISTINCT p.handle, p.name, p.avatar_key, p.created_at
          FROM profiles p JOIN channels c ON c.user_id = p.user_id AND c.is_active = 1
-        WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders})
+        WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders}) ${hidden}
         ORDER BY p.created_at DESC LIMIT ?2`,
     )
     .bind(userId, limit, ...types)
-    .all<{ handle: string; name: string; avatar_key: string | null }>();
+    .all<{ handle: string; name: string; avatar_key: string | null }>());
   return results.map((r) => ({ handle: r.handle, name: r.name, avatarKey: r.avatar_key }));
 }
 
