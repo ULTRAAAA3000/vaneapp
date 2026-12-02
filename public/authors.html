@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Authors on Vane — find people to follow</title>
+  <meta name="description" content="Meet the authors on Vane: writers, makers and creators who share their work on many networks. Filter by topic and open their profiles." />
+  <link rel="canonical" href="https://vaneapp.dev/authors" />
+  <meta property="og:title" content="Authors on Vane" />
+  <meta property="og:description" content="Meet the authors on Vane. Filter by topic and open their profiles." />
+  <meta property="og:url" content="https://vaneapp.dev/authors" />
+  <meta name="theme-color" content="#070708" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
+  <link rel="stylesheet" href="/assets/app.css?v=7f45b59f38" />
+  <style>
+    .au-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    @media (min-width: 640px) { .au-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
+    @media (min-width: 1024px) { .au-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .au-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 1.25rem .9rem 1.1rem; text-align: center;
+      border: 1px solid rgba(255,255,255,.09); border-radius: 1.25rem; background: rgba(255,255,255,.035); transition: background .15s, border-color .15s; }
+    .au-card:hover { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
+    .au-link { position: absolute; inset: 0; border-radius: inherit; }
+    .au-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .au-av { width: 72px; height: 72px; border-radius: 9999px; object-fit: cover; background: rgba(255,255,255,.1); flex: none; }
+    .au-ini { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 600; color: rgba(255,255,255,.8); }
+    .au-name { max-width: 100%; margin-top: .45rem; font-size: .95rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+    .au-ok { display: inline-block; vertical-align: -3px; margin-left: .2rem; color: #1d9bf0; }
+    .au-handle { max-width: 100%; font-size: .75rem; color: rgba(255,255,255,.4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .au-bio { margin: .2rem 0 0; font-size: .8rem; line-height: 1.4; color: rgba(255,255,255,.6); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .au-star { position: absolute; top: .55rem; right: .6rem; z-index: 2; display: flex; width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px;
+      font-size: .9rem; line-height: 1; color: #f5c451; cursor: default; }
+    .au-star:focus-visible { outline: 2px solid #fff; }
+    .au-tip { position: absolute; top: 100%; right: 0; z-index: 3; width: 13.5rem; margin-top: .3rem; padding: .55rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: .75rem;
+      background: #17171a; color: rgba(255,255,255,.8); font-size: .72rem; line-height: 1.4; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.5); opacity: 0; visibility: hidden; transition: opacity .12s; }
+    .au-star:hover .au-tip, .au-star:focus .au-tip, .au-star:focus-within .au-tip { opacity: 1; visibility: visible; }
+    .au-tip a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+    .au-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  </style>
+</head>
+
+<body class="min-h-screen overflow-x-hidden bg-[#070708] text-white">
+  <div class="fixed inset-0 bg-gradient-to-b from-white/[0.04] via-transparent to-transparent" aria-hidden="true"></div>
+  <div class="relative z-10 flex min-h-screen flex-col">
+    <header class="flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
+      <a href="/" class="text-lg font-semibold" aria-label="Vane home">vane</a>
+      <a href="/profile" class="btn btn-white btn-sm">Your profile</a>
+    </header>
+
+    <main class="mx-auto w-full max-w-6xl flex-1 px-5 pb-20 sm:px-8 lg:px-12">
+      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Authors</h1>
+      <p class="mt-2 max-w-2xl text-sm text-white/55 sm:text-base">People who share their work through Vane. Pick a topic, or search by name.</p>
+
+      <div class="mt-6 flex flex-col gap-4">
+        <input id="q" class="field w-full sm:max-w-sm" type="search" placeholder="Search by name…" autocomplete="off" maxlength="60" aria-label="Search authors" />
+        <div id="filters" class="au-chips" role="group" aria-label="Filters">
+          <button type="button" class="chip" data-f="recommended" aria-pressed="true">Recommended</button>
+          <button type="button" class="chip" data-f="new" aria-pressed="false">New</button>
+        </div>
+      </div>
+
+      <p id="status" class="mt-8 text-sm text-white/45" role="status" aria-live="polite"></p>
+      <div id="grid" class="au-grid mt-4"></div>
+      <div class="mt-8 text-center"><button id="more" type="button" class="btn btn-ghost" hidden>Show more</button></div>
+      <noscript><p class="mt-8 text-sm text-white/55">The authors list needs JavaScript. You can also open any profile at vaneapp.dev/@name.</p></noscript>
+    </main>
+  </div>
+  <script src="/assets/authors.js?v=2916a90a84"></script>
+</body>
+</html>

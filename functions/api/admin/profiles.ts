@@ -3,8 +3,8 @@
  *
  * GET /api/admin/profiles?referral=<userId>   the invite-link numbers of one author: { code, clicks, signups }
  * GET /api/admin/profiles?q=&page=1   every public profile (search by handle, name or e-mail, 25 per page) with its owner, topics, links, bio
- *                                      and what the admin decided (check mark, hidden, pinned, note), plus the totals and which topics people picked
- * PUT /api/admin/profiles { userId, verified?, hidden?, pinned?, pinDays?, pinRank?, note? }
+ *                                      and what the admin decided (check mark, hidden, in the promotion program, pinned, note), plus the totals and which topics people picked
+ * PUT /api/admin/profiles { userId, verified?, hidden?, participant?, pinned?, pinDays?, pinRank?, note? }
  *                                      change what the admin decided about one profile. Pinning is not visible to the public; the check mark is.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
@@ -15,6 +15,7 @@ import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../li
 import { interestStats, parseTopics } from '../lib/interests';
 import { parsePromoPatch, pinActive, setPromo } from '../lib/profilepromo';
 import { likeEscape } from '../lib/range';
+import { isMissingTable } from '../lib/socials';
 
 const PAGE = 25;
 
@@ -22,7 +23,7 @@ interface Row {
   user_id: string; handle: string; name: string; bio: string; avatar_key: string | null; links: string; enabled: number; created_at: number;
   email: string; channels: number; topics: string | null; skipped: number | null;
   verified: number; hidden: number; pinned: number; pin_rank: number; pin_until: number | null; note: string;
-  app_status: string | null; open_reports: number;
+  app_status: string | null; open_reports: number; participant: number;
 }
 
 const links = (raw: string): { label: string; url: string }[] => {
@@ -57,7 +58,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
                   COALESCE(m.verified, 0) AS verified, COALESCE(m.hidden, 0) AS hidden, COALESCE(m.pinned, 0) AS pinned,
                   COALESCE(m.pin_rank, 0) AS pin_rank, m.pin_until, COALESCE(m.note, '') AS note,
                   (SELECT a.status FROM promo_applications a WHERE a.user_id = p.user_id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS app_status,
-                  (SELECT COUNT(*) FROM profile_reports r WHERE r.profile_user_id = p.user_id AND r.status = 'open') AS open_reports
+                  (SELECT COUNT(*) FROM profile_reports r WHERE r.profile_user_id = p.user_id AND r.status = 'open') AS open_reports,
+                  EXISTS (SELECT 1 FROM program_members g WHERE g.user_id = p.user_id) AS participant
              FROM profiles p
              JOIN users u ON u.id = p.user_id
              LEFT JOIN user_interests i ON i.user_id = p.user_id
@@ -107,6 +109,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         note: r.note,
         application: r.app_status,
         openReports: r.open_reports,
+        participant: r.participant === 1,
       })),
     });
   } catch (err) {
@@ -126,7 +129,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (!v.ok) return fail(400, v.error);
   const own = await env.DB.prepare('SELECT 1 AS x FROM profiles WHERE user_id = ?1').bind(b.userId).first();
   if (!own) return fail(404, 'That person has no public profile.');
-  const row = await setPromo(env, b.userId, v.patch);
+  let row;
+  try {
+    row = await setPromo(env, b.userId, v.patch);
+  } catch (err) {
+    if (isMissingTable(err)) return fail(503, 'The Authors tables are missing. Run: npm run db:migrate:authors');
+    throw err;
+  }
   await audit(env, request, 'profile.promo', b.userId, v.patch);
   return json({ ok: true, verified: row.verified === 1, hidden: row.hidden === 1, pinned: pinActive(row), pinRank: row.pin_rank, pinUntil: row.pin_until, note: row.note });
 };

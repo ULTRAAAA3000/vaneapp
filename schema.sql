@@ -1282,3 +1282,11 @@ CREATE INDEX IF NOT EXISTS idx_profile_reports_profile ON profile_reports(profil
 -- The invite link of an author is /?utm_source=ref-<8 characters of the user id>. Its visits and sign-ups are read by that value.
 CREATE INDEX IF NOT EXISTS idx_wv_utm ON web_views(utm_source);
 CREATE INDEX IF NOT EXISTS idx_ua_utm ON user_attribution(utm_source);
+
+-- ───────────────────────── Authors hub, stage 3: the promotion program ─────────────────────────
+-- Authors who joined Vane's promotion program (their application was approved). A row = the small star on their card on the Authors page.
+-- The admin can add or remove it by hand (admin → Profiles) when, for example, the author deleted the post.
+CREATE TABLE IF NOT EXISTS program_members (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
