@@ -1,0 +1,62 @@
+/**
+ * The Follow button on a public page (vaneapp.dev/@handle, lib/publicprofile.ts). The page is cached and has no other script, so this
+ * one asks GET /api/follows?handle= who is looking: signed out, the button stays a link to the sign-in page; on your own page it
+ * becomes "Edit profile"; otherwise it follows and unfollows through PUT /api/follows and keeps the follower count fresh.
+ */
+(function () {
+  'use strict';
+  var btn = document.getElementById('fbtn');
+  var stat = document.getElementById('fol');
+  var msg = document.getElementById('fmsg');
+  if (!btn || !stat || !msg) return;
+  var handle = btn.getAttribute('data-handle');
+  var state = null;   // null = signed out (or not asked yet): the button is just a link
+
+  function call(method, url, body) {
+    return fetch(url, {
+      method: method,
+      credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data }; });
+    });
+  }
+  function say(text) { msg.hidden = !text; msg.textContent = text || ''; }
+  function paintCount(n) {
+    if (typeof n !== 'number') return;
+    stat.hidden = n < 1;
+    stat.querySelector('b').textContent = n.toLocaleString('en-US');
+    stat.querySelector('span').textContent = n === 1 ? 'follower' : 'followers';
+  }
+  function paintButton() {
+    if (!state) return;
+    btn.textContent = state.following ? 'Following' : 'Follow';
+    btn.className = 'btn' + (state.following ? ' on' : '');
+  }
+
+  btn.addEventListener('click', function (e) {
+    if (!state) return;   // signed out: follow the link to the sign-in page
+    e.preventDefault();
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true');
+    say('');
+    call('PUT', '/api/follows', { handle: handle, follow: !state.following }).then(function (r) {
+      btn.removeAttribute('aria-busy');
+      if (r.data && r.data.ok) { state.following = r.data.following; paintButton(); paintCount(r.data.followers); return; }
+      if (r.data && r.data.code === 'profile_required') { msg.hidden = false; msg.innerHTML = 'Create your public profile first, then you can follow authors. <a href="/profile">Set it up</a>'; return; }
+      say((r.data && r.data.error) || 'Could not follow. Please try again.');
+    }).catch(function () { btn.removeAttribute('aria-busy'); say('Could not follow. Please try again.'); });
+  });
+
+  call('GET', '/api/follows?handle=' + encodeURIComponent(handle)).then(function (r) {
+    if (r.status !== 200 || !r.data || !r.data.ok) return;   // 401 = signed out
+    paintCount(r.data.followers);
+    if (r.data.self) { btn.textContent = 'Edit profile'; btn.href = '/profile'; return; }
+    state = { following: !!r.data.following };
+    btn.removeAttribute('href');
+    btn.setAttribute('role', 'button');
+    btn.tabIndex = 0;
+    paintButton();
+  }).catch(function () { /* the link to the sign-in page keeps working */ });
+})();

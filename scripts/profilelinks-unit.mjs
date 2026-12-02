@@ -174,10 +174,11 @@ console.log('\nThe setting around the form');
   const ov = pg.match(/\.pf-ov \{[^}]*\}/)[0];
   check('the backdrop is the site\'s dark, blurred one, not the grey-blue scrim of X', /rgba\(3,4,7/.test(ov) && /backdrop-filter: blur/.test(ov) && !/91, ?112, ?131/.test(pg));
   check('the banner, the avatar and the cover have gradients, not a flat grey', !/#2a2d33/.test(pg + js) && /\.pf-banner::before/.test(pg) && /\.pf-dav \{[^}]*linear-gradient/.test(pg));
-  check('the page behind the dialog is switched off while it is open, and back on after', /\$\('app'\)\.inert = true/.test(js) && /\$\('app'\)\.inert = false/.test(js));
+  check('the page behind a dialog (editor, followers list) is switched off while it is open, and back on after', (js.match(/\$\('app'\)\.inert = true/g) || []).length === 2 && (js.match(/\$\('app'\)\.inert = false/g) || []).length === 2);   // the editor and the followers list
   check('a picture replaces the gradient (has-img) in the page and in the editor', (js.match(/classList\.toggle\('has-img'/g) || []).length === 2 && /\.has-img::before \{ display: none/.test(pg));
   check('icons take their brand colour from one place', /--c:/.test(js) && /\.pf-li \{[^}]*var\(--c/.test(pg) && /\.pf-lnk svg \{[^}]*var\(--c/.test(pg));
   check('motion is switched off for people who ask for less', /prefers-reduced-motion: reduce[\s\S]*animation: none/.test(pg));
+  check('a pill or icon button with the hidden attribute really is hidden ("Show more" with nothing more)', /\.pf-pill\[hidden\]/.test(pg));
   check('no remote images or fonts were added (the page CSP stays as it is)', !/url\(['"]?https?:/.test(pg));
 }
 

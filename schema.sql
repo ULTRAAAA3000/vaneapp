@@ -1247,3 +1247,14 @@ CREATE TABLE IF NOT EXISTS profile_promos (
   updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_profile_promos_pinned ON profile_promos(pinned, pin_rank);
+
+-- ───────────────────────── Follows between public profiles ─────────────────────────
+-- One row = `follower_id` follows `followee_id` (see lib/follows.ts). Only the followers of a profile are counted and shown; nobody sees how many people someone follows.
+CREATE TABLE IF NOT EXISTS profile_follows (
+  follower_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  followee_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (follower_id, followee_id),
+  CHECK (follower_id != followee_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_profile_follows_followee ON profile_follows(followee_id, created_at);
