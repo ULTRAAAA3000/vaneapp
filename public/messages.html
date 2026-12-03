@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Messages — Vane</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0a0a0b" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
+  <link rel="stylesheet" href="/assets/app.css?v=1b67edf761" />
+  <style>
+    html, body { height: 100%; }
+    body { margin: 0; background: #05060a; overflow: hidden; }
+    body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(52% 40% at 8% -6%, rgba(125,211,252,.2), transparent 70%), radial-gradient(44% 36% at 96% 4%, rgba(196,181,253,.18), transparent 70%); }
+    .ms { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100%; max-width: 1040px; margin: 0 auto; background: rgba(9,10,13,.9); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border-left: 1px solid rgba(255,255,255,.07); border-right: 1px solid rgba(255,255,255,.07); }
+    .ms-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgba(255,255,255,.07); }
+    .ms-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .ms-bar { display: flex; align-items: center; gap: .75rem; flex: none; min-height: 56px; padding: .5rem 1rem; padding-top: calc(.5rem + env(safe-area-inset-top, 0px)); border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(10,10,11,.82); }
+    .ms-bar h1 { margin: 0; font-size: 1.125rem; font-weight: 700; letter-spacing: -.01em; }
+    .ms-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: #e7e9ea; background: transparent; border: 0; cursor: pointer; text-decoration: none; transition: background .15s; }
+    .ms-icon:hover { background: rgba(255,255,255,.1); }
+    .ms-icon[hidden] { display: none; }
+    .ms-list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .ms-sec { margin: 0; padding: .9rem 1rem .3rem; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #71767b; }
+    .ms-item { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .7rem 1rem; font: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
+    .ms-item:hover, .ms-item[aria-current="true"] { background: rgba(255,255,255,.05); }
+    .ms-av { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; font-weight: 700; color: #e0f2fe; background: linear-gradient(135deg, #1e3a5f, #4c1d95) center / cover no-repeat; }
+    .ms-av.sm { width: 36px; height: 36px; font-size: .9rem; }
+    .ms-who { flex: 1; min-width: 0; }
+    .ms-who b { display: flex; align-items: center; gap: .4rem; font-size: .9375rem; font-weight: 600; line-height: 1.25; }
+    .ms-who b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ms-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: #71767b; }
+    .ms-item.unread .ms-who small { color: #e7e9ea; font-weight: 500; }
+    .ms-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 .35rem; border-radius: 999px; font-size: .72rem; font-weight: 700; color: #fff; background: #ef4444; }
+    .ms-tag { flex: none; padding: .1rem .5rem; border-radius: 999px; font-size: .68rem; font-weight: 600; background: rgba(255,255,255,.08); color: #aab3bb; }
+    .ms-tag.req { background: rgba(56,189,248,.16); color: #7dd3fc; }
+    .ms-note { padding: 1.5rem 1rem; text-align: center; font-size: .875rem; line-height: 1.5; color: #71767b; }
+    .ms-note a { color: #7dd3fc; }
+    .ms-empty { display: flex; flex: 1; align-items: center; justify-content: center; padding: 2rem; text-align: center; color: #71767b; font-size: .9375rem; }
+    .ms-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
+    .ms-head b { display: block; font-size: 1rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ms-head small { display: block; font-size: .8125rem; color: #71767b; }
+    .ms-menu { position: absolute; right: .75rem; top: calc(52px + env(safe-area-inset-top, 0px)); z-index: 6; min-width: 170px; padding: .35rem 0; background: rgba(14,15,19,.95); border: 1px solid rgba(255,255,255,.1); border-radius: .75rem; box-shadow: 0 16px 40px -8px rgba(0,0,0,.8); }
+    .ms-menu[hidden] { display: none; }
+    .ms-menu button { display: block; width: 100%; padding: .65rem 1rem; font: inherit; font-size: .9375rem; font-weight: 600; text-align: left; color: #e7e9ea; background: none; border: 0; cursor: pointer; }
+    .ms-menu button:hover { background: rgba(255,255,255,.06); }
+    .ms-menu button.danger { color: #f87171; }
+    .ms-banner { flex: none; margin: .75rem 1rem 0; padding: .8rem 1rem; border-radius: 1rem; font-size: .875rem; line-height: 1.5; color: #cbd5e1; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+    .ms-banner.warn { color: #ffcc66; background: rgba(255,173,31,.08); border-color: rgba(255,173,31,.2); }
+    .ms-banner .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
+    .ms-thread { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .3rem; overscroll-behavior: contain; }
+    .ms-day { align-self: center; margin: .6rem 0 .3rem; padding: .15rem .7rem; font-size: .72rem; color: #71767b; background: rgba(255,255,255,.05); border-radius: 999px; }
+    .ms-b { max-width: min(78%, 520px); padding: .5rem .8rem .35rem; border-radius: 1.1rem; font-size: .9375rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ms-b.in { align-self: flex-start; background: rgba(255,255,255,.08); border-bottom-left-radius: .35rem; }
+    .ms-b.out { align-self: flex-end; color: #04111d; background: #bae6fd; border-bottom-right-radius: .35rem; }
+    .ms-b time { display: block; margin-top: .1rem; text-align: right; font-size: .68rem; opacity: .55; }
+    .ms-more { align-self: center; padding: .3rem .9rem; font: inherit; font-size: .8125rem; color: #7dd3fc; background: none; border: 0; cursor: pointer; }
+    .ms-form { flex: none; display: flex; align-items: flex-end; gap: .5rem; padding: .6rem .75rem; padding-bottom: calc(.6rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,.07); }
+    .ms-form[hidden] { display: none; }
+    .ms-form textarea { flex: 1; min-width: 0; max-height: 9rem; padding: .6rem .9rem; font: inherit; font-size: 1rem; line-height: 1.35; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 1.2rem; resize: none; outline: none; }
+    .ms-form textarea:focus { border-color: rgba(125,211,252,.55); }
+    .ms-err { flex: none; margin: 0; padding: .4rem 1rem 0; font-size: .8125rem; color: #f87171; }
+    .ms-err[hidden] { display: none; }
+    .ms-count { flex: none; padding: .15rem 1rem 0; text-align: right; font-size: .7rem; color: #71767b; }
+    .ms-new { flex: 1; min-height: 0; overflow-y: auto; padding: 2rem 1.25rem; max-width: 520px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+    .ms-new .ms-av { width: 72px; height: 72px; font-size: 1.8rem; margin: 0 auto .75rem; }
+    .ms-new h2 { margin: 0; text-align: center; font-size: 1.25rem; font-weight: 800; }
+    .ms-new p { margin: .4rem 0 1rem; text-align: center; font-size: .875rem; line-height: 1.5; color: #8b98a5; }
+    .ms-new textarea { width: 100%; box-sizing: border-box; min-height: 6rem; }
+    [hidden] { display: none !important; }
+    /* a phone shows one thing at a time: the list, or the chat */
+    @media (max-width: 759px) {
+      .ms { grid-template-columns: 1fr; border: 0; }
+      .ms[data-view="list"] .ms-main { display: none; }
+      .ms[data-view="chat"] .ms-side { display: none; }
+      .ms-b { max-width: 86%; }
+    }
+    @media (min-width: 760px) { .ms-back { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="ms" class="ms" data-view="list">
+    <aside class="ms-side">
+      <div class="ms-bar">
+        <a class="ms-icon" href="/" data-product-link="post" aria-label="Back to the dashboard">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </a>
+        <h1>Messages</h1>
+      </div>
+      <div id="msList" class="ms-list" aria-live="polite"><p class="ms-note">Loading…</p></div>
+    </aside>
+
+    <section class="ms-main">
+      <div id="msEmpty" class="ms-empty">Pick a chat on the left, or open the profile of someone you follow and press Message.</div>
+
+      <!-- a new request: you follow them, and have not asked yet -->
+      <div id="msNew" hidden style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="ms-bar">
+          <button id="msNewBack" type="button" class="ms-icon ms-back" aria-label="Back to the chats">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </button>
+          <b>New request</b>
+        </div>
+        <div class="ms-new">
+          <div id="msNewAv" class="ms-av" aria-hidden="true"></div>
+          <h2 id="msNewName"></h2>
+          <p id="msNewText"></p>
+          <div id="msNewForm">
+            <textarea id="msNewIntro" class="field" maxlength="300" placeholder="Say hello (optional, up to 300 characters)"></textarea>
+            <p id="msNewErr" class="ms-err" role="alert" hidden></p>
+            <button id="msNewSend" type="button" class="btn btn-white w-full !py-3">Send request</button>
+          </div>
+          <div id="msNewFollow" hidden><a id="msNewLink" class="btn btn-white w-full !py-3" href="#">Open the profile</a></div>
+        </div>
+      </div>
+
+      <!-- an open chat -->
+      <div id="msChat" hidden style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="ms-bar">
+          <button id="msBack" type="button" class="ms-icon ms-back" aria-label="Back to the chats">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </button>
+          <a id="msHead" class="ms-head" href="#"><span id="msHeadAv" class="ms-av sm" aria-hidden="true"></span><span class="min-w-0"><b id="msHeadName"></b><small id="msHeadHandle"></small></span></a>
+          <button id="msMenuBtn" type="button" class="ms-icon" aria-label="More" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          </button>
+          <div id="msMenu" class="ms-menu" hidden>
+            <button id="msBlock" type="button" class="danger">Block</button>
+            <button id="msReport" type="button">Report</button>
+          </div>
+        </div>
+        <div id="msBanner" class="ms-banner" hidden></div>
+        <div id="msThread" class="ms-thread" aria-live="polite"></div>
+        <p id="msErr" class="ms-err" role="alert" hidden></p>
+        <form id="msForm" class="ms-form" autocomplete="off">
+          <textarea id="msText" rows="1" maxlength="1000" placeholder="Message" aria-label="Message"></textarea>
+          <button id="msSend" type="submit" class="btn btn-white">Send</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="msReportDlg" class="vane-dialog" aria-labelledby="msReportTitle">
+    <div class="glass-d-strong rounded-3xl p-6 shadow-2xl">
+      <h2 id="msReportTitle" class="text-xl font-semibold tracking-tight">Report this chat</h2>
+      <p class="mt-1 text-xs leading-relaxed text-white/50">Our team will read the latest messages of this chat. The other person is not told who reported.</p>
+      <label class="lbl mt-4" for="msReason">What is wrong?</label>
+      <select id="msReason" class="field">
+        <option value="spam">Spam or ads</option>
+        <option value="abuse">Insults or threats</option>
+        <option value="sexual">Sexual or adult content</option>
+        <option value="other">Something else</option>
+      </select>
+      <label class="lbl mt-4" for="msNote">Details <span class="normal-case tracking-normal text-white/30">(optional)</span></label>
+      <textarea id="msNote" class="field min-h-[5rem] resize-y" maxlength="300"></textarea>
+      <div class="mt-5 flex gap-2">
+        <button id="msReportSend" type="button" class="btn btn-white flex-1">Send report</button>
+        <button id="msReportCancel" type="button" class="btn btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/assets/vane.js?v=a2c867edc4"></script>
+  <script src="/assets/messages.js?v=6c99a374cb"></script>
+</body>
+</html>

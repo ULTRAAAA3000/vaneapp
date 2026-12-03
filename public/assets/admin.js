@@ -203,7 +203,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -1230,6 +1230,32 @@
     });
   };
 
+  // ── Chats: reports from the chat between profiles. Only reported chats are ever shown here, with their last messages.
+  var CH_REASON = { spam: 'Spam or ads', abuse: 'Insults or threats', sexual: 'Sexual content', other: 'Something else' };
+  VIEWS.chats = function (seq) {
+    call('GET', '/api/admin/chat-reports').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      var items = r.data.reports;
+      var rows = items.map(function (i) {
+        var done = i.resolvedAt !== null;
+        var msgs = i.messages.length ? i.messages.map(function (m) {
+          return '<div class="mt-1 text-xs"><span class="' + (m.fromReported ? 'text-red-300' : 'text-white/45') + '">' + (m.fromReported ? 'Reported' : 'Reporter') + '</span> <span class="text-white/30">' + esc(when(m.at)) + '</span><div class="whitespace-pre-wrap break-words text-white/80">' + esc(m.body) + '</div></div>';
+        }).join('') : '<p class="mt-1 text-xs text-white/40">No messages in this chat.</p>';
+        return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5' + (done ? ' opacity-60' : '') + '">' +
+          '<div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0">' +
+            '<div class="text-sm font-medium">' + esc(CH_REASON[i.reason] || i.reason) + ' ' + tag(done ? 'Resolved' : 'Open', done ? '' : 'warn') + '</div>' +
+            '<div class="mt-0.5 text-[11px] text-white/45">' + esc(when(i.createdAt)) + ' · reported by ' + esc(i.reporter) + ' · about ' + esc(i.reported) + (i.reportedHandle ? ' (@' + esc(i.reportedHandle) + ')' : '') + '</div>' +
+            (i.note ? '<div class="mt-1 max-w-xl text-xs text-white/70">“' + esc(i.note) + '”</div>' : '') +
+          '</div><button type="button" class="btn btn-ghost btn-sm" data-act="chat-resolve" data-id="' + esc(i.id) + '" data-to="' + (done ? '0' : '1') + '">' + (done ? 'Reopen' : 'Mark as resolved') + '</button></div>' +
+          '<details class="mt-2"><summary class="cursor-pointer text-xs text-white/55">Last messages of the chat</summary>' + msgs + '</details></div>';
+      }).join('');
+      show(seq, title('Chats', 'Reports from the chat between profiles. Only a chat somebody reported is shown here, with its last messages. To act on a person, hide their profile in Profiles, or switch Messages off in Modules.') +
+        '<div class="mb-4 text-sm text-white/55">' + num(r.data.open) + ' open of ' + num(items.length) + '</div>' +
+        '<div class="space-y-3">' + (rows || empty('No reports. If this stays empty after people use the chat, that is good news.')) + '</div>');
+    });
+  };
+
   // ── Profiles (public author profiles: the check mark, hiding, pinning, and what people are into)
   var PIN_DAYS = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [0, 'No end']];
   function profStatus(p) {
@@ -1461,6 +1487,7 @@
     else if (a === 'modal-close') closeModal();
     else if (a === 'ai-price') openAiPrice(el);
     else if (a === 'fb-filter') { S.fbFilter = el.dataset.f; route(); }
+    else if (a === 'chat-resolve') { call('PUT', '/api/admin/chat-reports', { id: el.dataset.id, resolved: el.dataset.to === '1' }).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); route(); }); }
     else if (a === 'fb-add') {
       var fbTitle = $('fbaTitle').value.trim();
       if (fbTitle.length < 3) { Vane.toast('err', 'Give the idea a title.'); return; }
