@@ -1,13 +1,15 @@
 /**
  * GET /api/authors?filter=recommended|new|<topic id>&q=&page=1   — the public Authors page.
- *   → { ok, filter, q, page, hasMore, authors: [{ handle, name, bio, avatarUrl, verified, star }], topics: [{ id, label, count }] }
+ *   → { ok, filter, q, page, hasMore, authors: [{ handle, name, bio, avatarUrl, verified, star }], topics: [{ id, label, count }], week }
+ *     week = the "Author of the week" card (same fields) when the admin switched it on and picked a live author; only on the first page and without a search, else null
  *
  * Open to everybody. If the visitor is signed in, the topics they picked after sign-up shape the "recommended" order. Nothing here
  * says which authors were pinned by hand. Answers are never cached by the browser because the order depends on who is asking.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../types';
-import { filterKey, listAuthors, parseFilter, topicsInUse } from './lib/authors';
+import { type AuthorCard, filterKey, listAuthors, parseFilter, topicsInUse } from './lib/authors';
+import { currentAuthorOfWeek } from './lib/authorweek';
 import { fail, json, methodNotAllowed } from './lib/http';
 import { getInterests } from './lib/interests';
 import { readSessionToken, userIdFromSession } from './lib/session';
@@ -34,22 +36,21 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const userId = token ? await userIdFromSession(env, token) : null;
     if (userId) viewerTopics = (await getInterests(env, userId)).topics;
 
-    const [list, topics] = await Promise.all([listAuthors(env, { filter, q, page, viewerTopics }), topicsInUse(env)]);
+    const [list, topics, week] = await Promise.all([
+      listAuthors(env, { filter, q, page, viewerTopics }),
+      topicsInUse(env),
+      page === 1 && !q ? currentAuthorOfWeek(env) : Promise.resolve(null),
+    ]);
+    const card = (a: AuthorCard) => ({ handle: a.handle, name: a.name, bio: a.bio, avatarUrl: a.avatarKey ? `/api/media/${a.avatarKey}` : null, verified: a.verified, star: a.star });
     return json({
       ok: true,
       filter: filterKey(filter),
       q,
       page,
       hasMore: list.hasMore,
-      authors: list.authors.map((a) => ({
-        handle: a.handle,
-        name: a.name,
-        bio: a.bio,
-        avatarUrl: a.avatarKey ? `/api/media/${a.avatarKey}` : null,
-        verified: a.verified,
-        star: a.star,
-      })),
+      authors: list.authors.map(card),
       topics,
+      week: week ? card(week) : null,
     }, 200, { 'Cache-Control': 'private, no-store' });
   } catch (err) {
     if (isMissingTable(err)) return fail(503, 'The Authors page is not ready yet. Run: npm run db:migrate:authors');

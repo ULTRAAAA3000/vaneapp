@@ -1,7 +1,7 @@
 /* The Authors page: a public list of author profiles (GET /api/authors, functions/api/lib/authors.ts).
    Opens on "Recommended"; "New" and the topic chips are the other filters; the search box looks across everybody.
    The state is kept in the address (?f=…&q=…) so a link to a filter can be shared. Nothing here shows why an author is where they are,
-   except the small star = in the promotion program. */
+   except the small star = in the promotion program. The "Author of the week" card (chosen by hand in the admin) shows above the search on the first page. */
 (function () {
   'use strict';
 
@@ -18,9 +18,9 @@
       ? '<span class="au-star" tabindex="0" role="img" aria-label="Joined the Vane promotion. Want in? See how."><span aria-hidden="true">★</span><span class="au-tip" role="tooltip">Joined the Vane promotion. Want in? <a href="/profile#promo">See how</a></span></span>'
       : '';
     return '<div class="au-card"><a class="au-link" href="/@' + esc(a.handle) + '" aria-label="' + esc(a.name) + '"></a>' + star + av +
-      '<div class="au-name">' + esc(a.name) + (a.verified ? OK : '') + '</div>' +
+      '<div><div class="au-name">' + esc(a.name) + (a.verified ? OK : '') + '</div>' +
       '<div class="au-handle">@' + esc(a.handle) + '</div>' +
-      (a.bio ? '<p class="au-bio">' + esc(a.bio) + '</p>' : '') + '</div>';
+      (a.bio ? '<p class="au-bio">' + esc(a.bio) + '</p>' : '') + '</div></div>';
   }
 
   function paintFilters() {
@@ -57,6 +57,7 @@
         var html = d.authors.map(card).join('');
         if (append) $('grid').insertAdjacentHTML('beforeend', html); else $('grid').innerHTML = html;
         $('more').hidden = !d.hasMore;
+        if (!append) { $('weekCard').innerHTML = d.week ? card(d.week) : ''; $('week').hidden = !d.week || !!S.q; }
         $('status').textContent = $('grid').children.length ? (S.q ? 'Search results' : '') : (S.q ? 'Nobody matches that name.' : 'No authors here yet.');
         remember();
       });
