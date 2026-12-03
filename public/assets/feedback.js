@@ -1,7 +1,7 @@
 /**
- * Feedback & Roadmap board: a round black button with a chat icon and a small red "!" in the bottom-left corner of the dashboard
- * (no words on it; the label and the tooltip say "Feedback / Vote for Features").
- * Opens a dialog where people vote on which network or feature gets built next, and suggest their own.
+ * Feedback & Roadmap board: a full-width block at the bottom of the dashboard that folds open and shut (it starts shut, so it does not
+ * get in the way). Inside, people vote on which network or feature gets built next, and suggest their own. The round button in the
+ * bottom-left corner now belongs to the chat (messages-fab.js); this used to be a floating button with a dialog.
  *
  * Data: GET /api/feedback (the ideas with votes), POST /api/feedback { action: 'vote' | 'create' }.
  * You answer ideas (planned / building / shipped), hide spam and add polls in /admin → Feedback.
@@ -13,44 +13,30 @@
   var KINDS = { network: 'Network', feature: 'Feature', bug: 'Bug', other: 'Other' };
   var FILTERS = { all: 'All', network: 'Networks', feature: 'Features', bug: 'Bugs', other: 'Other' };
   var STATUS = { planned: ['Planned', 'bg-sky-400/15 text-sky-300'], building: ['Building now', 'bg-amber-400/15 text-amber-300'], done: ['Shipped', 'bg-emerald-400/15 text-emerald-300'] };
-  var S = { items: [], kind: 'all', sort: 'top', tab: 'vote', loaded: false, busy: false, limits: { title: 80, body: 500 }, unavailable: false };
-  var dlg, btn;
+  var S = { items: [], kind: 'all', sort: 'top', loaded: false, busy: false, limits: { title: 80, body: 500 }, unavailable: false };
+  var box, toggle, panel;
 
   function build() {
-    btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'feedbackOpen';
-    btn.className = 'fixed bottom-4 left-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-black text-white shadow-xl shadow-black/60 ring-1 ring-white/25 transition hover:scale-[1.06] hover:ring-white/50 active:scale-[.96]';
-    btn.setAttribute('aria-label', 'Feedback: vote for features and suggest ideas');
-    btn.title = 'Feedback / Vote for Features';
-    // A speech bubble with a small red "!" badge on its corner; the words are in the label and the tooltip.
-    btn.innerHTML =
-      '<svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 9 9 0 0 1-3.2-.6L3.5 21l1.6-4.7A8.3 8.3 0 0 1 3.5 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z"/></svg>' +
-      '<span aria-hidden="true" class="absolute -right-0.5 -top-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-red-500 text-[11px] font-bold leading-none text-white ring-2 ring-black">!</span>';
-    document.body.appendChild(btn);
-
-    dlg = document.createElement('dialog');
-    dlg.id = 'feedbackDialog';
-    dlg.className = 'vane-dialog';
-    dlg.setAttribute('aria-labelledby', 'feedbackTitle');
-    dlg.innerHTML =
-      '<div class="glass-d-strong max-h-[calc(100vh-2rem)] overflow-y-auto rounded-3xl p-6 shadow-2xl sm:p-8">' +
-        '<div class="flex items-start justify-between gap-4">' +
-          '<div><h2 id="feedbackTitle" class="text-xl font-semibold tracking-tight">What should we build next?</h2>' +
-          '<p class="mt-1 text-xs leading-relaxed text-white/50">Vote for the networks and features you want. The most wanted ones get built first, and you can follow the progress right here.</p></div>' +
-          '<button id="feedbackClose" type="button" class="icon-btn" aria-label="Close"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
-        '</div>' +
-        '<div class="mt-5 flex gap-1.5" role="tablist" aria-label="Feedback">' +
-          '<button type="button" role="tab" data-fb-tab="vote" class="btn btn-sm">Vote</button>' +
-          '<button type="button" role="tab" data-fb-tab="suggest" class="btn btn-sm">Suggest an idea</button>' +
-        '</div>' +
-        '<div id="feedbackVote" class="mt-4">' +
-          '<div class="flex flex-wrap items-center gap-1.5" id="feedbackKinds"></div>' +
-          '<div id="feedbackList" class="mt-3 space-y-2" aria-live="polite"></div>' +
-        '</div>' +
-        '<div id="feedbackSuggest" class="mt-4 hidden">' +
-          '<div class="space-y-4">' +
+    var app = document.getElementById('app');
+    if (!app) return;
+    box = document.createElement('section');
+    box.id = 'feedbackBlock';
+    box.className = 'glass-d-strong mt-10 rounded-3xl shadow-2xl';
+    box.setAttribute('aria-labelledby', 'feedbackTitle');
+    box.innerHTML =
+      '<button id="feedbackToggle" type="button" class="flex w-full items-center justify-between gap-4 rounded-3xl p-5 text-left transition-colors hover:bg-white/[0.03] sm:p-6" aria-expanded="false" aria-controls="feedbackPanel">' +
+        '<span class="min-w-0"><span id="feedbackTitle" class="block text-lg font-semibold tracking-tight">What should we build next?</span>' +
+        '<span class="mt-0.5 block text-xs leading-relaxed text-white/50">Vote for the networks and features you want, or suggest your own. The most wanted ones get built first.</span></span>' +
+        '<svg id="feedbackChevron" class="h-5 w-5 shrink-0 text-white/60 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
+      '</button>' +
+      '<div id="feedbackPanel" hidden class="border-t border-white/10 p-5 sm:p-6">' +
+        '<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">' +
+          '<div id="feedbackVote">' +
+            '<div class="flex flex-wrap items-center gap-1.5" id="feedbackKinds"></div>' +
+            '<div id="feedbackList" class="mt-3 max-h-[32rem] space-y-2 overflow-y-auto pr-1" aria-live="polite"></div>' +
+          '</div>' +
+          '<div id="feedbackSuggest" class="space-y-4">' +
+            '<h3 class="text-sm font-semibold">Suggest an idea</h3>' +
             '<div><label class="lbl" for="feedbackKind">What is it about?</label>' +
               '<select id="feedbackKind" class="field"><option value="network">A network to add</option><option value="feature" selected>A feature</option><option value="bug">Something that does not work</option><option value="other">Something else</option></select></div>' +
             '<div><label class="lbl" for="feedbackName">Title</label><input id="feedbackName" class="field" maxlength="80" placeholder="e.g. Pinterest, or: Repeat a post every week" autocomplete="off" /></div>' +
@@ -63,34 +49,30 @@
           '</div>' +
         '</div>' +
       '</div>';
-    document.body.appendChild(dlg);
+    // before the status badge at the very end of the page
+    var tail = app.querySelector('[data-status-badge]');
+    if (tail && tail.parentElement && tail.parentElement.parentElement === app) app.insertBefore(box, tail.parentElement); else app.appendChild(box);
 
-    btn.addEventListener('click', open);
-    $('feedbackClose').addEventListener('click', function () { dlg.close(); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
-    dlg.addEventListener('click', onClick);
+    toggle = box.querySelector('#feedbackToggle');
+    panel = box.querySelector('#feedbackPanel');
+    toggle.addEventListener('click', function () { setOpen(panel.hidden); });
+    box.addEventListener('click', onClick);
     $('feedbackBody').addEventListener('input', function () { $('feedbackCount').textContent = $('feedbackBody').value.length + ' / ' + S.limits.body; });
     $('feedbackSend').addEventListener('click', send);
   }
 
-  /** Our own elements only: looked up inside the dialog, never on the whole page (the dashboard has ids of its own, e.g. the Facebook panel). */
-  function $(id) { return dlg.querySelector('#' + id); }
+  /** Our own elements only: looked up inside the block, never on the whole page (the dashboard has ids of its own, e.g. the Facebook panel). */
+  function $(id) { return box.querySelector('#' + id); }
 
-  function setTab(tab) {
-    S.tab = tab;
-    $('feedbackVote').classList.toggle('hidden', tab !== 'vote');
-    $('feedbackSuggest').classList.toggle('hidden', tab !== 'suggest');
-    Array.prototype.forEach.call(dlg.querySelectorAll('[data-fb-tab]'), function (b) {
-      var on = b.getAttribute('data-fb-tab') === tab;
-      b.className = 'btn btn-sm ' + (on ? 'btn-white' : 'btn-ghost');
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    if (tab === 'suggest') $('feedbackName').focus();
+  /** Fold the block open or shut. The board is fetched the first time it opens. */
+  function setOpen(on) {
+    panel.hidden = !on;
+    toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    $('feedbackChevron').classList.toggle('rotate-180', on);
+    if (on && !S.loaded) load();
   }
 
-  async function open() {
-    if (!dlg.open) dlg.showModal();
-    setTab(S.tab);
+  async function load() {
     if (!S.loaded) $('feedbackList').innerHTML = '<p class="py-6 text-center text-sm text-white/40">Loading…</p>';
     var r = await Vane.api('GET', '/api/feedback');
     if (!r.ok) { $('feedbackList').innerHTML = '<p class="py-6 text-center text-sm text-red-300">' + esc(r.error || 'Could not load the board.') + '</p>'; return; }
@@ -157,20 +139,20 @@
     if (!r.ok) {
       // the same idea is already there: take the person to it instead of leaving them with a dead end
       var dupId = r.data && r.data.itemId;
-      if (dupId) { Vane.toast('err', r.error); S.kind = 'all'; setTab('vote'); await open(); var row = $('fb-' + dupId); if (row) row.scrollIntoView({ block: 'center' }); return; }
+      if (dupId) { Vane.toast('err', r.error); S.kind = 'all'; await load(); var row = $('fb-' + dupId); if (row) row.scrollIntoView({ block: 'center' }); return; }
       err.textContent = r.error || 'Could not add the idea.'; err.classList.remove('hidden');
       return;
     }
     Vane.toast('ok', 'Thank you! Your idea is on the board and has your vote.');
     $('feedbackName').value = ''; $('feedbackBody').value = ''; $('feedbackCount').textContent = '0 / ' + S.limits.body;
-    S.kind = 'all'; S.sort = 'new'; setTab('vote');
-    await open();
+    S.kind = 'all'; S.sort = 'new';
+    await load();
   }
 
   function onClick(e) {
     var t = e.target.closest('[data-fb-tab],[data-fb-kind],[data-fb-sort],[data-fb-vote]');
     if (!t) return;
-    if (t.hasAttribute('data-fb-tab')) setTab(t.getAttribute('data-fb-tab'));
+    if (t.hasAttribute('data-fb-tab')) { $('feedbackName').focus(); $('feedbackSuggest').scrollIntoView({ block: 'nearest' }); }   // "Suggest the first one"
     else if (t.hasAttribute('data-fb-kind')) { S.kind = t.getAttribute('data-fb-kind'); render(); }
     else if (t.hasAttribute('data-fb-sort')) { S.sort = t.getAttribute('data-fb-sort'); render(); }
     else if (t.hasAttribute('data-fb-vote')) vote(t.getAttribute('data-fb-vote'), t);

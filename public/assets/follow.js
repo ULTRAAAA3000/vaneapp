@@ -2,15 +2,19 @@
  * The Follow button on a public page (vaneapp.dev/@handle, lib/publicprofile.ts). The page is cached and has no other script, so this
  * one asks GET /api/follows?handle= who is looking: signed out, the button stays a link to the sign-in page; on your own page it
  * becomes "Edit profile"; otherwise it follows and unfollows through PUT /api/follows and keeps the follower count fresh.
+ * Once you follow someone the button says "Unfollow" and a "Message" button appears next to it (it opens /messages?to=handle, where you
+ * ask them to chat). Message shows only while the chat is switched on: GET /api/messages/unread answers 200.
  */
 (function () {
   'use strict';
   var btn = document.getElementById('fbtn');
   var stat = document.getElementById('fol');
   var msg = document.getElementById('fmsg');
+  var mbtn = document.getElementById('mbtn');
   if (!btn || !stat || !msg) return;
   var handle = btn.getAttribute('data-handle');
   var state = null;   // null = signed out (or not asked yet): the button is just a link
+  var chatOn = null;  // null = not asked yet, then true / false: is the chat switched on?
 
   function call(method, url, body) {
     return fetch(url, {
@@ -31,8 +35,20 @@
   }
   function paintButton() {
     if (!state) return;
-    btn.textContent = state.following ? 'Following' : 'Follow';
+    btn.textContent = state.following ? 'Unfollow' : 'Follow';
     btn.className = 'btn' + (state.following ? ' on' : '');
+    paintMessage();
+  }
+  /** The Message button: only for people you follow, and only while the chat is on. */
+  function paintMessage() {
+    if (!mbtn) return;
+    if (!state || !state.following) { mbtn.hidden = true; return; }
+    if (chatOn === null) {
+      chatOn = false;
+      call('GET', '/api/messages/unread').then(function (r) { chatOn = r.status === 200 && !!(r.data && r.data.ok); paintMessage(); }).catch(function () { /* stays hidden */ });
+      return;
+    }
+    mbtn.hidden = !chatOn;
   }
 
   btn.addEventListener('click', function (e) {

@@ -37,13 +37,14 @@ CREATE TABLE IF NOT EXISTS oauth_identities (
 CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_identities(user_id);
 
 -- ───────────────────────── Channels ─────────────────────────
--- One row = one connected destination (Telegram chat, Bluesky / Mastodon / Threads account, X account, LinkedIn profile, webhook URL)
+-- One row = one connected destination (Telegram chat, Bluesky / Mastodon / Threads account, X account, LinkedIn profile, webhook URL).
+-- 'vane' is the author's own public profile: made for you when the profile is switched on, nothing is sent anywhere (see lib/profileposts.ts).
 -- A database created before 'bluesky' existed has the older CHECK: run `npm run db:migrate:networks` once (see migrations/).
 CREATE TABLE IF NOT EXISTS channels (
   id           TEXT    PRIMARY KEY,                         -- uuid
   user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type         TEXT    NOT NULL
-               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode')),
+               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane')),
   name         TEXT    NOT NULL,                            -- display label, e.g. "@vane_dev"
   credentials  TEXT    NOT NULL,                            -- JSON, encrypted at app level (tokens, chat_id, url, secret)
   is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -1301,3 +1302,78 @@ CREATE TABLE IF NOT EXISTS profile_follows (
   CHECK (follower_id != followee_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_profile_follows_followee ON profile_follows(followee_id, created_at);
+
+-- Chat between public profiles (migrations/0012-messages.sql)
+-- One row per pair of people (user_a < user_b, so a pair can never have two chats). `requester_id` is who asked to chat; the other person
+-- accepts or declines. Only while status = 'active' can both write; while 'pending' the requester may send one intro message.
+CREATE TABLE IF NOT EXISTS chats (
+  id               TEXT    PRIMARY KEY,
+  user_a           TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b           TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requester_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status           TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'declined')),
+  created_at       INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at       INTEGER NOT NULL DEFAULT (unixepoch()),   -- last change of status
+  last_message_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE (user_a, user_b),
+  CHECK (user_a < user_b),
+  CHECK (requester_id = user_a OR requester_id = user_b)
+);
+CREATE INDEX IF NOT EXISTS idx_chats_a ON chats(user_a, last_message_at);
+CREATE INDEX IF NOT EXISTS idx_chats_b ON chats(user_b, last_message_at);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  chat_id     TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  sender_id   TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body        TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, id);
+
+-- How far each person has read in each chat (everything after it is unread).
+CREATE TABLE IF NOT EXISTS chat_reads (
+  chat_id       TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  user_id       TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_read_id  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (chat_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS chat_blocks (
+  blocker_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id != blocked_id)
+) WITHOUT ROWID;
+
+-- Reports from a chat, read in /admin → Chats (the admin sees only the last messages of a reported chat).
+CREATE TABLE IF NOT EXISTS chat_reports (
+  id           TEXT    PRIMARY KEY,
+  chat_id      TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  reporter_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason       TEXT    NOT NULL,
+  note         TEXT    NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+  resolved_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_chat_reports_open ON chat_reports(resolved_at, created_at);
+
+-- ───────────────────────── Profile posts: likes ─────────────────────────
+-- A post of a public profile is an ordinary `posts` row whose channel has type 'vane'; it shows on /@handle once its status is 'sent'.
+-- A like on it (any signed-in account may like). Deleting the post or the account removes its likes.
+CREATE TABLE IF NOT EXISTS profile_post_likes (
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (post_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
+
+-- Whether the "Liked" tab of a profile is public. No row = public; the owner always sees their own.
+CREATE TABLE IF NOT EXISTS profile_feed_prefs (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  show_liked  INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
+  updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

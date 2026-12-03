@@ -8,6 +8,7 @@ import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { followerCount } from './follows';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 import { getPromo } from './profilepromo';
+import { featureMissing, likedPosts, profilePosts, showLiked, type FeedPost } from './profileposts';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
@@ -18,12 +19,94 @@ const PAGE_HEADERS: Record<string, string> = {
   'Content-Security-Policy': "default-src 'none'; img-src https:; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 
+/**
+ * The only script on the page: it asks /api/feed/state for the live like numbers (the page itself is cached for everybody) and sends a like.
+ * It is inline and allowed in the Content-Security-Policy by its SHA-256, so no other script can run and there is no file to go stale in a cache.
+ */
+export const FEED_SCRIPT = `(function(){
+var posts=[].slice.call(document.querySelectorAll('.post[data-id]'));
+if(!posts.length)return;
+var liked={};
+function idOf(p){return p.getAttribute('data-id')}
+function paint(p){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on)}
+function count(p,n){p.querySelector('.n').textContent=n>0?String(n):''}
+function login(){location.href='/login?next='+encodeURIComponent(location.pathname)}
+fetch('/api/feed/state?ids='+posts.map(idOf).join(','),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+if(!d||!d.ok)return;(d.liked||[]).forEach(function(i){liked[i]=1});
+posts.forEach(function(p){if(d.counts&&d.counts[idOf(p)]!==undefined)count(p,d.counts[idOf(p)]);paint(p)})}).catch(function(){});
+document.addEventListener('click',function(e){
+var b=e.target.closest&&e.target.closest('.like');if(!b)return;
+var p=b.closest('.post'),id=idOf(p),want=!liked[id];
+liked[id]=want?1:0;paint(p);b.disabled=true;
+fetch('/api/profile/like',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:id,liked:want})})
+.then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
+b.disabled=false;
+if(x.s===401){liked[id]=want?0:1;paint(p);login();return}
+if(x.j&&x.j.ok){liked[id]=x.j.liked?1:0;count(p,x.j.count)}else liked[id]=want?0:1;
+paint(p)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p)})})})();`;
+
+let scriptHashCache: Promise<string> | null = null;
+/** 'sha256-…' of FEED_SCRIPT, for the Content-Security-Policy. */
+export function feedScriptHash(): Promise<string> {
+  scriptHashCache ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(FEED_SCRIPT)).then((d) => `sha256-${btoa(String.fromCharCode(...new Uint8Array(d)))}`);
+  return scriptHashCache;
+}
+
+const pageHeaders = async (withScript: boolean): Promise<Record<string, string>> => withScript
+  ? { ...PAGE_HEADERS, 'Content-Security-Policy': `default-src 'none'; img-src https:; style-src 'unsafe-inline'; script-src 'self' '${await feedScriptHash()}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` }
+  : PAGE_HEADERS;
+
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** Text of a post: escaped, with https addresses made clickable (and marked as user content so search engines do not follow them). */
+export function linkifyPost(text: string): string {
+  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    const m = /^(.*?)([.,;:!?)\]]*)$/.exec(part) as RegExpExecArray;
+    let url = '';
+    try { const u = new URL(m[1]); if (u.protocol === 'https:') url = u.toString(); } catch { /* not a link */ }
+    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(m[1])}</a>${esc(m[2])}` : esc(part);
+  }).join('');
+}
+
+export interface FeedView {
+  tab: 'posts' | 'liked';
+  posts: { id: string; handle: string; name: string; avatar: string | null; content: string; image: string | null; sentAt: number; likes: number }[];
+  /** cursor of the next page, or null */
+  next: string | null;
+  /** this is a later page (it has a cursor): pages after the first are not indexed */
+  paged: boolean;
+  /** the Liked tab is offered (the person keeps it public) */
+  likedTab: boolean;
+  /** the CSP hash of FEED_SCRIPT; the script is included only when there are posts */
+  scriptHash: string;
+}
+
+const HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
+
+function renderFeed(f: FeedView, handle: string, site: string): string {
+  const base = `${site}/@${esc(handle)}`;
+  const tabs = f.likedTab
+    ? `<nav class="tabs" aria-label="Profile sections"><a href="${base}"${f.tab === 'posts' ? ' aria-current="page"' : ''}>Posts</a><a href="${base}?tab=liked"${f.tab === 'liked' ? ' aria-current="page"' : ''}>Liked</a></nav>`
+    : `<nav class="tabs" aria-label="Profile sections"><a href="${base}" aria-current="page">Posts</a></nav>`;
+  const items = f.posts.map((p) => {
+    const who = esc(p.name || `@${p.handle}`);
+    const av = p.avatar ? `<img class="av" src="${esc(p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((p.name || p.handle).slice(0, 1).toUpperCase())}</span>`;
+    const when = new Date(p.sentAt * 1000);
+    return `<article class="post" id="p-${esc(p.id)}" data-id="${esc(p.id)}">${av}<div class="pb"><div class="ph2"><a class="who2" href="${site}/@${esc(p.handle)}"><b>${who}</b> <small>@${esc(p.handle)}</small></a><a class="when" href="${site}/@${esc(p.handle)}#p-${esc(p.id)}"><time datetime="${when.toISOString()}">${DATE.format(when)}</time></a></div><p class="txt">${linkifyPost(p.content)}</p>${p.image ? `<img class="pic" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}<div class="bar"><button type="button" class="like" aria-pressed="false" aria-label="Like">${HEART}<span class="n">${p.likes > 0 ? p.likes : ''}</span></button></div></div></article>`;
+  }).join('');
+  const empty = f.tab === 'liked' ? 'Nothing liked yet.' : 'No posts yet.';
+  const more = f.next ? `<a class="more" href="${base}?tab=${f.tab}&amp;before=${esc(f.next)}">Older posts</a>` : '';
+  return `${tabs}<section class="feed" aria-label="${f.tab === 'liked' ? 'Liked posts' : 'Posts'}">${items || `<p class="none">${empty}</p>`}${more}</section>${f.posts.length ? `<script>${FEED_SCRIPT}</script>` : ''}`;
+}
+
+
 const gone = (): Response => new Response(
   '<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found — Vane</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#070708;color:#fff;font-family:system-ui,sans-serif;text-align:center"><div><h1 style="font-weight:600">No such profile</h1><p style="color:#999">It may not exist, or its author has not published it yet.</p><p><a style="color:#fff" href="/">Go to Vane</a></p></div>',
   { status: 404, headers: { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } },
 );
 
-export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; bio: string; avatar: string | null; verified: boolean; star: boolean }[]; site: string; verified?: boolean; followers?: number }): string {
+export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; bio: string; avatar: string | null; verified: boolean; star: boolean }[]; site: string; verified?: boolean; followers?: number; feed?: FeedView }): string {
   const title = `${o.name || `@${o.handle}`} on Vane`;
   const desc = (o.bio || `${o.name || o.handle} publishes on multiple networks, all in one place.`).replace(/\s+/g, ' ').trim().slice(0, 200);
   const address = `${o.site}/@${o.handle}`;
@@ -50,7 +133,7 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
 <meta name="description" content="${esc(desc)}" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#0a0a0b" />
-<link rel="canonical" href="${esc(address)}" />
+${o.feed?.tab === 'liked' || o.feed?.paged ? '<meta name="robots" content="noindex, follow" />\n' : ''}<link rel="canonical" href="${esc(address)}" />
 <link rel="icon" href="${esc(o.site)}/favicon.svg" type="image/svg+xml" />
 <meta property="og:type" content="profile" />
 <meta property="og:site_name" content="Vane" />
@@ -72,7 +155,7 @@ a{color:inherit}
 .head{position:relative;padding:0 1rem}
 .avatar{display:block;width:96px;height:96px;margin-top:-48px;border-radius:50%;border:4px solid #0a0a0b;object-fit:cover;background:#2a2d33}
 .avatar.ph{display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:700;color:#8b98a5}
-.act{position:absolute;right:1rem;top:.75rem}
+.act{position:absolute;right:1rem;top:.75rem;display:flex;align-items:center;gap:.5rem}.btn[hidden]{display:none}
 .btn{display:inline-block;font-size:.9375rem;font-weight:700;color:#0f1419;background:#eff3f4;border:1px solid #eff3f4;border-radius:999px;padding:.45rem 1.1rem;text-decoration:none;cursor:pointer}.btn:hover{background:#d7dbdc}
 .btn.on{color:#eff3f4;background:transparent;border-color:#536471}.btn.on:hover{background:rgba(239,243,244,.1)}
 h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -94,6 +177,12 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .ss{position:absolute;top:.45rem;right:.5rem;z-index:2;display:flex;width:1.4rem;height:1.4rem;align-items:center;justify-content:center;border-radius:50%;font-size:.85rem;line-height:1;color:#f5c451;cursor:default}.ss:focus-visible{outline:2px solid #eff3f4}
 .st{position:absolute;top:100%;right:0;z-index:3;width:12.5rem;margin-top:.3rem;padding:.5rem .65rem;border:1px solid #2f3336;border-radius:.75rem;background:#16181c;color:#cfd3d6;font-size:.75rem;line-height:1.4;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .12s}
 .ss:hover .st,.ss:focus .st,.ss:focus-within .st{opacity:1;visibility:visible}.st a{color:#eff3f4;text-decoration:underline;text-underline-offset:2px}
+.tabs{display:flex;margin-top:1.1rem;border-bottom:1px solid #2f3336}.tabs a{flex:1;text-align:center;padding:.85rem 0;font-weight:600;font-size:.9375rem;color:#71767b;text-decoration:none;position:relative}.tabs a:hover{background:rgba(255,255,255,.03)}.tabs a[aria-current]{color:#e7e9ea;font-weight:800}.tabs a[aria-current]::after{content:"";position:absolute;left:50%;bottom:-1px;width:3.2rem;height:4px;margin-left:-1.6rem;border-radius:2px;background:#1d9bf0}
+.post{display:flex;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid #2f3336}.post:target{background:rgba(29,155,240,.07)}.post .av{width:40px;height:40px}.pb{flex:1;min-width:0}.ph2{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}.who2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;font-size:.9375rem}.who2 b{font-weight:700}.who2 small{color:#71767b;font-size:.875rem}.when{flex:none;font-size:.8125rem;color:#71767b;text-decoration:none}.when:hover{text-decoration:underline}
+.txt{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}.txt a{color:#1d9bf0;text-decoration:none}.txt a:hover{text-decoration:underline}.pic{display:block;max-width:100%;max-height:520px;margin-top:.65rem;border:1px solid #2f3336;border-radius:1rem;object-fit:cover}
+.bar{margin-top:.5rem}.like{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor}.like:disabled{opacity:.6;cursor:default}
+.none{margin:0;padding:2.2rem 1rem;text-align:center;color:#71767b;font-size:.9375rem}.more{display:block;padding:1rem;text-align:center;color:#1d9bf0;text-decoration:none;font-weight:600}.more:hover{background:rgba(255,255,255,.03)}
+.post .av.ph{font-size:1rem}
 .cta{margin:1.1rem 1rem 0;padding:1.1rem 1.1rem 1.2rem;border:1px solid #2f3336;border-radius:1rem;background:linear-gradient(135deg,rgba(29,155,240,.1),rgba(120,86,255,.08))}
 .cta p{margin:0;font-size:1.0625rem;font-weight:800}.cta small{display:block;margin:.2rem 0 .85rem;color:#8b98a5;font-size:.875rem}
 footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#71767b}footer a{color:inherit}
@@ -106,7 +195,7 @@ footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#7176
 <div class="cover" style="${o.background ? `background-image:url('${esc(o.background)}')` : ''}" role="img" aria-label=""></div>
 <article class="head">
 ${o.avatar ? `<img class="avatar" src="${esc(o.avatar)}" alt="" referrerpolicy="no-referrer" />` : `<div class="avatar ph" aria-hidden="true">${initial}</div>`}
-<div class="act"><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
+<div class="act"><a id="mbtn" class="btn" href="${esc(o.site)}/messages?to=${esc(o.handle)}" hidden>Message</a><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
 <h1>${esc(shown)}${badge}</h1>
 <p class="handle">@${esc(o.handle)}</p>
 ${o.bio ? `<p class="bio">${esc(o.bio)}</p>` : ''}
@@ -114,6 +203,7 @@ ${links ? `<div class="meta">${links}</div>` : ''}
 <p id="fol" class="stat"${followers ? '' : ' hidden'}><b>${followers.toLocaleString('en-US')}</b> <span>${followers === 1 ? 'follower' : 'followers'}</span></p>
 <p id="fmsg" class="msg" role="status" hidden></p>
 </article>
+${o.feed ? renderFeed(o.feed, o.handle, o.site) : ''}
 ${similar ? `<section class="sec"><h2>Similar authors</h2><div class="sim">${similar}</div></section>` : ''}
 <section class="cta">
 <p>Create your own profile in a minute.</p>
@@ -127,7 +217,7 @@ ${similar ? `<section class="sec"><h2>Similar authors</h2><div class="sim">${sim
 </html>`;
 }
 
-export async function profilePage(env: Env, rawHandle: string): Promise<Response> {
+export async function profilePage(env: Env, rawHandle: string, search = ''): Promise<Response> {
   const handle = rawHandle.toLowerCase();
   if (!HANDLE_RE.test(handle)) return gone();
   let row;
@@ -143,6 +233,21 @@ export async function profilePage(env: Env, rawHandle: string): Promise<Response
   const similar = await similarAuthors(env, row.user_id, 6);
   const promo = await getPromo(env, row.user_id);
   const followers = await followerCount(env, row.user_id);
+  // posts and the Liked tab (a database without the profile-posts migration simply shows the profile without them)
+  const q = new URLSearchParams(search);
+  let feed: FeedView | undefined;
+  try {
+    const likedTab = await showLiked(env, row.user_id);
+    const tab = q.get('tab') === 'liked' && likedTab ? 'liked' : 'posts';
+    const opts = { limit: 20, before: q.get('before') };
+    const page = tab === 'liked' ? await likedPosts(env, row.user_id, opts) : await profilePosts(env, row.user_id, opts);
+    feed = {
+      tab, likedTab, next: page.next, paged: !!q.get('before'), scriptHash: await feedScriptHash(),
+      posts: page.posts.map((p: FeedPost) => ({ id: p.id, handle: p.handle, name: p.name, avatar: mediaUrl(p.avatarKey), content: p.content, image: p.image, sentAt: p.sentAt, likes: p.likes })),
+    };
+  } catch (err) {
+    if (!featureMissing(err)) throw err;
+  }
   const html = renderProfile({
     handle: row.handle,
     name: row.name,
@@ -154,6 +259,7 @@ export async function profilePage(env: Env, rawHandle: string): Promise<Response
     site,
     verified: promo?.verified === 1,
     followers,
+    feed,
   });
-  return new Response(html, { status: 200, headers: { ...PAGE_HEADERS, 'Cache-Control': 'public, max-age=300' } });
+  return new Response(html, { status: 200, headers: { ...(await pageHeaders(!!feed && feed.posts.length > 0)), 'Cache-Control': `public, max-age=${feed ? 60 : 300}` } });
 }

@@ -1,0 +1,50 @@
+/**
+ * GET /api/feed — public posts of Vane profiles. No sign-in needed; if a session is present each post also says whether you liked it.
+ *
+ *   /api/feed                                 the newest posts of every live profile (what a mini-feed on the landing page shows)
+ *   /api/feed?handle=anna                     one profile's posts
+ *   /api/feed?handle=anna&tab=liked           what that person liked (only if they keep the Liked tab public; the owner always sees it)
+ *   &limit=20 (1..30)   &before=<next from the previous answer>
+ *
+ * Answer: { ok, posts: [...], next } — `next` is null on the last page.
+ */
+import type { PagesFunction } from '@cloudflare/workers-types';
+import type { Env } from '../../../types';
+import { fail, json, methodNotAllowed } from '../lib/http';
+import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
+import { featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, showLiked, type Page } from '../lib/profileposts';
+import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
+
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const url = new URL(request.url);
+  const handle = (url.searchParams.get('handle') ?? '').trim().toLowerCase();
+  const tab = url.searchParams.get('tab') === 'liked' ? 'liked' : 'posts';
+  const limitRaw = Number(url.searchParams.get('limit'));
+  const opts = { limit: Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : undefined, before: url.searchParams.get('before') };
+  const viewer = await viewerId(request, env);
+
+  try {
+    let page: Page;
+    if (!handle) page = await latestPosts(env, opts);
+    else {
+      if (!HANDLE_RE.test(handle)) return fail(404, 'No such profile.');
+      const row = await getProfileByHandle(env, handle);
+      // the owner always sees their own posts (the profile page shows them before the profile goes live)
+      if (!row || (viewer !== row.user_id && !(await isPublishable(env, row)))) return fail(404, 'No such profile.');
+      if (tab === 'liked') {
+        if (viewer !== row.user_id && !(await showLiked(env, row.user_id))) return fail(403, 'This person keeps their likes private.');
+        page = await likedPosts(env, row.user_id, opts);
+      } else page = await profilePosts(env, row.user_id, opts);
+    }
+    const liked = viewer ? await likedByViewer(env, viewer, page.posts.map((p) => p.id)) : null;
+    const site = siteOrigin(request);
+    // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked" and must not be.
+    const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked)), next: page.next }, 200, { 'Cache-Control': cache });
+  } catch (err) {
+    if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
+    throw err;
+  }
+};
+
+export const onRequest: PagesFunction<Env> = async () => methodNotAllowed('GET');

@@ -235,6 +235,8 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     if (ch.type === 'mastodon') return deliverMastodon(post, ch);
     if (ch.type === 'discord') return deliverDiscord(post, ch);
     if (ch.type === 'devto') return deliverDevto(post, ch);
+    // A post on the author's own public profile: the row itself is the post, nothing leaves Vane, so it is simply marked sent.
+    if (ch.type === 'vane') return finish(post, 'sent', null, { externalId: post.id, network: 'Vane' });
     if (ch.type === 'slack') return deliverSlack(post, ch);
     if (ch.type === 'hashnode') return deliverHashnode(post, ch);
     if (ch.type === 'webhook') return deliverWebhook(post, ch);

@@ -43,6 +43,7 @@ export const NETWORKS: readonly NetworkInfo[] = [
   { id: 'threads', name: 'Threads', product: 'post', implemented: true, code: 'Connect (OAuth) and publish, token renewal' },
   { id: 'discord', name: 'Discord', product: 'post', implemented: true, code: 'Connect (channel webhook) and publish' },
   { id: 'devto', name: 'Dev.to', product: 'post', implemented: true, code: 'Connect (API key) and publish' },
+  { id: 'vane', name: 'Vane profile', product: 'post', implemented: true, code: 'Posts to the author\'s own public profile (vaneapp.dev/@handle); nothing leaves Vane' },
   { id: 'slack', name: 'Slack', product: 'post', implemented: true, code: 'Connect (incoming webhook of one channel) and publish text and image messages' },
   { id: 'hashnode', name: 'Hashnode', product: 'post', implemented: true, code: 'Connect (access token, one blog per channel) and publish articles' },
   { id: 'reddit', name: 'Reddit', product: 'post', implemented: true, code: 'Connect (OAuth, one subreddit per channel) and publish text posts, token renewal' },

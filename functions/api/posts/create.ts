@@ -35,6 +35,7 @@ import { MASTODON_TEXT_LIMIT } from '../channels/mastodon';
 import { isValidMediaUrl, TELEGRAM_CAPTION_LIMIT } from '../channels/telegram';
 import { mediaUrlProblem } from '../lib/mediaurl';
 import { textProblem } from '../lib/moderation';
+import { isOwnImageUrl, POST_LIMIT } from '../lib/profileposts';
 
 const MAX_CHANNELS = 20;
 const MAX_HORIZON_SECONDS = 366 * 24 * 3600;
@@ -54,6 +55,7 @@ export const CONTENT_LIMIT: Record<ChannelType, number> = {
   facebook: 5000,
   slack: 3000,     // a webhook message (the text of one section block)
   hashnode: 10_000, // an article: its title is the first line
+  vane: POST_LIMIT, // a post on the author's own public profile
   pinterest: 900,  // a pin: its title (up to 100 characters) is the first line, the description follows
 };
 const ABSOLUTE_MAX_CONTENT = 10_000;
@@ -188,6 +190,9 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
       if (!mediaUrl) return bad(fail(400, 'A Pinterest pin needs a picture. Attach an image or remove Pinterest from the channels.'));
       if (mediaKindFromUrl(mediaUrl) === 'video') return bad(fail(400, 'Pinterest pins with video are not supported yet. Attach an image.'));
       if ((content.replace(/\r\n/g, '\n').trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').trim().length > 100) return bad(fail(400, 'For Pinterest the first line is the pin title and can be at most 100 characters.'));
+    }
+    if (ch.type === 'vane' && mediaUrl && !isOwnImageUrl(mediaUrl)) {
+      return bad(fail(400, 'A post on your Vane profile can carry one picture from your Library. Upload the picture there, or remove it.'));
     }
     if (ch.type === 'mastodon' && mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
       return bad(fail(400, 'Mastodon posts with video are not supported yet. Attach an image or remove the media.'));

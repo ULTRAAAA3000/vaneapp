@@ -53,7 +53,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       env.DB
         .prepare(
           `SELECT p.user_id, p.handle, p.name, p.bio, p.avatar_key, p.links, p.enabled, p.created_at, u.email,
-                  (SELECT COUNT(*) FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1) AS channels,
+                  (SELECT COUNT(*) FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') AS channels,
                   i.topics, i.skipped,
                   COALESCE(m.verified, 0) AS verified, COALESCE(m.hidden, 0) AS hidden, COALESCE(m.pinned, 0) AS pinned,
                   COALESCE(m.pin_rank, 0) AS pin_rank, m.pin_until, COALESCE(m.note, '') AS note,
@@ -72,7 +72,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       env.DB.prepare(`SELECT COUNT(*) AS n FROM profiles p JOIN users u ON u.id = p.user_id WHERE ${where}`).bind(search, like),
       env.DB.prepare(
         `SELECT COUNT(*) AS total,
-                COALESCE(SUM(p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1) AND COALESCE(m.hidden, 0) = 0), 0) AS live,
+                COALESCE(SUM(p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') AND COALESCE(m.hidden, 0) = 0), 0) AS live,
                 COALESCE(SUM(m.verified), 0) AS verified,
                 COALESCE(SUM(m.pinned = 1 AND (m.pin_until IS NULL OR m.pin_until > unixepoch())), 0) AS pinned,
                 COALESCE(SUM(m.hidden), 0) AS hidden

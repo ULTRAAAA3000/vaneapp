@@ -35,7 +35,7 @@ export async function loadOnboarding(env: Env, userId: string, now = Math.floor(
   try {
     const r = await env.DB
       .prepare(`SELECT
-          EXISTS(SELECT 1 FROM channels WHERE user_id = ?1) AS channel,
+          EXISTS(SELECT 1 FROM channels WHERE user_id = ?1 AND type != 'vane') AS channel,
           EXISTS(SELECT 1 FROM api_keys WHERE user_id = ?1) AS key,
           EXISTS(SELECT 1 FROM posts WHERE user_id = ?1 AND status = 'sent') AS post,
           EXISTS(SELECT 1 FROM api_keys WHERE user_id = ?1 AND integration IS NOT NULL AND integration <> 'api') AS integration`)

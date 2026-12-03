@@ -98,13 +98,13 @@ export async function handleTaken(env: Env, handle: string, exceptUserId: string
 }
 
 export async function hasConnectedChannel(env: Env, userId: string): Promise<boolean> {
-  const row = await env.DB.prepare('SELECT 1 AS x FROM channels WHERE user_id = ?1 AND is_active = 1 LIMIT 1').bind(userId).first();
+  const row = await env.DB.prepare('SELECT 1 AS x FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\' LIMIT 1').bind(userId).first();
   return !!row;
 }
 
 /** The networks (one entry per network, not per channel) the account has connected, for the "Networks" row of the own profile page. */
 export async function connectedNetworks(env: Env, userId: string): Promise<{ type: string; name: string }[]> {
-  const r = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1 ORDER BY type').bind(userId).all<{ type: string }>();
+  const r = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\' ORDER BY type').bind(userId).all<{ type: string }>();
   return r.results.map((x) => ({ type: x.type, name: networkName(x.type) }));
 }
 
@@ -122,7 +122,7 @@ async function similarByNetwork(env: Env, userId: string, types: string[], limit
   const { results } = await withHiddenFilter((hidden) => env.DB
     .prepare(
       `SELECT DISTINCT p.handle, p.name, p.avatar_key, p.created_at
-         FROM profiles p JOIN channels c ON c.user_id = p.user_id AND c.is_active = 1
+         FROM profiles p JOIN channels c ON c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane'
         WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders}) ${hidden}
         ORDER BY p.created_at DESC LIMIT ?2`,
     )
@@ -136,7 +136,7 @@ async function similarByNetwork(env: Env, userId: string, types: string[], limit
  * see similarByTopics. Before the Authors tables are applied it is the plain network list, so public pages never break.
  */
 export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<AuthorCard[]> {
-  const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(userId).all<{ type: string }>();
+  const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\'').bind(userId).all<{ type: string }>();
   const types = mine.results.map((r) => r.type);
   try {
     return await similarByTopics(env, userId, types, limit);

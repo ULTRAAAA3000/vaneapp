@@ -10,7 +10,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   const { results } = await withHiddenFilter((hidden) => env.DB
     .prepare(
       `SELECT p.handle, p.updated_at FROM profiles p
-        WHERE p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1) ${hidden}
+        WHERE p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') ${hidden}
         ORDER BY p.updated_at DESC LIMIT 50000`,
     )
     .all<{ handle: string; updated_at: number }>());

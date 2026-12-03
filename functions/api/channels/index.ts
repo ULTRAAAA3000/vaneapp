@@ -12,7 +12,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { ChannelPublic, ChannelRow, ChannelType, Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { encryptToken } from '../lib/crypto';
-import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
+import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { bump, retryAfter } from '../lib/throttle';
 import { checkChannelQuota } from '../lib/catalog';
 import { betaNetworkBlock } from '../lib/beta';
@@ -25,7 +25,7 @@ import { loadLinkedinCreds } from './linkedin';
 import { normalizeChatId, sendTelegramPost, validateTelegramBot } from './telegram';
 import { loadThreadsCreds } from './threads';
 
-const CHANNEL_TYPES: readonly ChannelType[] = ['telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode'];
+const CHANNEL_TYPES: readonly ChannelType[] = ['telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane'];
 const CONNECTABLE: readonly ChannelType[] = ['telegram', 'bluesky', 'discord', 'devto', 'slack', 'hashnode', 'webhook'];
 const MAX_NAME_LEN = 80;
 
@@ -192,6 +192,10 @@ export const handleDeleteChannel: PagesFunction<Env, 'id'> = async ({ request, e
 
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   if (!id || !UUID_RE.test(id)) return fail(404, 'Channel not found');
+
+  // The profile's own channel is managed by the profile: removing it would erase every post on the profile.
+  const own = await env.DB.prepare(`SELECT type FROM channels WHERE id = ?1 AND user_id = ?2`).bind(id, auth.userId).first<{ type: string }>();
+  if (own?.type === 'vane') return failCode(409, 'profile_channel', 'This is your public profile. Switch the profile off in Profile settings instead; its posts are kept.');
 
   // Pending posts are removed together with the channel (ON DELETE CASCADE); tell the caller how many.
   const pending = await env.DB

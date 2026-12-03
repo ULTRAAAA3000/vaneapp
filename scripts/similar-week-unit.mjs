@@ -213,7 +213,8 @@ console.log('\nWiring');
   check('the feature lives in the settings table, so no migration', /FROM settings|INTO settings/.test(read('functions/api/lib/authorweek.ts')));
   const pageCode = read('functions/api/lib/publicprofile.ts');
   const scripts = [...pageCode.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
-  check('the public profile has no inline script (only the data block and the follow button script of the same site) and no word about pins', scripts.every((t) => t === '<script type="application/ld+json">' || t === '<script src="/assets/follow.js">') && !/pinned/i.test(pageCode), scripts.join(' '));
+  const allowed = ['<script type="application/ld+json">', '<script src="/assets/follow.js">', '<script>'];   // the data block, the follow button (same site) and the likes script, which the page's policy allows by its hash
+  check('the Similar authors cards add no script of their own, and the page says nothing about pins', scripts.every((t) => allowed.includes(t)) && !/pinned/i.test(pageCode) && !/<script/.test(pageCode.slice(pageCode.indexOf('const similar ='), pageCode.indexOf('const similar =') + 1800)), scripts.join(' '));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
