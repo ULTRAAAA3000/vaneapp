@@ -7,6 +7,7 @@ import { networkName } from './postpreview';
 import { publicHttpsUrl } from './netsafe';
 import { textProblem } from './moderation';
 import { type AuthorCard, similarByTopics } from './authors';
+import { normalizeLinkInput, platformOf } from './profilelinks';
 import { getPromo, withHiddenFilter } from './profilepromo';
 import { isMissingTable } from './socials';
 
@@ -48,31 +49,37 @@ export const normalizeHandle = (handle: string): string => handle.trim().toLower
 const MAX_LINKS = 8;
 const MAX_LABEL = 40;
 
-/** null = fine, otherwise the message to show. Also returns the cleaned list via `out` when valid. */
+/**
+ * null = fine, otherwise the message to show (it names the link by its number). Also returns the cleaned list when valid.
+ * A bare `instagram.com/name` is accepted and stored as https; plain http:// is refused. A link with no label is named after its network.
+ */
 export function parseLinks(raw: unknown): { problem: string | null; links: LinkItem[] } {
   if (raw === undefined || raw === null) return { problem: null, links: [] };
   if (!Array.isArray(raw)) return { problem: 'Links must be a list.', links: [] };
   if (raw.length > MAX_LINKS) return { problem: `Up to ${MAX_LINKS} links.`, links: [] };
   const links: LinkItem[] = [];
-  for (const item of raw) {
-    if (typeof item !== 'object' || item === null) return { problem: 'Each link needs a label and a URL.', links: [] };
+  const seen = new Set<string>();
+  for (const [i, item] of raw.entries()) {
+    const n = i + 1;
+    if (typeof item !== 'object' || item === null) return { problem: `Link ${n} needs an address.`, links: [] };
+    const given = (item as { url?: unknown }).url;
+    const url = publicHttpsUrl(normalizeLinkInput(given));
+    if (!url) {
+      const shown = typeof given === 'string' ? given.trim().slice(0, 60) : '';
+      return {
+        problem: typeof given === 'string' && /^http:\/\//i.test(given.trim())
+          ? `Link ${n}: use https:// instead of http://.`
+          : `Link ${n}${shown ? ` (“${shown}”)` : ''} is not a valid web address. Paste the full link, like https://instagram.com/yourname.`,
+        links: [],
+      };
+    }
+    const key = url.replace(/\/$/, '').toLowerCase();
+    if (seen.has(key)) continue;   // the same address twice is saved once
+    seen.add(key);
     const label = typeof (item as { label?: unknown }).label === 'string' ? (item as { label: string }).label.trim().slice(0, MAX_LABEL) : '';
-    const url = publicHttpsUrl((item as { url?: unknown }).url);
-    if (!url) return { problem: 'Each link must be a public https address.', links: [] };
-    links.push({ label: label || networkGuess(url), url });
+    links.push({ label: label || platformOf(url).name, url });
   }
   return { problem: null, links };
-}
-
-const GUESS: [RegExp, string][] = [
-  [/instagram\.com/i, 'Instagram'], [/tiktok\.com/i, 'TikTok'], [/threads\.net/i, 'Threads'],
-  [/bsky\.app/i, 'Bluesky'], [/(^|\.)x\.com|twitter\.com/i, 'X'], [/youtube\.com|youtu\.be/i, 'YouTube'],
-  [/t\.me|telegram\.(me|org)/i, 'Telegram'], [/mastodon|\.social/i, 'Mastodon'], [/linkedin\.com/i, 'LinkedIn'],
-  [/facebook\.com/i, 'Facebook'], [/pinterest\./i, 'Pinterest'], [/dev\.to/i, 'Dev.to'], [/discord\./i, 'Discord'],
-];
-function networkGuess(url: string): string {
-  const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
-  return GUESS.find(([re]) => re.test(host))?.[1] ?? 'Link';
 }
 
 export { networkName };

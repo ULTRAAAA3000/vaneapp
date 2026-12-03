@@ -97,7 +97,8 @@ WITH expected(name, fix) AS (VALUES
   ('profile_promos', 'migrations/0008-authors-hub.sql'),
   ('promo_applications', 'migrations/0009-authors-apply.sql'),
   ('profile_reports', 'migrations/0009-authors-apply.sql'),
-  ('program_members', 'migrations/0010-authors-page.sql')
+  ('program_members', 'migrations/0010-authors-page.sql'),
+  ('profile_follows', 'migrations/0011-follows.sql')
 ),
 problems(problem, what, fix) AS (
   SELECT 'missing table', name, fix FROM expected WHERE name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')

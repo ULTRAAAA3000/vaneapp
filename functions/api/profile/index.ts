@@ -1,12 +1,14 @@
 /**
- * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, and the networks you have connected (the /profile page).
- * PUT  /api/profile — create or update it. `enabled: true` is refused while no channel is connected.
+ * GET  /api/profile — your own public profile (vaneapp.dev/@handle), whether it is actually publishable, the networks you have connected (the /profile page),
+ *                      the list of networks a link can point at, and links worth offering from the connected channels.
+ * PUT  /api/profile — create or update it. `enabled` is saved as given; the page goes public only while a channel is connected.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
+import { platformCatalog, platformOf, suggestLinks } from '../lib/profilelinks';
 import {
   bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, ownedImageKey, parseLinks, type ProfileRow,
 } from '../lib/profiles';
@@ -30,7 +32,7 @@ function view(row: ProfileRow | null, request: Request) {
     avatarKey: row?.avatar_key ?? null,
     backgroundUrl: mediaUrl(row?.background_key ?? null),
     backgroundKey: row?.background_key ?? null,
-    links: row ? (JSON.parse(row.links) as unknown[]) : [],
+    links: row ? (JSON.parse(row.links) as { label: string; url: string }[]).map((l) => ({ ...l, network: platformOf(l.url).id })) : [],
     enabled: row?.enabled === 1,
     publicUrl: row?.enabled === 1 ? `${site}/@${row.handle}` : null,
   };
@@ -41,7 +43,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!auth.ok) return auth.response;
   const row = await getOwnProfile(env, auth.userId);
   const hasChannel = await hasConnectedChannel(env, auth.userId);
-  return json({ ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId) });
+  const channels = await env.DB.prepare('SELECT type, name FROM channels WHERE user_id = ?1 AND is_active = 1 ORDER BY created_at').bind(auth.userId).all<{ type: string; name: string }>();
+  return json({
+    ok: true, profile: view(row, request), hasChannel, networks: await connectedNetworks(env, auth.userId),
+    platforms: platformCatalog(), suggestions: suggestLinks(channels.results),
+  });
 };
 
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -70,8 +76,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const background = await ownedImageKey(env, auth.userId, b.backgroundKey);
   if (!background.ok) return failCode(400, 'bad_background', background.error);
 
-  // the rest always saves; "enabled" only takes effect once a channel is connected (the dashboard explains why)
-  const enabled = b.enabled === true && (await hasConnectedChannel(env, auth.userId));
+  // "enabled" is the person's choice and is saved as given. Whether the page is really public is decided where it is shown, and that needs
+  // a connected channel (isPublishable, the sitemap, the authors list, follows), so a profile switched on before the first channel just waits
+  // for one ("Waiting for a channel" on /profile). Saving 0 here instead lost the choice silently: the switch came back off after Save.
+  const enabled = b.enabled === true;
 
   await env.DB
     .prepare(

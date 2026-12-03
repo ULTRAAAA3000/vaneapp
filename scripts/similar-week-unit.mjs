@@ -211,7 +211,9 @@ console.log('\nWiring');
   check('the admin has the switch, the pick and the removal', /week-toggle/.test(adm) && /week-set/.test(adm) && /week-clear/.test(adm) && /author-week/.test(adm));
   check('the admin route is behind the admin sign-in and writes to the audit log', /requireAdmin\(request, env\)/.test(read('functions/api/admin/author-week.ts')) && /audit\(env, request, 'profile\.authorweek'/.test(read('functions/api/admin/author-week.ts')));
   check('the feature lives in the settings table, so no migration', /FROM settings|INTO settings/.test(read('functions/api/lib/authorweek.ts')));
-  check('the public profile code has no script and no word about pins', !/<script(?! type="application\/ld\+json")/.test(read('functions/api/lib/publicprofile.ts')) && !/pinned/i.test(read('functions/api/lib/publicprofile.ts')));
+  const pageCode = read('functions/api/lib/publicprofile.ts');
+  const scripts = [...pageCode.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+  check('the public profile has no inline script (only the data block and the follow button script of the same site) and no word about pins', scripts.every((t) => t === '<script type="application/ld+json">' || t === '<script src="/assets/follow.js">') && !/pinned/i.test(pageCode), scripts.join(' '));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
