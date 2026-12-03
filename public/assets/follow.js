@@ -5,6 +5,8 @@
  * Once you follow someone the button says "Unfollow" and a "Message" button appears next to it (it opens /messages?to=handle, where you
  * ask them to chat). Message is hidden only where the chat is switched off on purpose (the module is off, or locked for Beta accounts);
  * a chat that just has not had its database update yet still shows the button, and /messages then says it is not available.
+ * The follows answer also tells us a signed-in author is looking at somebody else's page, so it also sends POST /api/activity/visit once (the
+ * page is cached and sees nobody): that is how "visited your profile" shows in the owner's Activity (lib/chatactivity.ts).
  */
 (function () {
   'use strict';
@@ -56,6 +58,17 @@
     mbtn.hidden = !chatOn;
   }
 
+  /** Tells the server this signed-in author opened the page (once; a tab opened in the background waits until it is looked at). It never matters to the page. */
+  function visited() {
+    var send = function () { call('POST', '/api/activity/visit', { handle: handle }).catch(function () { /* nothing to do */ }); };
+    if (!document.visibilityState || document.visibilityState === 'visible') { send(); return; }
+    document.addEventListener('visibilitychange', function once() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', once);
+      send();
+    });
+  }
+
   btn.addEventListener('click', function (e) {
     if (!state) return;   // signed out: follow the link to the sign-in page
     e.preventDefault();
@@ -79,5 +92,6 @@
     btn.setAttribute('role', 'button');
     btn.tabIndex = 0;
     paintButton();
+    visited();
   }).catch(function () { /* the link to the sign-in page keeps working */ });
 })();

@@ -1,0 +1,200 @@
+/**
+ * The Activity tab of the chat (vaneapp.dev/messages), pinned above the chats like Inbox → Activity in TikTok: who started following you,
+ * who liked a post of your profile, who visited your profile. The rules, in one place:
+ *
+ *   - Follows and likes are read from the tables that already hold them (profile_follows, profile_post_likes); only visits are stored here
+ *     (profile_visits, migrations/0014-activity.sql). Nothing is copied, so unfollowing or un-liking takes the entry away.
+ *   - A person shows only while their own public page is live and not hidden by the admin: the same rule as the followers list, so every
+ *     entry can be opened. Somebody who liked or visited without a public profile is not shown (and visits are not even recorded for them).
+ *   - Visits are recorded when a signed-in author opens a public page (follow.js asks POST /api/activity/visit). A new visit of the same
+ *     person counts after VISIT_GAP; yours on your own page never. They are shown for VISIT_KEEP_DAYS days.
+ *   - Visits are mutual, as in TikTok: with "Show my profile visits" off, yours are not recorded and you do not see anybody else's.
+ *     It is on by default and the switch is in the Activity menu.
+ *   - People blocked in either direction (the chat's blocks) never show and are never recorded.
+ *   - "New" is everything after the last time Activity was opened (activity_state.seen_at); the number goes on the chat button too.
+ */
+import type { Env } from '../../../types';
+import { withHiddenFilter } from './profilepromo';
+import { isMissingTable } from './socials';
+
+export const NEEDS_MIGRATION = 'Activity is not set up yet. Run: npm run db:migrate:activity';
+export const PAGE_SIZE = 30;
+export const VISIT_KEEP_DAYS = 30;
+export const VISIT_GAP = 30 * 60;
+export const VISITS_PER_HOUR = 120;
+export const UNREAD_CAP = 99;
+export const FILTERS = ['all', 'visits', 'follows', 'likes'] as const;
+export type Filter = (typeof FILTERS)[number];
+export const isFilter = (v: unknown): v is Filter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
+export type Kind = 'visit' | 'follow' | 'like';
+const KIND_OF: Record<Exclude<Filter, 'all'>, Kind> = { visits: 'visit', follows: 'follow', likes: 'like' };
+
+const nowSec = (): number => Math.floor(Date.now() / 1000);
+
+/** "the profile `p` is live on its public page" (the same rule as follows.ts and profileposts.ts). */
+const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane')`;
+
+// ───────────────────────── the person's own settings ─────────────────────────
+
+export interface ActivityState { showMyVisits: boolean; seenAt: number }
+
+/** No row = the defaults: visits on, nothing seen yet. */
+export async function getState(env: Env, userId: string): Promise<ActivityState> {
+  const row = await env.DB.prepare('SELECT show_my_visits, seen_at FROM activity_state WHERE user_id = ?1').bind(userId).first<{ show_my_visits: number; seen_at: number }>();
+  return { showMyVisits: row ? row.show_my_visits === 1 : true, seenAt: row?.seen_at ?? 0 };
+}
+
+export async function setShowMyVisits(env: Env, userId: string, on: boolean): Promise<void> {
+  await env.DB
+    .prepare('INSERT INTO activity_state (user_id, show_my_visits, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET show_my_visits = ?2, updated_at = ?3')
+    .bind(userId, on ? 1 : 0, nowSec())
+    .run();
+}
+
+export async function markSeen(env: Env, userId: string): Promise<void> {
+  const now = nowSec();
+  await env.DB
+    .prepare('INSERT INTO activity_state (user_id, seen_at, updated_at) VALUES (?1, ?2, ?2) ON CONFLICT(user_id) DO UPDATE SET seen_at = ?2, updated_at = ?2')
+    .bind(userId, now)
+    .run();
+}
+
+// ───────────────────────── the feed ─────────────────────────
+
+/**
+ * Every event for `?1` (me). `k` is a sort key that breaks ties between events of the same second, so a page boundary never skips or
+ * repeats one. ?4 = 1 when my visits are on (visits are shown only then), ?5 = the oldest visit still shown.
+ */
+const EVENTS = `
+  SELECT 'follow' AS kind, f.follower_id AS actor, f.created_at AS at, NULL AS post_id, NULL AS text, 1 AS n,
+         'follow:' || f.follower_id AS k
+    FROM profile_follows f WHERE f.followee_id = ?1
+  UNION ALL
+  SELECT 'like', l.user_id, l.created_at, l.post_id, substr(po.content, 1, 140), 1, 'like:' || l.user_id || ':' || l.post_id
+    FROM posts po
+    JOIN channels vc ON vc.id = po.channel_id AND vc.type = 'vane'
+    JOIN profile_post_likes l ON l.post_id = po.id
+   WHERE po.user_id = ?1 AND po.status = 'sent' AND l.user_id != ?1
+  UNION ALL
+  SELECT 'visit', v.visitor_id, v.last_at, NULL, NULL, v.visits, 'visit:' || v.visitor_id
+    FROM profile_visits v WHERE v.profile_user_id = ?1 AND ?4 = 1 AND v.last_at > ?5`;
+
+/** Shown only for people who are live, not hidden by the admin and not blocked in either direction. */
+const WHO = (hidden: string): string => `${LIVE} ${hidden}
+  AND NOT EXISTS (SELECT 1 FROM chat_blocks cb WHERE (cb.blocker_id = ?1 AND cb.blocked_id = e.actor) OR (cb.blocker_id = e.actor AND cb.blocked_id = ?1))`;
+
+export interface ActivityItem {
+  kind: Kind;
+  at: number;
+  handle: string;
+  name: string;
+  avatarKey: string | null;
+  /** Follow entries: do you follow them back already. */
+  youFollow: boolean;
+  /** Like entries: the start of the post that was liked (may be empty for a post with only a picture). */
+  text: string;
+  /** Visit entries: how many separate visits. */
+  visits: number;
+}
+
+interface FeedRow { kind: Kind; at: number; text: string | null; n: number; k: string; handle: string; name: string; avatar_key: string | null; you_follow: number }
+
+const cutoff = (): number => nowSec() - VISIT_KEEP_DAYS * 86400;
+
+/** The cursor is `at|k` of the last item of the page. */
+const parseCursor = (c: string | null): { at: number; k: string } | null => {
+  if (!c) return null;
+  const i = c.indexOf('|');
+  const at = Number(c.slice(0, i));
+  return i > 0 && Number.isInteger(at) && at >= 0 ? { at, k: c.slice(i + 1) } : null;
+};
+
+export async function listActivity(
+  env: Env, me: string, filter: Filter, cursor: string | null, state: ActivityState,
+): Promise<{ items: ActivityItem[]; more: boolean; cursor: string | null }> {
+  const cur = parseCursor(cursor);
+  const kind = filter === 'all' ? null : KIND_OF[filter];
+  const { results } = await withHiddenFilter((hidden) => env.DB
+    .prepare(
+      `SELECT e.kind, e.at, e.text, e.n, e.k, p.handle, p.name, p.avatar_key,
+              EXISTS (SELECT 1 FROM profile_follows b WHERE b.follower_id = ?1 AND b.followee_id = e.actor) AS you_follow
+         FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
+        WHERE ${WHO(hidden)}
+          AND (?2 IS NULL OR e.kind = ?2)
+          AND (?3 IS NULL OR e.at < ?3 OR (e.at = ?3 AND e.k < ?6))
+        ORDER BY e.at DESC, e.k DESC
+        LIMIT ?7`,
+    )
+    .bind(me, kind, cur ? cur.at : null, state.showMyVisits ? 1 : 0, cutoff(), cur ? cur.k : '', PAGE_SIZE + 1)
+    .all<FeedRow>());
+  const page = results.slice(0, PAGE_SIZE);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((r): ActivityItem => ({
+      kind: r.kind, at: r.at, handle: r.handle, name: r.name, avatarKey: r.avatar_key,
+      youFollow: r.you_follow === 1, text: (r.text ?? '').replace(/\s+/g, ' ').trim(), visits: r.n,
+    })),
+    more: results.length > PAGE_SIZE,
+    cursor: results.length > PAGE_SIZE && last ? `${last.at}|${last.k}` : null,
+  };
+}
+
+/** How many entries are newer than the last time Activity was opened (at most UNREAD_CAP, which the badge shows as 99+). */
+export async function unreadCount(env: Env, me: string, state: ActivityState): Promise<number> {
+  const row = await withHiddenFilter((hidden) => env.DB
+    .prepare(
+      `SELECT COUNT(*) AS n FROM (
+         SELECT 1 FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
+          WHERE ${WHO(hidden)} AND e.at > ?2 LIMIT ?6)`,
+    )
+    .bind(me, state.seenAt, null, state.showMyVisits ? 1 : 0, cutoff(), UNREAD_CAP)
+    .first<{ n: number }>());
+  return row?.n ?? 0;
+}
+
+export interface ActivityOverview { enabled: boolean; unread: number; latest: { kind: Kind; name: string; handle: string; at: number } | null }
+
+/** For the pinned row of the chat list and for the badge. A database without the tables yet answers "not enabled", so the chat keeps working. */
+export async function overview(env: Env, me: string, withLatest: boolean): Promise<ActivityOverview> {
+  try {
+    const state = await getState(env, me);
+    const unread = await unreadCount(env, me, state);
+    let latest: ActivityOverview['latest'] = null;
+    if (withLatest) {
+      const first = (await listActivity(env, me, 'all', null, state)).items[0];
+      if (first) latest = { kind: first.kind, name: first.name, handle: first.handle, at: first.at };
+    }
+    return { enabled: true, unread, latest };
+  } catch (err) {
+    if (isMissingTable(err)) return { enabled: false, unread: 0, latest: null };
+    throw err;
+  }
+}
+
+// ───────────────────────── visits ─────────────────────────
+
+/**
+ * Records that `visitorId` opened the public page of `profileUserId`. The caller has checked that the visitor is signed in, has a profile
+ * of their own and is not the owner, and that the page is live. Returns whether anything was recorded (not when the visitor's visits are off,
+ * when either blocked the other, or when this person already visited in the last VISIT_GAP).
+ */
+export async function recordVisit(env: Env, visitorId: string, profileUserId: string): Promise<boolean> {
+  if (visitorId === profileUserId) return false;
+  if (!(await getState(env, visitorId)).showMyVisits) return false;
+  const blocked = await env.DB
+    .prepare('SELECT 1 AS x FROM chat_blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1) LIMIT 1')
+    .bind(visitorId, profileUserId)
+    .first();
+  if (blocked) return false;
+  const now = nowSec();
+  const res = await env.DB
+    .prepare(
+      `INSERT INTO profile_visits (profile_user_id, visitor_id, first_at, last_at, visits) VALUES (?1, ?2, ?3, ?3, 1)
+       ON CONFLICT(profile_user_id, visitor_id) DO UPDATE SET last_at = ?3, visits = visits + 1 WHERE last_at <= ?3 - ?4`,
+    )
+    .bind(profileUserId, visitorId, now, VISIT_GAP)
+    .run();
+  // old rows are never shown; clear them now and then (about one visit in fifty) instead of running a job
+  if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM profile_visits WHERE last_at < ?1').bind(cutoff()).run();
+  return (res.meta?.changes ?? 0) > 0;
+}

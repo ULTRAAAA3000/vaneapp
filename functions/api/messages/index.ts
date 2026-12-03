@@ -1,7 +1,8 @@
 /**
  * Chat between public profiles (the /messages page). The rules are in lib/chat.ts.
  *
- * GET  /api/messages                     your chats, newest first: { ok, chats: ChatView[], unread: { requests, messages, total } }
+ * GET  /api/messages                     your chats, newest first: { ok, chats: ChatView[], unread: { requests, messages, total }, activity }
+ *                                        (`activity` is the pinned Activity row: { enabled, unread, latest }; `total` counts it too)
  * GET  /api/messages?with=anna           the chat with that person: { ok, chat: ChatView | null, following, peer: { handle, name, avatarKey } }
  *                                        (how the page opens /messages?to=anna: it needs to know if a request has to be sent first)
  * POST /api/messages { handle, text? }   ask to chat with someone you follow. `text` is an optional intro (up to 300 characters); until the
@@ -13,6 +14,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
+import { overview } from '../lib/chatactivity';
 import { checkText, listChats, MAX_INTRO, NEEDS_MIGRATION, REQUESTS_PER_DAY, requestChat, unreadTotals } from '../lib/chat';
 import { isFollowing } from '../lib/follows';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
@@ -38,7 +40,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         peer: { handle: target.handle, name: target.name, avatarKey: target.avatar_key },
       });
     }
-    return json({ ok: true, chats: await listChats(env, auth.userId), unread: await unreadTotals(env, auth.userId) });
+    const unread = await unreadTotals(env, auth.userId);
+    const activity = await overview(env, auth.userId, true);
+    return json({ ok: true, chats: await listChats(env, auth.userId), unread: { ...unread, total: unread.total + activity.unread }, activity });
   } catch (err) {
     if (isMissingTable(err)) return fail(503, NEEDS_MIGRATION);
     throw err;
