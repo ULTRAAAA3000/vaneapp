@@ -14,7 +14,7 @@
  */
 import type { Env } from '../../../types';
 import { likeEscape } from './range';
-import { TOPICS } from './interests';
+import { parseTopics, TOPICS } from './interests';
 
 export const PAGE_SIZE = 24;
 export const MAX_PAGE = 200;
@@ -126,4 +126,58 @@ export async function topicsInUse(env: Env): Promise<{ id: string; label: string
     .all<{ id: string; n: number }>();
   const counts = new Map(results.map((r) => [r.id, r.n]));
   return TOPICS.filter((t) => counts.has(t.id)).map((t) => ({ id: t.id, label: t.label, count: counts.get(t.id) ?? 0 })).sort((a, b) => b.count - a.count);
+}
+
+const row = (r: { handle: string; name: string; bio: string; avatar_key: string | null; verified: number; star: number }): AuthorCard => ({
+  handle: r.handle,
+  name: r.name || r.handle,
+  bio: snippet(r.bio ?? ''),
+  avatarKey: r.avatar_key,
+  verified: r.verified === 1,
+  star: r.star === 1,
+});
+
+const CARD = `SELECT p.handle, p.name, p.bio, p.avatar_key, COALESCE(m.verified, 0) AS verified, CASE WHEN g.user_id IS NULL THEN 0 ELSE 1 END AS star`;
+
+/** One author as a card, only while their profile is live (so a hidden or switched-off author never shows up as "author of the week"). */
+export async function cardOf(env: Env, userId: string): Promise<AuthorCard | null> {
+  const r = await env.DB.prepare(`${CARD} ${FROM} WHERE ${LIVE} AND p.user_id = ?`).bind(userId).first<Parameters<typeof row>[0]>();
+  return r ? row(r) : null;
+}
+
+/** How many authors the Authors page can show right now. */
+export async function countLiveAuthors(env: Env): Promise<number> {
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n ${FROM} WHERE ${LIVE}`).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/**
+ * "Similar authors" on a public profile. Candidates are live authors who share at least one topic with this author, or at least one
+ * network. Order: those who share a topic first, and among them the pinned ones first (by the place the admin gave), then the ones sharing
+ * more topics, then checked, then newest; the ones that only share a network follow, newest first. A pin never lifts an author who does not match.
+ * Throws "no such table" before migrations 0008 to 0010 are applied; the caller falls back to the plain network list.
+ */
+export async function similarByTopics(env: Env, userId: string, networks: string[], limit: number): Promise<AuthorCard[]> {
+  let topics: string[] = [];
+  const own = await env.DB.prepare('SELECT topics FROM user_interests WHERE user_id = ? AND skipped = 0').bind(userId).first<{ topics: string }>();
+  if (own) topics = parseTopics(own.topics);
+  if (!topics.length && !networks.length) return [];
+
+  const overlap = topics.length ? `(SELECT COUNT(*) FROM json_each(COALESCE(i.topics, '[]')) j WHERE j.value IN (${topics.map(() => '?').join(', ')}))` : '0';
+  const shares = networks.length ? `(CASE WHEN EXISTS (SELECT 1 FROM channels c2 WHERE c2.user_id = p.user_id AND c2.is_active = 1 AND c2.type IN (${networks.map(() => '?').join(', ')})) THEN 1 ELSE 0 END)` : '0';
+  const { results } = await env.DB
+    .prepare(
+      `SELECT * FROM (
+         ${CARD}, ${overlap} AS overlap, ${shares} AS shares, ${PIN} AS pin, ${PIN_PLACE} AS place, p.created_at AS created
+           ${FROM}
+          WHERE ${LIVE} AND p.user_id != ?
+       )
+       WHERE overlap > 0 OR shares > 0
+       ORDER BY (overlap > 0) DESC, CASE WHEN overlap > 0 THEN pin ELSE 0 END DESC, CASE WHEN overlap > 0 AND pin = 1 THEN place ELSE 0 END ASC,
+                overlap DESC, verified DESC, created DESC, handle ASC
+       LIMIT ?`,
+    )
+    .bind(...topics, ...networks, userId, limit)
+    .all<Parameters<typeof row>[0]>();
+  return results.map(row);
 }

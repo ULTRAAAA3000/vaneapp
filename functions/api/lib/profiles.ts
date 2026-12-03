@@ -6,7 +6,9 @@ import type { Env } from '../../../types';
 import { networkName } from './postpreview';
 import { publicHttpsUrl } from './netsafe';
 import { textProblem } from './moderation';
+import { type AuthorCard, similarByTopics } from './authors';
 import { getPromo, withHiddenFilter } from './profilepromo';
+import { isMissingTable } from './socials';
 
 export const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
 
@@ -105,12 +107,8 @@ export async function isPublishable(env: Env, row: Pick<ProfileRow, 'enabled' | 
   return (await getPromo(env, row.user_id))?.hidden !== 1;
 }
 
-interface SimilarAuthor { handle: string; name: string; avatarKey: string | null }
-
-/** Other enabled, publishable profiles (not hidden by the admin) that share at least one network with this author. Newest first. */
-export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<SimilarAuthor[]> {
-  const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(userId).all<{ type: string }>();
-  const types = mine.results.map((r) => r.type);
+/** The plain list: other live profiles that share at least one network with this author, newest first. Works before the Authors tables exist. */
+async function similarByNetwork(env: Env, userId: string, types: string[], limit: number): Promise<AuthorCard[]> {
   if (!types.length) return [];
   // the join itself requires a matching active channel to exist, so every row is already publishable on that count
   const placeholders = types.map((_, i) => `?${i + 3}`).join(', ');
@@ -123,8 +121,24 @@ export async function similarAuthors(env: Env, userId: string, limit = 6): Promi
     )
     .bind(userId, limit, ...types)
     .all<{ handle: string; name: string; avatar_key: string | null }>());
-  return results.map((r) => ({ handle: r.handle, name: r.name, avatarKey: r.avatar_key }));
+  return results.map((r) => ({ handle: r.handle, name: r.name || r.handle, bio: '', avatarKey: r.avatar_key, verified: false, star: false }));
 }
+
+/**
+ * "Similar authors" under a public profile: live authors who share a topic with this one (pinned ones first among them) or a network;
+ * see similarByTopics. Before the Authors tables are applied it is the plain network list, so public pages never break.
+ */
+export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<AuthorCard[]> {
+  const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(userId).all<{ type: string }>();
+  const types = mine.results.map((r) => r.type);
+  try {
+    return await similarByTopics(env, userId, types, limit);
+  } catch (err) {
+    if (!isMissingTable(err)) throw err;
+    return similarByNetwork(env, userId, types, limit);
+  }
+}
+
 
 /** The media key must belong to this user and be an image, or be null to clear the picture. */
 export async function ownedImageKey(env: Env, userId: string, key: unknown): Promise<{ ok: true; key: string | null } | { ok: false; error: string }> {
