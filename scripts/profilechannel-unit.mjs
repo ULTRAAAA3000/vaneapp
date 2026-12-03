@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
 
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const root = process.cwd();
@@ -17,10 +18,11 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as channels from '${root}/functions/api/channels/index.ts';`,
   `export * as v1 from '${root}/functions/api/v1/channels/index.ts';`,
   `export * as pp from '${root}/functions/api/lib/profileposts.ts';`,
+  `export * as feed from '${root}/functions/api/feed/index.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { channels, pp, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { channels, pp, feed, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -82,6 +84,32 @@ console.log('\nWhen it is not offered, the answer says why');
   const r3 = await list(old.env);
   check('a database from before the migration: the list still works, the state says "needs_migration"', r3.ok === true && r3.profileChannel === 'needs_migration' && r3.channels.length === 1, JSON.stringify(r3));
   check('and the same call on that database never throws for the API-key route either', (await pp.ensureProfileChannel(old.env, 'u1')) === 'needs_migration');
+}
+
+console.log('\nTwo requests at once, and a page that already has copies');
+{
+  const { env, db } = make();
+  await Promise.all([list(env), list(env), list(env), list(env), list(env)]);
+  check('the dashboard asks for the channels several times while it loads: still exactly one page channel', db.prepare("SELECT COUNT(*) AS n FROM channels WHERE type = 'vane'").get().n === 1);
+
+  // what the race used to leave behind: four page channels, and one post sent to all of them (one group, four rows)
+  const { env: e2, db: d2 } = make();
+  const group = randomUUID(), other = randomUUID(), posts = [];
+  for (let i = 0; i < 4; i++) {
+    d2.prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active) VALUES (?, 'u1', 'vane', '@anna', '{}', 1)`).run(`v${i}`);
+    const id = randomUUID(); posts.push(id);
+    d2.prepare("INSERT INTO posts (id, group_id, user_id, channel_id, content, scheduled_at, status, sent_at) VALUES (?, ?, 'u1', ?, 'WE CONNECTED VANE ON VANE!', 1, 'sent', 1780000000)").run(id, group, `v${i}`);
+  }
+  d2.prepare("INSERT INTO posts (id, group_id, user_id, channel_id, content, scheduled_at, status, sent_at) VALUES (?, ?, 'u1', 'v0', 'another post', 1, 'sent', 1779999000)").run(randomUUID(), other);
+  const cookie = `vane_session=${await session.createSession(e2, new Request('https://vaneapp.dev/'), 'u1')}`;
+  const get = async (q) => (await feed.onRequestGet({ request: new Request(`https://vaneapp.dev/api/feed?${q}`, { headers: { cookie } }), env: e2, params: {}, waitUntil() {} })).json();
+  const before = await get('handle=anna&tab=posts');
+  check('a post that went to four page channels shows once in the feed, not four times', before.posts.filter((p) => p.content.startsWith('WE CONNECTED')).length === 1 && before.posts.length === 2, JSON.stringify(before.posts.map((p) => p.content)));
+  const r = await list(e2);
+  check('listing the channels merges the copies into one, so the composer shows a single option', r.channels.filter((c) => c.platform === 'vane').length === 1 && d2.prepare("SELECT COUNT(*) AS n FROM channels WHERE type = 'vane'").get().n === 1);
+  check('no post was lost on the way: all five are still there, on the one channel', d2.prepare("SELECT COUNT(*) AS n FROM posts WHERE channel_id = (SELECT id FROM channels WHERE type = 'vane')").get().n === 5);
+  const after = await get('handle=anna&tab=posts');
+  check('and the feed is the same afterwards: the announcement once, the other post once', after.posts.length === 2 && new Set(after.posts.map((p) => p.id)).size === 2);
 }
 
 console.log('\nThe composer');

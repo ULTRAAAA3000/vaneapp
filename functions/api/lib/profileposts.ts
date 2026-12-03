@@ -36,23 +36,40 @@ export const featureMissing = isMissing;
  */
 export async function syncProfileChannel(env: Env, userId: string, handle: string, live: boolean): Promise<string | null> {
   try {
-    const row = await env.DB.prepare(`SELECT id FROM channels WHERE user_id = ?1 AND type = 'vane' LIMIT 1`).bind(userId).first<{ id: string }>();
     const name = `@${handle}`;
-    if (row) {
-      await env.DB.prepare(`UPDATE channels SET name = ?2, is_active = ?3, updated_at = unixepoch() WHERE id = ?1`).bind(row.id, name, live ? 1 : 0).run();
-      return row.id;
+    // One statement, so two requests that arrive together (the dashboard lists channels several times while it loads) cannot both create it.
+    if (live) {
+      await env.DB
+        .prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active)
+                  SELECT ?1, ?2, 'vane', ?3, '{}', 1 WHERE NOT EXISTS (SELECT 1 FROM channels WHERE user_id = ?2 AND type = 'vane')`)
+        .bind(crypto.randomUUID(), userId, name)
+        .run();
     }
-    if (!live) return null;
-    const id = crypto.randomUUID();
-    await env.DB
-      .prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active) VALUES (?1, ?2, 'vane', ?3, '{}', 1)`)
-      .bind(id, userId, name)
-      .run();
+    const id = await mergeProfileChannels(env, userId);
+    if (!id) return null;
+    await env.DB.prepare(`UPDATE channels SET name = ?2, is_active = ?3, updated_at = unixepoch() WHERE id = ?1`).bind(id, name, live ? 1 : 0).run();
     return id;
   } catch (err) {
     console.error('profile channel not synced', err instanceof Error ? err.message : 'unknown');
     return null;
   }
+}
+
+/**
+ * A person has exactly one 'vane' channel. If an earlier race left several, the lowest id is kept, the posts of the others are moved onto it and
+ * the others are removed, so nothing is lost and the composer shows one option. Returns the channel id, or null when there is none.
+ */
+async function mergeProfileChannels(env: Env, userId: string): Promise<string | null> {
+  const { results } = await env.DB.prepare(`SELECT id FROM channels WHERE user_id = ?1 AND type = 'vane' ORDER BY id`).bind(userId).all<{ id: string }>();
+  if (!results.length) return null;
+  const keep = results[0].id;
+  for (const extra of results.slice(1)) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE posts SET channel_id = ?1 WHERE channel_id = ?2').bind(keep, extra.id),
+      env.DB.prepare('DELETE FROM channels WHERE id = ?1').bind(extra.id),
+    ]);
+  }
+  return keep;
 }
 
 export type ProfileChannelState = 'ready' | 'off' | 'none' | 'needs_migration';
@@ -68,8 +85,8 @@ export async function ensureProfileChannel(env: Env, userId: string): Promise<Pr
     const p = await env.DB.prepare('SELECT handle, enabled FROM profiles WHERE user_id = ?1').bind(userId).first<{ handle: string; enabled: number }>();
     if (!p) return 'none';
     if (p.enabled !== 1) return 'off';
-    const ch = await env.DB.prepare(`SELECT id, name, is_active FROM channels WHERE user_id = ?1 AND type = 'vane' LIMIT 1`).bind(userId).first<{ id: string; name: string; is_active: number }>();
-    if (ch && ch.is_active === 1 && ch.name === `@${p.handle}`) return 'ready';
+    const { results: chs } = await env.DB.prepare(`SELECT id, name, is_active FROM channels WHERE user_id = ?1 AND type = 'vane'`).bind(userId).all<{ id: string; name: string; is_active: number }>();
+    if (chs.length === 1 && chs[0].is_active === 1 && chs[0].name === `@${p.handle}`) return 'ready';
     return (await syncProfileChannel(env, userId, p.handle, true)) ? 'ready' : 'needs_migration';
   } catch (err) {
     console.error('profile channel not ensured', err instanceof Error ? err.message : 'unknown');
@@ -106,6 +123,9 @@ export interface FeedPost {
 }
 
 interface Row { id: string; content: string; media_keys: string; sent_at: number; handle: string; name: string; avatar_key: string | null; likes: number; cur: number }
+
+/** A post sent to several channels is one post: when the same group has more than one row on this person's page channel(s), only the first shows. */
+const ONE_PER_GROUP = `AND po.id = (SELECT MIN(x.id) FROM posts x JOIN channels xc ON xc.id = x.channel_id AND xc.type = 'vane' WHERE x.group_id = po.group_id AND x.user_id = po.user_id AND x.status = 'sent')`;
 
 const SELECT = `SELECT po.id, po.content, po.media_keys, po.sent_at, p.handle, p.name, p.avatar_key,
        (SELECT COUNT(*) FROM profile_post_likes lk WHERE lk.post_id = po.id) AS likes`;
@@ -144,7 +164,7 @@ export async function profilePosts(env: Env, userId: string, o: { limit?: number
     .prepare(
       `${SELECT}, po.sent_at AS cur
          FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
-        WHERE po.user_id = ?1 AND po.status = 'sent' ${cursor}
+        WHERE po.user_id = ?1 AND po.status = 'sent' ${ONE_PER_GROUP} ${cursor}
         ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
     )
     .bind(...args)
@@ -164,7 +184,7 @@ export async function likedPosts(env: Env, userId: string, o: { limit?: number; 
       `${SELECT}, l.created_at AS cur
          FROM profile_post_likes l JOIN posts po ON po.id = l.post_id AND po.status = 'sent'
          JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
-        WHERE l.user_id = ?1 AND ${LIVE} ${hidden} ${cursor}
+        WHERE l.user_id = ?1 AND ${LIVE} ${hidden} ${ONE_PER_GROUP} ${cursor}
         ORDER BY l.created_at DESC, l.post_id DESC LIMIT ${limit + 1}`,
     )
     .bind(...args)
@@ -188,7 +208,7 @@ export async function latestPosts(env: Env, o: { limit?: number; before?: string
     .prepare(
       `${SELECT}, po.sent_at AS cur
          FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
-        WHERE po.status = 'sent' AND ${LIVE} ${hidden} ${cursor}
+        WHERE po.status = 'sent' AND ${LIVE} ${hidden} ${ONE_PER_GROUP} ${cursor}
         ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
     )
     .bind(...args)
