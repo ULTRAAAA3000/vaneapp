@@ -18,7 +18,7 @@ import type { Env } from '../types';
 import { fail, failCode } from './api/lib/http';
 import { betaModuleBlock } from './api/lib/beta';
 import { disabledModules, moduleOfPath } from './api/lib/modules';
-import { productUrl, siteOf } from './api/lib/hosts';
+import { productUrl, ROOT_DOMAIN, siteOf } from './api/lib/hosts';
 import { clientOf } from './api/lib/guard';
 import { adminHidden, isAdminPath } from './api/lib/admin';
 import { shieldAfter, shieldBefore, withApiHeaders } from './api/lib/shield';
@@ -54,6 +54,9 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
 
   // ── pages
   if (!page) return next();
+  // A profile page lives on the main site only. Opened on a product host (a relative link from the dashboard, a pasted address) it would
+  // fall through to the landing page, so it goes to the main site instead; the module switch and the 404s are decided there.
+  if (site !== 'apex' && path.length > 1 && path.charCodeAt(1) === 64) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 302);   // charCodeAt(1) === 64: '@'
   if (site === 'post') {
     if (path === '/') return rewrite('/app');
     if (path === '/app') return Response.redirect(keepQuery(here('/')), 308);
