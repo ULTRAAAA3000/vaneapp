@@ -49,6 +49,12 @@
    * so a logo or "Back to site" link must point at the main site explicitly. Mark such links with data-site-home.
    */
   Vane.siteHome = function () { return OWN_HOST.test(location.hostname) ? 'https://vaneapp.dev/' : '/'; };
+
+  /**
+   * Address of a public profile page (vaneapp.dev/@handle). That page is only served on the main site, so on post./studio./analytics.
+   * a plain "/@handle" link stays on the wrong host and never opens: always build it off siteHome(), never as a bare path.
+   */
+  Vane.profileUrl = function (handle) { return Vane.siteHome().replace(/\/$/, '') + '/@' + encodeURIComponent(handle); };
   function wireHomeLinks() {
     var links = document.querySelectorAll('a[data-site-home]');
     for (var i = 0; i < links.length; i++) links[i].setAttribute('href', Vane.siteHome());
