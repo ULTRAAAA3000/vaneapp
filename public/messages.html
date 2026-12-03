@@ -73,6 +73,34 @@
     .ms-new h2 { margin: 0; text-align: center; font-size: 1.25rem; font-weight: 800; }
     .ms-new p { margin: .4rem 0 1rem; text-align: center; font-size: .875rem; line-height: 1.5; color: #8b98a5; }
     .ms-new textarea { width: 100%; box-sizing: border-box; min-height: 6rem; }
+    /* Activity: pinned first in the list, and its own screen */
+    .ms-av.act { color: #fff; background: linear-gradient(135deg, #38bdf8, #8b5cf6); }
+    .ms-tabs { display: flex; flex: none; gap: .4rem; padding: .6rem 1rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid rgba(255,255,255,.07); }
+    .ms-tabs::-webkit-scrollbar { display: none; }
+    .ms-tab { flex: none; padding: .4rem .9rem; font: inherit; font-size: .8125rem; font-weight: 600; color: #aab3bb; background: rgba(255,255,255,.06); border: 0; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
+    .ms-tab:hover { background: rgba(255,255,255,.1); }
+    .ms-tab[aria-selected="true"] { color: #04111d; background: #bae6fd; }
+    .ms-actlist { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .ms-ev { display: flex; align-items: center; gap: .6rem; padding: .7rem 1rem; transition: background .15s; }
+    .ms-ev:hover { background: rgba(255,255,255,.04); }
+    .ms-ev.new { background: rgba(56,189,248,.08); box-shadow: inset 3px 0 0 #38bdf8; }
+    .ms-ev-main { display: flex; flex: 1; align-items: center; gap: .75rem; min-width: 0; color: inherit; text-decoration: none; }
+    .ms-ev-text { flex: 1; min-width: 0; font-size: .9rem; line-height: 1.4; color: #cbd5e1; overflow-wrap: anywhere; }
+    .ms-ev-text b { font-weight: 600; color: #fff; }
+    .ms-ev-text time { margin-left: .3rem; white-space: nowrap; font-size: .8rem; color: #71767b; }
+    .ms-ev-text q { display: block; margin-top: .15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: #8b98a5; quotes: none; }
+    .ms-avk { position: relative; flex: none; }
+    .ms-kind { position: absolute; right: -4px; bottom: -4px; display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; color: #fff; border: 2px solid #0b0c0f; border-radius: 50%; }
+    .ms-kind.follow { background: #0ea5e9; }
+    .ms-kind.like { background: #f43f5e; }
+    .ms-kind.visit { background: #8b5cf6; }
+    .ms-fb { flex: none; padding: .42rem .95rem; font: inherit; font-size: .8125rem; font-weight: 700; color: #04111d; background: #fff; border: 0; border-radius: 999px; cursor: pointer; transition: transform .15s, opacity .15s; }
+    .ms-fb:hover:not(:disabled) { transform: translateY(-1px); }
+    .ms-fb.on { color: #aab3bb; background: rgba(255,255,255,.08); cursor: default; }
+    .ms-fb:disabled { opacity: .65; }
+    .ms-menu p { margin: 0; padding: .4rem 1rem .65rem; max-width: 260px; font-size: .75rem; line-height: 1.45; color: #8b98a5; }
+    .ms-more-row { padding: .75rem 1rem 1.25rem; text-align: center; }
+    @media (prefers-reduced-motion: reduce) { .ms-tab, .ms-ev, .ms-fb { transition: none; } }
     [hidden] { display: none !important; }
     /* a phone shows one thing at a time: the list, or the chat */
     @media (max-width: 759px) {
@@ -118,6 +146,31 @@
           </div>
           <div id="msNewFollow" hidden><a id="msNewLink" class="btn btn-white w-full !py-3" href="#">Open the profile</a></div>
         </div>
+      </div>
+
+      <!-- Activity: who followed you, liked your post or visited your profile -->
+      <div id="msAct" hidden style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="ms-bar">
+          <button id="msActBack" type="button" class="ms-icon ms-back" aria-label="Back to the chats">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </button>
+          <h1 style="flex: 1;">Activity</h1>
+          <button id="msActMenuBtn" type="button" class="ms-icon" aria-label="More" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          </button>
+          <div id="msActMenu" class="ms-menu" hidden>
+            <button id="msActVisits" type="button">Turn off profile visits</button>
+            <p>While this is on, people can see that you visited their profile, and you see who visited yours. Visits are kept for 30 days.</p>
+          </div>
+        </div>
+        <div id="msActTabs" class="ms-tabs" role="tablist" aria-label="Show">
+          <button type="button" role="tab" class="ms-tab" data-filter="all" aria-selected="true">All activity</button>
+          <button type="button" role="tab" class="ms-tab" data-filter="visits" aria-selected="false">Visitors</button>
+          <button type="button" role="tab" class="ms-tab" data-filter="follows" aria-selected="false">Followers</button>
+          <button type="button" role="tab" class="ms-tab" data-filter="likes" aria-selected="false">Likes</button>
+        </div>
+        <div id="msActNote" class="ms-banner" hidden></div>
+        <div id="msActList" class="ms-actlist" aria-live="polite"></div>
       </div>
 
       <!-- an open chat -->
@@ -167,6 +220,6 @@
   </dialog>
 
   <script src="/assets/vane.js?v=c5ec27490e"></script>
-  <script src="/assets/messages.js?v=6c99a374cb"></script>
+  <script src="/assets/messages.js?v=71617475aa"></script>
 </body>
 </html>

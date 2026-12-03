@@ -4,6 +4,8 @@
  * becomes "Edit profile"; otherwise it follows and unfollows through PUT /api/follows and keeps the follower count fresh.
  * Once you follow someone the button says "Unfollow" and a "Message" button appears next to it (it opens /messages?to=handle, where you
  * ask them to chat). Message shows only while the chat is switched on: GET /api/messages/unread answers 200.
+ * The same answer tells us a signed-in author is looking at somebody else's page, so it also sends POST /api/activity/visit once (the
+ * page is cached and sees nobody): that is how "visited your profile" shows in the owner's Activity (lib/chatactivity.ts).
  */
 (function () {
   'use strict';
@@ -51,6 +53,17 @@
     mbtn.hidden = !chatOn;
   }
 
+  /** Tells the server this signed-in author opened the page (once; a tab opened in the background waits until it is looked at). It never matters to the page. */
+  function visited() {
+    var send = function () { call('POST', '/api/activity/visit', { handle: handle }).catch(function () { /* nothing to do */ }); };
+    if (!document.visibilityState || document.visibilityState === 'visible') { send(); return; }
+    document.addEventListener('visibilitychange', function once() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', once);
+      send();
+    });
+  }
+
   btn.addEventListener('click', function (e) {
     if (!state) return;   // signed out: follow the link to the sign-in page
     e.preventDefault();
@@ -74,5 +87,6 @@
     btn.setAttribute('role', 'button');
     btn.tabIndex = 0;
     paintButton();
+    visited();
   }).catch(function () { /* the link to the sign-in page keeps working */ });
 })();
