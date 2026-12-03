@@ -303,7 +303,7 @@ console.log('\nThe public page');
   const csp = res.headers.get('content-security-policy');
   check('the one script is pinned by its hash in the Content-Security-Policy', csp.includes(`script-src 'self' '${hash}'`) && csp.includes("connect-src 'self'") && csp.includes("default-src 'none'"));
   check('the script is exactly the one in the code (no drift)', script === page.FEED_SCRIPT);
-  check('no inline handlers, one inline script, and the only file is the Follow button script of our own', !/\son(click|error|load)=/i.test(html) && (html.match(/<script(?![^>]*ld\+json)(?![^>]*\ssrc=)/g) ?? []).length === 1 && JSON.stringify([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])) === '["/assets/follow.js"]');
+  check('no inline handlers, one inline script, and the only file is the Follow button script of our own', !/\son(click|error|load)=/i.test(html) && (html.match(/<script(?![^>]*ld\+json)(?![^>]*\ssrc=)/g) ?? []).length === 1 && JSON.stringify([...html.matchAll(/<script[^>]*\ssrc="([^"?]+)\?v=[0-9a-f]{10}"/g)].map((m) => m[1])) === '["/assets/follow.js"]');
   check('the page is cached briefly (new posts show within a minute)', res.headers.get('cache-control') === 'public, max-age=60');
   // liked tab
   const lt = await page.profilePage(env, 'alice', '?tab=liked');

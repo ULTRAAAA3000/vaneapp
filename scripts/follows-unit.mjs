@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
@@ -213,7 +214,9 @@ console.log('\nThe public page');
   const two = await (await pub.profilePage(env, 'anna')).text();
   check('two: "2 followers"', /<b>2<\/b> <span>followers<\/span>/.test(two));
   check('the page still invites visitors to create their own', /login\?mode=register/.test(two));
-  check('the one script is ours, and the policy allows only it', /<script src="\/assets\/follow\.js"><\/script>/.test(two) && /script-src 'self'; connect-src 'self'/.test(read('functions/api/lib/publicprofile.ts')) && !/script-src[^;]*unsafe/.test(read('functions/api/lib/publicprofile.ts').split('PAGE_HEADERS')[1].split('};')[0]));
+  check('the one script is ours (its link carries a content hash, /assets is cached for a year), and the policy allows only it', /<script src="\/assets\/follow\.js\?v=[0-9a-f]{10}"><\/script>/.test(two) && /script-src 'self'; connect-src 'self'/.test(read('functions/api/lib/publicprofile.ts')) && !/script-src[^;]*unsafe/.test(read('functions/api/lib/publicprofile.ts').split('PAGE_HEADERS')[1].split('};')[0]));
+  const want = createHash('sha1').update(readFileSync('public/assets/follow.js')).digest('hex').slice(0, 10);
+  check('the link names the current content of follow.js, so a browser that cached an older copy fetches the new one', two.includes(`/assets/follow.js?v=${want}`), `want ${want}`);
   const res = await pub.profilePage(env, 'anna');
   check('a visitor sees only the number of followers, never a list of them', !/<h2>Follow/i.test(two) && !/Following/.test(two.split('<script type')[0].split('<body>')[1] ?? '') && res.status === 200);
   const js = read('public/assets/follow.js');
