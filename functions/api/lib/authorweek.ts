@@ -44,9 +44,10 @@ export async function saveAuthorWeek(env: Env, patch: { enabled?: boolean; userI
   return next;
 }
 
-/** The card to show at the top of the Authors page, or null (feature off, nobody picked, or the picked author is not live). */
-export async function currentAuthorOfWeek(env: Env): Promise<AuthorCard | null> {
+/** The card to show at the top of the Authors page, or null (feature off, nobody picked, the picked author is not live, or the viewer is that author). */
+export async function currentAuthorOfWeek(env: Env, exceptUserId?: string | null): Promise<AuthorCard | null> {
   const w = await getAuthorWeek(env);
   if (!w.enabled || !w.userId) return null;
+  if (exceptUserId && w.userId === exceptUserId) return null;   // the author of the week does not see themselves recommended
   return cardOf(env, w.userId);
 }

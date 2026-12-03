@@ -106,6 +106,8 @@
     .au-ok { display: inline-block; vertical-align: -3px; margin-left: .25rem; color: #1d9bf0; }
     .au-handle { max-width: 100%; font-size: .8125rem; color: rgba(255,255,255,.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .au-bio { margin: .5rem 0 0; font-size: .8125rem; line-height: 1.5; color: rgba(255,255,255,.66); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    /* the avatar overlaps the cover; on hover the cover gets a filter, which makes it paint over anything not positioned, so the avatar is positioned too and stays on top of it */
+    .au-card .au-av { position: relative; z-index: 0; }
     .au-star { position: absolute; top: .6rem; right: .6rem; z-index: 2; display: flex; width: 1.75rem; height: 1.75rem; align-items: center; justify-content: center; border-radius: 9999px;
       font-size: .95rem; line-height: 1; color: var(--au-gold); background: rgba(7,7,8,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: default; }
     .au-star:focus-visible { outline: 2px solid #fff; }

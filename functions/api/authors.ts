@@ -3,7 +3,8 @@
  *   → { ok, filter, q, page, hasMore, authors: [{ handle, name, bio, avatarUrl, verified, star }], topics: [{ id, label, count }], week }
  *     week = the "Author of the week" card (same fields) when the admin switched it on and picked a live author; only on the first page and without a search, else null
  *
- * Open to everybody. If the visitor is signed in, the topics they picked after sign-up shape the "recommended" order. Nothing here
+ * Open to everybody. If the visitor is signed in, the topics they picked after sign-up shape the "recommended" order, and their own profile is
+ * left out of the recommended and topic lists, of the topic counts and of the author-of-the-week block (it stays in "new" and in a search). Nothing here
  * says which authors were pinned by hand. Answers are never cached by the browser because the order depends on who is asking.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
@@ -37,9 +38,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (userId) viewerTopics = (await getInterests(env, userId)).topics;
 
     const [list, topics, week] = await Promise.all([
-      listAuthors(env, { filter, q, page, viewerTopics }),
-      topicsInUse(env),
-      page === 1 && !q ? currentAuthorOfWeek(env) : Promise.resolve(null),
+      listAuthors(env, { filter, q, page, viewerTopics, viewerId: userId }),
+      topicsInUse(env, userId),
+      page === 1 && !q ? currentAuthorOfWeek(env, userId) : Promise.resolve(null),
     ]);
     const card = (a: AuthorCard) => ({ handle: a.handle, name: a.name, bio: a.bio, avatarUrl: a.avatarKey ? `/api/media/${a.avatarKey}` : null, verified: a.verified, star: a.star });
     return json({

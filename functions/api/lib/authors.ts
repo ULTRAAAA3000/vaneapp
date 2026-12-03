@@ -9,6 +9,9 @@
  *   search (q)                          by name or handle across everybody, whatever the filter: checked authors first, then names that START with the
  *                                       text, then pinned, then the newest
  *
+ * A signed-in viewer never gets their own profile in the recommended list or in a topic list (nor in the topic counts); it stays in "new" and in a
+ * search, where finding yourself is natural.
+ *
  * Who is listed = who has a live public profile (switched on, a connected channel, not hidden by the admin).
  * Nothing in the answer tells that an author was pinned by hand; the star only means "in the promotion program".
  */
@@ -55,7 +58,7 @@ const snippet = (bio: string): string => {
   return t.length > 110 ? `${t.slice(0, 107).trimEnd()}…` : t;
 };
 
-export interface ListOptions { filter: Filter; q: string; page: number; viewerTopics: string[] }
+export interface ListOptions { filter: Filter; q: string; page: number; viewerTopics: string[]; /** the signed-in viewer, whose own profile is left out of the recommended and topic lists */ viewerId?: string | null }
 
 export async function listAuthors(env: Env, o: ListOptions): Promise<{ authors: AuthorCard[]; hasMore: boolean }> {
   const where: string[] = [LIVE];
@@ -74,10 +77,12 @@ export async function listAuthors(env: Env, o: ListOptions): Promise<{ authors: 
   } else if (o.filter.kind === 'new') {
     order.push(`p.created_at DESC`);
   } else if (o.filter.kind === 'topic') {
+    if (o.viewerId) { where.push('p.user_id != ?'); whereBinds.push(o.viewerId); }
     where.push(`EXISTS (SELECT 1 FROM json_each(COALESCE(i.topics, '[]')) j WHERE j.value = ?)`);
     whereBinds.push(o.filter.id);
     order.push(`${PIN} DESC`, `${PIN_PLACE} ASC`, `COALESCE(m.verified, 0) DESC`, `p.created_at DESC`);
   } else {
+    if (o.viewerId) { where.push('p.user_id != ?'); whereBinds.push(o.viewerId); }
     order.push(`${PIN} DESC`, `${PIN_PLACE} ASC`);
     const mine = o.viewerTopics.slice(0, 3);
     if (mine.length) {
@@ -113,16 +118,17 @@ export async function listAuthors(env: Env, o: ListOptions): Promise<{ authors: 
   };
 }
 
-/** The topics that have at least one listed author, with how many; the page shows only these as filters. */
-export async function topicsInUse(env: Env): Promise<{ id: string; label: string; count: number }[]> {
+/** The topics that have at least one listed author, with how many; the page shows only these as filters. The viewer's own profile is not counted. */
+export async function topicsInUse(env: Env, exceptUserId?: string | null): Promise<{ id: string; label: string; count: number }[]> {
   const { results } = await env.DB
     .prepare(
       `SELECT j.value AS id, COUNT(*) AS n
          ${FROM}
          JOIN json_each(COALESCE(i.topics, '[]')) j
-        WHERE ${LIVE}
+        WHERE ${LIVE} ${exceptUserId ? 'AND p.user_id != ?' : ''}
         GROUP BY j.value`,
     )
+    .bind(...(exceptUserId ? [exceptUserId] : []))
     .all<{ id: string; n: number }>();
   const counts = new Map(results.map((r) => [r.id, r.n]));
   return TOPICS.filter((t) => counts.has(t.id)).map((t) => ({ id: t.id, label: t.label, count: counts.get(t.id) ?? 0 })).sort((a, b) => b.count - a.count);
