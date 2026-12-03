@@ -20,6 +20,7 @@
     refreshing: false,  // a background posts refresh is in flight
     rev: 0,             // bumped on every posts load, so a stale background refresh can be dropped
     quick: false,       // Quick Connect (shared bot) available on this server
+    profileChannel: 'none', // the channel for posting to your own Vane page: ready | off | none | needs_migration
     systemBot: '@VanePublishBot',
     connTab: 'quick',
     net: 'telegram'     // network shown in the preview
@@ -266,6 +267,7 @@
     var r = await Vane.api('GET', '/api/channels');
     if (!r.ok) { Vane.toast('err', r.error); return; }
     S.channels = r.data.channels;
+    S.profileChannel = r.data.profileChannel || 'none';
     var ids = new Set(S.channels.map(function (c) { return c.id; }));
     S.selected.forEach(function (id) { if (!ids.has(id)) S.selected.delete(id); });
     if (!S.selectionTouched) S.channels.forEach(function (c) { if (c.isActive !== false) S.selected.add(c.id); });   // a switched-off profile channel is not offered
@@ -815,17 +817,24 @@
   // ───────────────────────── composer ─────────────────────────
   var textEl = $('text'), whenEl = $('when');
 
+  // Why the "Vane page" option is missing, when it is: the profile is switched off, or the database update was not run yet.
+  function pageHint() {
+    var note = function (t) { return '<p class="mt-3 text-xs leading-relaxed text-white/50">' + t + '</p>'; };
+    if (S.profileChannel === 'off') return note('Your Vane page is switched off, so it is not offered here. <a href="/profile" class="underline underline-offset-2">Turn it on in Profile</a> to post to it.');
+    if (S.profileChannel === 'needs_migration') return note('Posting to your Vane page needs a one-time database update: run <span class="font-mono">npm run db:migrate:profile-posts</span>.');
+    return '';
+  }
   function renderChips() {
     var box = $('chipsBox');
     if (!S.channels.length) {
-      box.innerHTML = '<button type="button" data-act="connect" class="chip">' + netIcon('other', 'h-3.5 w-3.5') + ' Connect a channel first</button>';
+      box.innerHTML = '<button type="button" data-act="connect" class="chip">' + netIcon('other', 'h-3.5 w-3.5') + ' Connect a channel first</button>' + pageHint();
       return;
     }
     box.innerHTML = groupChannels(S.channels.filter(function (c) { return !(c.platform === 'vane' && c.isActive === false); })).map(function (g) {
       return '<div>' + groupHead(g) + '<div class="flex flex-wrap gap-2.5">' + g.items.map(function (c) {
         return '<button type="button" class="chip" data-id="' + esc(c.id) + '" aria-pressed="' + S.selected.has(c.id) + '">' + netIcon(c.platform, 'h-3.5 w-3.5') + '<span>' + esc(c.name) + '</span></button>';
       }).join('') + '</div></div>';
-    }).join('');
+    }).join('') + pageHint();
   }
   $('chipsBox').addEventListener('click', function (e) {
     var b = e.target.closest('button');

@@ -13,6 +13,7 @@ import type { ChannelPublic, ChannelRow, ChannelType, Env } from '../../../types
 import { requireUser } from '../lib/auth';
 import { encryptToken } from '../lib/crypto';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
+import { ensureProfileChannel } from '../lib/profileposts';
 import { bump, retryAfter } from '../lib/throttle';
 import { checkChannelQuota } from '../lib/catalog';
 import { betaNetworkBlock } from '../lib/beta';
@@ -61,7 +62,8 @@ export async function channelsForUser(env: Env, userId: string): Promise<Channel
 export const handleListChannels: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  return json({ ok: true, channels: await channelsForUser(env, auth.userId) });
+  const profileChannel = await ensureProfileChannel(env, auth.userId);   // your own page is a channel to post to, whenever the profile is on
+  return json({ ok: true, channels: await channelsForUser(env, auth.userId), profileChannel });
 };
 
 // ───────────────────────── POST /api/channels/add ─────────────────────────
