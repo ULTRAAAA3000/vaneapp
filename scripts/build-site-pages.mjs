@@ -32,12 +32,13 @@ const SITE = {
     ['Developers', '/developers'],
     ['Integrations', '/integrations'],
     ['Pricing', '/pricing'],
+    ['Authors', '/authors'],
     ['Partners', '/partners'],
   ],
   footer: [
     ['Product', [['Features', '/#features'], ['Networks', '/networks'], ['Pricing', '/pricing'], ['Affordable autoposter', '/autoposter'], ['FAQ', '/#faq'], ['Changelog', '/changelog']]],
     ['Developers', [['API', '/developers'], ['Integrations', '/integrations'], ['OpenAPI spec', '/api/v1/openapi.json'], ['Security', '/security']]],
-    ['Company', [['About', '/about'], ['Partners', '/partners'], ['WYSB', '/partners/wysb'], ['Contact', '/about#contact']]],
+    ['Company', [['About', '/about'], ['Authors', '/authors'], ['Partners', '/partners'], ['WYSB', '/partners/wysb'], ['Contact', '/about#contact']]],
     ['Legal', [['Privacy', '/privacy'], ['Terms', '/terms'], ['Data deletion', '/data-deletion']]],
   ],
 };
