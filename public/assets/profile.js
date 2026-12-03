@@ -450,6 +450,7 @@
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the like.'); return; }
     b.classList.toggle('on', r.data.liked); b.setAttribute('aria-pressed', String(r.data.liked)); b.setAttribute('aria-label', r.data.liked ? 'Remove your like' : 'Like');
     b.querySelector('.n').textContent = r.data.count > 0 ? r.data.count : '';
+    if (r.data.liked) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     if (F.tab === 'liked' && !r.data.liked) art.remove();   // taken back: it leaves the Liked tab
   });
 
