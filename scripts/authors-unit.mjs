@@ -199,7 +199,7 @@ console.log('\nRoute: GET /api/authors');
 
   const t = await session.createSession(env, new Request('https://vaneapp.dev/'), id(2));   // boris: tech
   const mine = await get('', `vane_session=${t}`);
-  check('a signed-in viewer with topics: the matching authors come before the rest', mine.status === 200 && mine.data.authors.map((a) => a.handle).join() === 'egor,dina,boris,anna,carl,jane,ivan', mine.data.authors.map((a) => a.handle).join());
+  check('a signed-in viewer with topics: the matching authors come before the rest, and not the viewer themselves', mine.status === 200 && mine.data.authors.map((a) => a.handle).join() === 'egor,dina,anna,carl,jane,ivan', mine.data.authors.map((a) => a.handle).join());
   const stale = await get('', 'vane_session=not-a-session');
   check('a broken session is treated as signed out', stale.status === 200 && stale.data.authors[0].handle === 'egor');
 
@@ -251,9 +251,33 @@ console.log('\nThe promotion program flag');
   check('without the table the admin is told what to run', res.status === 503);
 }
 
+console.log('\nYour own profile is not recommended to you');
+{
+  const { env } = make(PEOPLE);
+  const mine = async (filter, n, o = {}) => handles(await authors.listAuthors(env, { filter: authors.parseFilter(filter), q: o.q ?? '', page: 1, viewerTopics: o.topics ?? [], viewerId: id(n) }));
+  check('recommended: an author who is first for everybody else is gone for that author', handles(await list(env)).startsWith('egor,') && !(await mine('recommended', 5)).split(',').includes('egor') && (await mine('recommended', 5)).startsWith('dina,'), await mine('recommended', 5));
+  check('recommended: everybody else is still there, in the same order', (await mine('recommended', 3)) === handles(await list(env)).split(',').filter((h) => h !== 'carl').join(','));
+  check('a topic list leaves the viewer out too', (await mine('tech', 1)) === 'boris' && handles(await list(env, { filter: 'tech' })) === 'boris,anna');
+  check('"new" still has the viewer', (await mine('new', 1)).split(',').includes('anna'));
+  check('a search still finds the viewer', (await mine('recommended', 1, { q: 'anna' })) === 'anna');
+  const t = await authors.topicsInUse(env, id(1));
+  check('the topic counts do not count the viewer; a topic only they have disappears', t.find((x) => x.id === 'tech').count === 1 && t.find((x) => x.id === 'music').count === 1);
+  const solo = make([{ handle: 'solo', name: 'Solo', topics: ['food'] }, { handle: 'other', name: 'Other', topics: ['tech'] }]);
+  const tt = await authors.topicsInUse(solo.env, id(1));
+  check('a topic that only the viewer picked is not offered to them', !tt.some((x) => x.id === 'food') && tt.some((x) => x.id === 'tech'));
+  const via = async (n) => {
+    const tok = n ? await session.createSession(env, new Request('https://vaneapp.dev/'), id(n)) : '';
+    const res = await api.onRequestGet({ request: new Request('https://vaneapp.dev/api/authors?filter=recommended', { headers: { 'cf-connecting-ip': `203.0.113.${40 + (n || 0)}`, ...(tok ? { cookie: `vane_session=${tok}` } : {}) } }), env, params: {}, waitUntil() {} });
+    return res.json();
+  };
+  const signedOut = await via(0), asEgor = await via(5);
+  check('the route: signed out sees everybody, the signed-in author does not see themselves', signedOut.authors.some((a) => a.handle === 'egor') && !asEgor.authors.some((a) => a.handle === 'egor') && asEgor.authors.some((a) => a.handle === 'dina'));
+}
+
 console.log('\nWiring');
 {
   const html = read('public/authors.html'), js = read('public/assets/authors.js');
+  check('the avatar stays above the cover on hover (the cover gets a filter, which would paint over it)', /\.au-card \.au-av \{ position: relative; z-index: 0; \}/.test(html));
   check('the page opens on Recommended and has a search box', /data-f="recommended" aria-pressed="true"/.test(html) && /id="q"/.test(html));
   check('the star is not a button: it shows a short text on hover or focus, with a way to join', /au-star/.test(js) && /\.au-star:hover \.au-tip/.test(html) && /\/profile#promo/.test(js) && /tabindex="0"/.test(js));
   check('a card is one link to the profile (the star sits above it, not inside)', /class="au-link" href="\/@/.test(js));
