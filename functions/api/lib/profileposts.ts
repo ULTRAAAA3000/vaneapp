@@ -55,6 +55,28 @@ export async function syncProfileChannel(env: Env, userId: string, handle: strin
   }
 }
 
+export type ProfileChannelState = 'ready' | 'off' | 'none' | 'needs_migration';
+
+/**
+ * Makes sure a person whose profile is switched on has the channel for posting to it, whenever their channels are listed. The channel used to be
+ * made only at the moment the profile was saved, so a profile switched on before profile posts existed (or saved before the migration was run)
+ * had no option in the composer until it was saved again. 'off' = a profile that is switched off, 'none' = no profile yet,
+ * 'needs_migration' = the database still refuses the channel type (migrations/0013-profile-posts.sql).
+ */
+export async function ensureProfileChannel(env: Env, userId: string): Promise<ProfileChannelState> {
+  try {
+    const p = await env.DB.prepare('SELECT handle, enabled FROM profiles WHERE user_id = ?1').bind(userId).first<{ handle: string; enabled: number }>();
+    if (!p) return 'none';
+    if (p.enabled !== 1) return 'off';
+    const ch = await env.DB.prepare(`SELECT id, name, is_active FROM channels WHERE user_id = ?1 AND type = 'vane' LIMIT 1`).bind(userId).first<{ id: string; name: string; is_active: number }>();
+    if (ch && ch.is_active === 1 && ch.name === `@${p.handle}`) return 'ready';
+    return (await syncProfileChannel(env, userId, p.handle, true)) ? 'ready' : 'needs_migration';
+  } catch (err) {
+    console.error('profile channel not ensured', err instanceof Error ? err.message : 'unknown');
+    return 'none';
+  }
+}
+
 // ───────────────────────── media ─────────────────────────
 
 const OWN_IMAGE = /^\/api\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp)$/;

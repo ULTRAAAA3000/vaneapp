@@ -3,7 +3,8 @@
  * one asks GET /api/follows?handle= who is looking: signed out, the button stays a link to the sign-in page; on your own page it
  * becomes "Edit profile"; otherwise it follows and unfollows through PUT /api/follows and keeps the follower count fresh.
  * Once you follow someone the button says "Unfollow" and a "Message" button appears next to it (it opens /messages?to=handle, where you
- * ask them to chat). Message shows only while the chat is switched on: GET /api/messages/unread answers 200.
+ * ask them to chat). Message is hidden only where the chat is switched off on purpose (the module is off, or locked for Beta accounts);
+ * a chat that just has not had its database update yet still shows the button, and /messages then says it is not available.
  */
 (function () {
   'use strict';
@@ -39,13 +40,17 @@
     btn.className = 'btn' + (state.following ? ' on' : '');
     paintMessage();
   }
-  /** The Message button: only for people you follow, and only while the chat is on. */
+  /** The Message button: only for people you follow, and not where the chat is switched off on purpose. */
   function paintMessage() {
     if (!mbtn) return;
     if (!state || !state.following) { mbtn.hidden = true; return; }
     if (chatOn === null) {
       chatOn = false;
-      call('GET', '/api/messages/unread').then(function (r) { chatOn = r.status === 200 && !!(r.data && r.data.ok); paintMessage(); }).catch(function () { /* stays hidden */ });
+      call('GET', '/api/messages/unread').then(function (r) {
+        var code = r.data && r.data.code;
+        chatOn = r.status === 200 ? !!(r.data && r.data.ok) : !(r.status === 403 || code === 'module_disabled' || code === 'not_in_beta');
+        paintMessage();
+      }).catch(function () { /* stays hidden */ });
       return;
     }
     mbtn.hidden = !chatOn;

@@ -51,6 +51,14 @@ export const systemBotHandle = (env: Pick<Env, 'SYSTEM_BOT_USERNAME'>): string =
 
 const NOT_AVAILABLE = 'Quick Connect is not available on this server yet. Connect with your own bot instead.';
 
+/** The access check speaks of "the bot"; in Quick Connect that is Vane's bot, so say which one and exactly what to do. */
+function quickCheckError(code: string, fallback: string, bot: string): string {
+  if (code === 'chat_not_found') return `Telegram can't find that channel. Check the @username for typos, and make sure ${bot} was added to the channel as an administrator. A private channel has no @username: enter its numeric id (starts with -100).`;
+  if (code === 'no_permission') return `${bot} is in the channel but is not allowed to post there. Open the channel → Administrators → ${bot} and turn on “Post messages”, then press Check channel again.`;
+  if (code === 'bad_input') return 'Enter the channel as @username, for example @mychannel, or paste its t.me link.';
+  return fallback;
+}
+
 // ───────────────────────── POST /api/channels/quick/start ─────────────────────────
 export const handleQuickStart: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
@@ -65,7 +73,7 @@ export const handleQuickStart: PagesFunction<Env> = async ({ request, env }) => 
   if (!parsed.ok) return parsed.response;
   if (!isRecord(parsed.data)) return fail(400, 'Body must be a JSON object');
   const chat = normalizeChatId(parsed.data.chat);
-  if (!chat) return fail(400, 'Enter the channel as @channelname (or a t.me link, or its numeric id).');
+  if (!chat) return fail(400, 'Enter the channel as @username, for example @mychannel (a t.me link or the numeric id of a private channel also work).');
 
   // Every start makes Telegram calls: cap it per user.
   const rlKey = `quick:${auth.userId}`;
@@ -73,22 +81,22 @@ export const handleQuickStart: PagesFunction<Env> = async ({ request, env }) => 
   if (wait) return fail(429, 'Too many attempts. Try again in a few minutes.', { 'Retry-After': String(wait) });
   await bump(env, rlKey, 3600);
 
+  const bot = systemBotHandle(env);
   const check = await validateTelegramBot(env.SYSTEM_BOT_TOKEN!, chat);
   if (!check.ok) {
     if (check.code === 'invalid_token') {
       console.error('quick connect: SYSTEM_BOT_TOKEN was rejected by Telegram');
       return fail(503, NOT_AVAILABLE);
     }
-    return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+    return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, quickCheckError(check.code, check.error, bot));
   }
-  const bot = systemBotHandle(env);
-  if (check.chatType === 'private') return fail(400, 'Quick Connect works with channels and groups. For a private chat use your own bot.');
+  if (check.chatType === 'private') return fail(400, 'Quick Connect works with channels and groups, not with private chats. To post to a private chat, connect with your own bot (the Custom bot tab).');
   if (check.chatType !== 'channel' && check.botStatus !== 'administrator' && check.botStatus !== 'creator') {
-    return fail(400, `Make ${bot} an administrator of the group so it can see your verification message.`);
+    return fail(400, `Add ${bot} to the group as an administrator. Otherwise it can't see the code you post there.`);
   }
 
   const dup = await findDuplicateTelegramChannel(env.DB, env.ENCRYPTION_KEY, auth.userId, check.chatId);
-  if (dup) return fail(409, `This chat is already connected as "${dup}".`);
+  if (dup) return fail(409, `This channel is already connected as "${dup}". Find it in your channel list.`);
 
   // Reuse a still-valid pending code instead of issuing a new one on every click.
   const now = Math.floor(Date.now() / 1000);

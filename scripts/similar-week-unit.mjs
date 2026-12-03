@@ -22,10 +22,11 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as authors from '${root}/functions/api/lib/authors.ts';`,
   `export * as api from '${root}/functions/api/authors.ts';`,
   `export * as adminWeek from '${root}/functions/api/admin/author-week.ts';`,
+  `export * as session from '${root}/functions/api/lib/session.ts';`,
 ].join('\n'));
 const stubAdmin = { name: 'stub-admin', setup(b) { b.onResolve({ filter: /\/lib\/admin$/ }, () => ({ path: join(dir, 'admin-stub.ts') })); } };
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent', plugins: [stubAdmin] });
-const { profiles, pub, week, authors, api, adminWeek } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { profiles, pub, week, authors, api, adminWeek, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -202,6 +203,12 @@ console.log('\nAuthor of the week: on the Authors page');
   check('not on the next pages and not in a search', (await get('?page=2', '203.0.113.33')).week === null && (await get('?q=j', '203.0.113.34')).week === null);
   check('the list itself does not change', on.authors.some((a) => a.handle === 'j'));
   check('nothing about pins or weeks beyond the card', !/pin/i.test(JSON.stringify(on)));
+  const tok = await session.createSession(env, new Request('https://vaneapp.dev/'), id(11));   // 'j', the author of the week
+  const asJ = await (await api.onRequestGet({ request: new Request('https://vaneapp.dev/api/authors', { headers: { 'cf-connecting-ip': '203.0.113.35', cookie: `vane_session=${tok}` } }), env, params: {}, waitUntil() {} })).json();
+  check('the author of the week does not get their own card as the week, nor in their recommended list', asJ.week === null && !asJ.authors.some((a) => a.handle === 'j'));
+  const tok2 = await session.createSession(env, new Request('https://vaneapp.dev/'), id(3));
+  const asOther = await (await api.onRequestGet({ request: new Request('https://vaneapp.dev/api/authors', { headers: { 'cf-connecting-ip': '203.0.113.36', cookie: `vane_session=${tok2}` } }), env, params: {}, waitUntil() {} })).json();
+  check('everybody else still sees the author of the week', asOther.week && asOther.week.handle === 'j');
 }
 
 console.log('\nWiring');

@@ -350,7 +350,7 @@
     var pic = x.avatarKey ? ' style="background-image:url(' + media(x.avatarKey) + ')"' : '';
     var label = x.youFollow ? 'Following' : 'Follow back';
     return '<div class="pf-fr" data-h="' + esc(x.handle) + '">' +
-      '<a class="pf-fa" href="/@' + esc(x.handle) + '" target="_blank" rel="noopener"><span class="pf-fav"' + pic + ' aria-hidden="true">' + (x.avatarKey ? '' : esc((x.name || x.handle).charAt(0).toUpperCase())) + '</span>' +
+      '<a class="pf-fa" href="' + esc(Vane.profileUrl(x.handle)) + '" target="_blank" rel="noopener"><span class="pf-fav"' + pic + ' aria-hidden="true">' + (x.avatarKey ? '' : esc((x.name || x.handle).charAt(0).toUpperCase())) + '</span>' +
         '<span class="pf-fw"><b>' + esc(x.name || '@' + x.handle) + '</b><small>@' + esc(x.handle) + '</small></span></a>' +
       '<button type="button" class="pf-pill' + (x.youFollow ? '' : ' solid') + '" data-fh="' + esc(x.handle) + '" data-on="' + (x.youFollow ? '1' : '0') + '">' + label + '</button>' +
     '</div>';
@@ -411,7 +411,7 @@
   function postHtml(p) {
     var who = p.name || '@' + p.handle;
     var av = p.avatarUrl ? '<span class="pf-pav" style="background-image:url(' + esc(p.avatarUrl) + ')"></span>' : '<span class="pf-pav">' + esc(who.replace(/^@/, '').charAt(0).toUpperCase()) + '</span>';
-    return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="/@' + esc(p.handle) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
+    return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="' + esc(Vane.profileUrl(p.handle)) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
       '<p class="pf-txt">' + linkify(p.content) + '</p>' + (p.imageUrl ? '<img class="pf-pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" />' : '') +
       '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button></div></article>';
   }
