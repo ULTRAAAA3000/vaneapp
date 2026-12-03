@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
-  <link rel="stylesheet" href="/assets/app.css?v=dab7d27832" />
+  <link rel="stylesheet" href="/assets/app.css?v=1b67edf761" />
   <style>
     body { margin: 0; background: #05060a; }
     body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(52% 40% at 8% -6%, rgba(125,211,252,.24), transparent 70%), radial-gradient(44% 36% at 96% 4%, rgba(196,181,253,.22), transparent 70%), radial-gradient(60% 40% at 50% 112%, rgba(52,211,153,.14), transparent 70%); }
@@ -134,6 +134,14 @@
     .pf-lm.ok { color: #00ba7c; }
     .pf-lm.err { color: #f4212e; }
     .pf-add { margin: 1rem 0 .5rem; font-size: .75rem; font-weight: 600; color: #71767b; }
+    /* promotion */
+    .pf-card { margin-top: 1rem; padding: .9rem 1rem 1rem; border: 1px solid #2f3336; border-radius: 1rem; background: #16181c; }
+    .pf-card h3 { margin: 0; font-size: .9375rem; font-weight: 700; }
+    .pf-row { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; }
+    .pf-shot { display: flex; align-items: center; gap: .75rem; margin-top: .4rem; }
+    .pf-shot img { width: 72px; height: 72px; border-radius: .6rem; object-fit: cover; background: linear-gradient(135deg, #1e3a5f, #4c1d95); }
+    .pf-f { position: relative; margin-top: 1rem; }
+    .pf-f .n { position: absolute; right: .2rem; top: 0; font-size: .75rem; color: #71767b; }
     /* following / followers */
     .pf-fl { padding-bottom: 1rem; }
     .pf-fr { display: flex; align-items: center; gap: .75rem; padding: .7rem 1rem; }
@@ -211,6 +219,12 @@
       <h2 id="netTitle">Networks</h2>
       <div id="pNets" class="pf-chips"></div>
       <p id="netEmpty" class="pf-muted mt-1 text-sm" hidden>No networks connected yet. <a href="/app" class="underline underline-offset-2">Connect a channel</a> to publish and to put your page live.</p>
+    </section>
+
+    <section id="promo" class="pf-sec" aria-labelledby="promoTitle" hidden>
+      <h2 id="promoTitle">Promote your profile</h2>
+      <p class="pf-muted text-sm">Tell people about Vane, on your page, in a post or by tagging Vane, and send us the proof. We then show your profile to more people on Vane, for free.</p>
+      <div id="promoBody"></div>
     </section>
   </div>
 
@@ -294,9 +308,32 @@
     </form>
   </div>
 
+  <!-- Send an application -->
+  <div id="promoOv" class="pf-ov" role="dialog" aria-modal="true" aria-labelledby="promoDlgTitle">
+    <form id="promoForm" class="pf-dlg" autocomplete="off" novalidate>
+      <div class="pf-dh">
+        <button id="promoClose" type="button" class="pf-icon" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 id="promoDlgTitle">Send for review</h2>
+        <button id="promoSend" type="submit" class="pf-pill solid">Send</button>
+      </div>
+      <div class="pf-form">
+        <p class="pf-hint" style="margin-top:0">Show us that you told people about Vane: a link to your post, a screenshot, or both. Your name on Vane is added automatically.</p>
+        <div class="pf-f"><span class="lbl">Link to your post</span><input id="pUrl" class="field mt-1 w-full" type="url" placeholder="https://…" aria-label="Link to your post" /></div>
+        <div class="pf-f">
+          <span class="lbl">Screenshot (optional)</span>
+          <div class="pf-shot"><img id="pShotImg" alt="" hidden /><button id="pShotBtn" type="button" class="btn btn-ghost btn-sm">Upload a screenshot</button><button id="pShotClear" type="button" class="text-xs text-white/50 underline underline-offset-2 hover:text-white" hidden>Remove</button></div>
+        </div>
+        <div class="pf-f"><span class="lbl">Note (optional)</span><span id="pMsgN" class="n">0/500</span><textarea id="pMsg" class="field mt-1 w-full" rows="3" maxlength="500" aria-label="Note"></textarea></div>
+        <p id="pErr" class="mt-4 hidden text-sm text-red-300" role="alert"></p>
+      </div>
+    </form>
+  </div>
+
   <script src="/assets/vane.js?v=a2c867edc4"></script>
   <script src="/assets/profile-links.js?v=148a960ebf"></script>
-  <script src="/assets/profile.js?v=e806f5920d"></script>
+  <script src="/assets/profile.js?v=0154d7747c"></script>
   <script src="/assets/messages-fab.js?v=62b8f10bc3" defer></script>
 </body>
 </html>

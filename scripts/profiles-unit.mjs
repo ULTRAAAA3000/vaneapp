@@ -95,7 +95,7 @@ console.log('\nRoutes: GET/PUT /api/profile');
   check('no profile yet: empty defaults, no channel', g0.status === 200 && g0.data.profile.handle === '' && g0.data.hasChannel === false, JSON.stringify(g0.data));
 
   const noChan = await put(env, { handle: 'artem', name: 'Artem', bio: 'hi', enabled: true });
-  check('asking to enable with no channel connected still saves, just not enabled', noChan.status === 200 && noChan.data.profile.enabled === false, JSON.stringify(noChan));
+  check('asking to enable with no channel connected is saved as asked: the page waits for a channel (see profile-enabled-unit)', noChan.status === 200 && noChan.data.profile.enabled === true && noChan.data.hasChannel === false, JSON.stringify(noChan));
 
   const reserved = await put(env, { handle: 'admin', name: 'Artem', bio: '' });
   check('a reserved handle: 400 bad_handle', reserved.status === 400 && reserved.data.code === 'bad_handle');

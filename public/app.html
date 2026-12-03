@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
-  <link rel="stylesheet" href="/assets/app.css?v=dab7d27832" />
+  <link rel="stylesheet" href="/assets/app.css?v=1b67edf761" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -32,13 +32,13 @@
         <span class="text-lg font-semibold">vane</span>
       </a>
       <div class="flex items-center gap-2 sm:gap-2.5">
+        <a id="balancePill" href="/topup" hidden class="glass-d inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-sm text-white/70 transition-colors hover:text-white" title="Your balance pays for extra use beyond your plan. Add funds.">
+          <span class="text-white/45">Balance</span><b id="balanceVal" class="font-semibold text-white">$0</b><span aria-hidden="true" class="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-xs leading-none text-white">+</span>
+        </a>
         <!-- your account: opens your profile page, /profile (banner, picture, name, @handle, bio, links and Edit profile; the public page is vaneapp.dev/@handle). On a phone only the round avatar is shown, so the profile stays reachable -->
-        <a id="accountChip" href="/profile" data-module="profile" data-module-nobadge data-module-name="Public profile" title="Your profile" aria-label="Your profile" class="group glass-d flex items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-white/10 sm:py-1 sm:pl-1 sm:pr-4">
+        <a id="accountChip" href="/profile" data-module="profile" data-module-nobadge data-module-name="Public profile" title="Your profile" aria-label="Your profile" class="group glass-d flex items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-white/10 sm:order-first sm:py-1 sm:pl-1 sm:pr-4">
           <span id="avatar" class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-400 text-xs font-bold">·</span>
           <span id="userEmail" class="hidden max-w-[14rem] truncate text-sm text-white/70 transition-colors group-hover:text-white sm:block"></span>
-        </a>
-        <a id="balancePill" href="/topup" hidden class="glass-d inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm text-white/70 transition-colors hover:text-white" title="Your balance pays for extra use beyond your plan. Add funds.">
-          <span class="text-white/45">Balance</span><b id="balanceVal" class="font-semibold text-white">$0</b><span aria-hidden="true" class="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-xs leading-none text-white">+</span>
         </a>
         <a href="#api" class="btn btn-ghost btn-sm hidden sm:inline-flex">API</a>
         <button id="logoutBtn" type="button" class="btn btn-ghost btn-sm">Sign out</button>

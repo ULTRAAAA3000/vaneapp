@@ -216,7 +216,7 @@ console.log('\nThe ⋯ menu on /profile');
   check('a dialog for the lists, with a way to load more', ['id="fOv"', 'id="fList"', 'id="fMore"', 'id="fClose"'].every((x) => pg.includes(x)));
   check('the script is valid and uses the follows API for both lists and for follow / unfollow', (() => { try { new vm.Script(js); return true; } catch { return false; } })() && /type=followers/.test(js) && /'\/api\/follows\?type=' \+ list\.type/.test(js) && /'PUT', '\/api\/follows'/.test(js));
   check('how many you follow is shown nowhere on the page', !/pFollowing|followingCount|following count/i.test(pg + js));
-  check('the migration and the check know the table', /profile_follows/.test(read('migrations/0009-follows.sql')) && /profile_follows/.test(read('scripts/db-check.sql')) && /db:migrate:follows/.test(read('package.json')));
+  check('the migration and the check know the table', /profile_follows/.test(read('migrations/0011-follows.sql')) && /profile_follows/.test(read('scripts/db-check.sql')) && /db:migrate:follows/.test(read('package.json')));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

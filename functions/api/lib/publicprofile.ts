@@ -113,7 +113,7 @@ ${similar ? `<section class="sec"><h2>Similar authors</h2>${similar}</section>` 
 <small>One link for all your networks — free with any connected channel on Vane.</small>
 <a class="btn" href="${esc(o.site)}/login?mode=register">Get started</a>
 </section>
-<footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/about#contact">Report</a></footer>
+<footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/authors">Authors</a> · <a href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow">Report</a></footer>
 </main>
 <script src="/assets/follow.js"></script>
 </body>

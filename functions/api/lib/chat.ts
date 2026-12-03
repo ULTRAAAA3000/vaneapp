@@ -9,7 +9,7 @@
  *   - Either person can block the other (nothing can be sent, in both directions, until unblocked) and report the chat to the admin.
  *   - Text only for now: no emoji, the same obscene-language filter as posts (lib/moderation.ts), up to MAX_TEXT characters.
  *
- * Tables: chats, chat_messages, chat_reads, chat_blocks, chat_reports (migrations/0010-messages.sql).
+ * Tables: chats, chat_messages, chat_reads, chat_blocks, chat_reports (migrations/0012-messages.sql).
  */
 import type { Env } from '../../../types';
 import { isFollowing } from './follows';

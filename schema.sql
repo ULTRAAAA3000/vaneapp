@@ -1248,6 +1248,49 @@ CREATE TABLE IF NOT EXISTS profile_promos (
 );
 CREATE INDEX IF NOT EXISTS idx_profile_promos_pinned ON profile_promos(pinned, pin_rank);
 
+-- ───────────────────────── Authors hub, stage 2: promotion applications and reports ─────────────────────────
+-- An author's proof that they told people about Vane (a link to their post and / or a screenshot). The admin approves or turns it down
+-- (admin → Profiles); on approval the profile is pinned and, if the admin wishes, gets the check mark.
+CREATE TABLE IF NOT EXISTS promo_applications (
+  id              TEXT    PRIMARY KEY,                           -- uuid
+  user_id         TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  proof_url       TEXT    NOT NULL DEFAULT '',                   -- public https address of the post
+  screenshot_key  TEXT,                                          -- R2 key of an uploaded image (media_assets), same bucket as post media
+  message         TEXT    NOT NULL DEFAULT '',
+  status          TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  reply           TEXT    NOT NULL DEFAULT '',                   -- what the author is told when it is not approved
+  created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+  decided_at      INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_promo_apps_status ON promo_applications(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_promo_apps_user   ON promo_applications(user_id, created_at);
+
+-- "Report" on a public profile: anybody can send one, the admin sees them in admin → Profiles.
+CREATE TABLE IF NOT EXISTS profile_reports (
+  id               TEXT    PRIMARY KEY,                          -- uuid
+  profile_user_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason           TEXT    NOT NULL,                             -- a key of REPORT_REASONS in functions/api/lib/applications.ts
+  details          TEXT    NOT NULL DEFAULT '',
+  ip_hash          TEXT,
+  status           TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'actioned')),
+  created_at       INTEGER NOT NULL DEFAULT (unixepoch()),
+  handled_at       INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_profile_reports_status  ON profile_reports(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_profile_reports_profile ON profile_reports(profile_user_id, status);
+
+-- The invite link of an author is /?utm_source=ref-<8 characters of the user id>. Its visits and sign-ups are read by that value.
+CREATE INDEX IF NOT EXISTS idx_wv_utm ON web_views(utm_source);
+CREATE INDEX IF NOT EXISTS idx_ua_utm ON user_attribution(utm_source);
+
+-- ───────────────────────── Authors hub, stage 3: the promotion program ─────────────────────────
+-- Authors who joined Vane's promotion program (their application was approved). A row = the small star on their card on the Authors page.
+-- The admin can add or remove it by hand (admin → Profiles) when, for example, the author deleted the post.
+CREATE TABLE IF NOT EXISTS program_members (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- ───────────────────────── Follows between public profiles ─────────────────────────
 -- One row = `follower_id` follows `followee_id` (see lib/follows.ts). Only the followers of a profile are counted and shown; nobody sees how many people someone follows.
 CREATE TABLE IF NOT EXISTS profile_follows (
@@ -1259,7 +1302,7 @@ CREATE TABLE IF NOT EXISTS profile_follows (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_profile_follows_followee ON profile_follows(followee_id, created_at);
 
--- Chat between public profiles (migrations/0010-messages.sql)
+-- Chat between public profiles (migrations/0012-messages.sql)
 -- One row per pair of people (user_a < user_b, so a pair can never have two chats). `requester_id` is who asked to chat; the other person
 -- accepts or declines. Only while status = 'active' can both write; while 'pending' the requester may send one intro message.
 CREATE TABLE IF NOT EXISTS chats (
