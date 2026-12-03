@@ -10,6 +10,7 @@
   <meta property="og:description" content="Meet the authors on Vane. Filter by topic and open their profiles." />
   <meta property="og:url" content="https://vaneapp.dev/authors" />
   <meta name="theme-color" content="#070708" />
+  <meta name="color-scheme" content="dark" />
   <link rel="icon" href="/favicon.ico" sizes="32x32" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -19,68 +20,188 @@
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
   <link rel="stylesheet" href="/assets/app.css?v=1b67edf761" />
   <style>
-    .au-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    /* ── Authors: the page takes its colour from the authors. Every cover is a two-tone wash worked out from the @handle, so a card is
+       recognisable at a glance and the grid is never one grey block. The page itself stays quiet; the one loud thing is Author of the week. */
+    :root { --au-bg: #070708; --au-line: rgba(255,255,255,.09); --au-mute: rgba(255,255,255,.58); --au-gold: #f5c451; --au-bloom: 215; --gut: 1.25rem; }
+    @media (min-width: 640px) { :root { --gut: 2rem; } }
+    @media (min-width: 1024px) { :root { --gut: 3rem; } }
+    html { scroll-padding-top: 8rem; }
+    .au-bloom { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background: radial-gradient(60% 46% at 12% -8%, hsl(var(--au-bloom) 70% 42% / .30), transparent 70%), radial-gradient(48% 38% at 92% -4%, hsl(calc(var(--au-bloom) + 55) 70% 40% / .20), transparent 70%); }
+    .au-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    /* hero */
+    .au-hero { padding: clamp(1.25rem, 4vw, 2.75rem) 0 clamp(1.25rem, 3vw, 2rem); }
+    .au-h1 { margin: 0; font-size: clamp(3rem, 9vw, 6rem); font-weight: 600; line-height: .92; letter-spacing: -.05em; }
+    .au-lede { margin: 1rem 0 0; max-width: 30rem; font-size: clamp(.95rem, 1.6vw, 1.05rem); line-height: 1.55; color: var(--au-mute); }
+
+    /* Author of the week */
+    .au-spot { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; border-radius: 1.75rem; isolation: isolate;
+      border: 1px solid hsl(var(--h) 60% 62% / .35); background: hsl(var(--h) 35% 9%); box-shadow: 0 30px 80px -30px hsl(var(--h) 80% 45% / .45); }
+    .au-spot .au-cover { position: absolute; inset: 0; z-index: -1; opacity: .95; }
+    .au-spot::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translateX(-120%);
+      background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.16) 50%, transparent 65%); animation: au-sheen 1.8s .7s cubic-bezier(.3,.6,.2,1) 1 both; }
+    .au-spot-in { position: relative; display: flex; flex-direction: column; gap: .35rem; padding: clamp(1.4rem, 4vw, 2.6rem); padding-top: clamp(4rem, 10vw, 6.5rem);
+      background: linear-gradient(180deg, transparent 0, rgba(7,7,8,.55) 38%, rgba(7,7,8,.88) 100%); }
+    .au-spot .au-av { width: clamp(72px, 12vw, 104px); height: clamp(72px, 12vw, 104px); font-size: clamp(1.8rem, 4vw, 2.6rem); border: 4px solid rgba(7,7,8,.9); margin-bottom: .6rem; }
+    .au-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: .4rem; padding: .28rem .7rem .28rem .55rem; border-radius: 9999px; font-size: .78rem; font-weight: 600;
+      color: #1b1403; background: var(--au-gold); }
+    .au-pill svg { width: .85rem; height: .85rem; }
+    .au-spot .au-name { margin: .5rem 0 0; font-size: clamp(1.6rem, 4.4vw, 2.6rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; }
+    .au-spot .au-handle { font-size: .9rem; }
+    .au-spot .au-bio { max-width: 34rem; margin-top: .55rem; font-size: clamp(.9rem, 1.5vw, 1rem); line-height: 1.55; color: rgba(255,255,255,.78); -webkit-line-clamp: 3; }
+    .au-cta { align-self: flex-start; display: inline-flex; align-items: center; gap: .5rem; margin-top: 1rem; padding: .62rem 1.15rem; border-radius: 9999px; font-size: .9rem; font-weight: 600;
+      color: #070708; background: #fff; transition: transform .2s ease, gap .2s ease; }
+    .au-spot:hover .au-cta { gap: .8rem; }
+    .au-spot:active .au-cta { transform: scale(.97); }
+
+    /* the toolbar stays under the thumb while you scroll */
+    .au-sentinel { height: 1px; margin-top: 1.25rem; }
+    .au-bar { position: sticky; top: 0; z-index: 20; isolation: isolate; margin: 0 calc(-1 * var(--gut)); padding: .75rem var(--gut) .85rem; display: flex; flex-direction: column; gap: .7rem; }
+    .au-bar::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); opacity: 0; transition: opacity .2s;
+      background: rgba(7,7,8,.82); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-bottom: 1px solid var(--au-line); }
+    .au-bar.is-stuck::before { opacity: 1; }
+    .au-search { position: relative; width: 100%; max-width: 30rem; }
+    .au-search svg.au-mag { position: absolute; left: 1rem; top: 50%; width: 1.05rem; height: 1.05rem; margin-top: -.525rem; color: rgba(255,255,255,.45); pointer-events: none; }
+    .au-search .field { height: 3rem; padding: 0 5.6rem 0 2.75rem; border-radius: 9999px; font-size: 1rem; background: rgba(255,255,255,.06); }
+    .au-search input[type="search"]::-webkit-search-cancel-button { display: none; }
+    .au-search kbd { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); padding: .1rem .45rem; border: 1px solid var(--au-line); border-radius: .4rem; font: 500 .75rem/1.4 inherit; color: rgba(255,255,255,.45); pointer-events: none; }
+    .au-search:focus-within kbd, .au-search.has-text kbd { display: none; }
+    .au-clear { position: absolute; right: .4rem; top: 50%; display: none; width: 2.2rem; height: 2.2rem; margin-top: -1.1rem; align-items: center; justify-content: center; border: 0; border-radius: 9999px; color: rgba(255,255,255,.7); background: transparent; cursor: pointer; }
+    .au-clear:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .au-search.has-text .au-clear { display: inline-flex; }
+    @media (max-width: 639px) { .au-search kbd { display: none; } .au-search .field { padding-right: 3rem; } }
+
+    .au-chips { display: flex; flex-wrap: nowrap; gap: .5rem; overflow-x: auto; margin: 0 calc(-1 * var(--gut)); padding: .1rem var(--gut); scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--gut), #000 calc(100% - 2.5rem), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 var(--gut), #000 calc(100% - 2.5rem), transparent 100%); }
+    .au-chips::-webkit-scrollbar { display: none; }
+    @media (min-width: 900px) { .au-chips { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; } }
+    .au-chips .chip { flex: none; gap: .45rem; padding: .5rem 1rem; font-size: .875rem; font-weight: 500; color: rgba(255,255,255,.72); background: rgba(255,255,255,.055); border: 1px solid var(--au-line);
+      transition: background .15s, color .15s, border-color .15s, transform .15s; }
+    .au-chips .chip:hover { background: rgba(255,255,255,.11); color: #fff; }
+    .au-chips .chip:active { transform: scale(.96); }
+    .au-chips .chip[aria-pressed="true"] { color: #070708; background: #fff; border-color: #fff; }
+    .au-chips .chip small { font-size: .72rem; font-weight: 500; opacity: .55; }
+
+    /* the grid */
+    .au-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1.25rem; }
     @media (min-width: 640px) { .au-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
-    @media (min-width: 1024px) { .au-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    .au-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 1.25rem .9rem 1.1rem; text-align: center;
-      border: 1px solid rgba(255,255,255,.09); border-radius: 1.25rem; background: rgba(255,255,255,.035); transition: background .15s, border-color .15s; }
-    .au-card:hover { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
-    .au-card > div { display: flex; flex-direction: column; align-items: center; gap: .35rem; max-width: 100%; }
-    .au-link { position: absolute; inset: 0; border-radius: inherit; }
-    .au-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    .au-av { width: 72px; height: 72px; border-radius: 9999px; object-fit: cover; background: rgba(255,255,255,.1); flex: none; }
-    .au-ini { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 600; color: rgba(255,255,255,.8); }
-    .au-name { max-width: 100%; margin-top: .45rem; font-size: .95rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-    .au-ok { display: inline-block; vertical-align: -3px; margin-left: .2rem; color: #1d9bf0; }
-    .au-handle { max-width: 100%; font-size: .75rem; color: rgba(255,255,255,.4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .au-bio { margin: .2rem 0 0; font-size: .8rem; line-height: 1.4; color: rgba(255,255,255,.6); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-    .au-star { position: absolute; top: .55rem; right: .6rem; z-index: 2; display: flex; width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px;
-      font-size: .9rem; line-height: 1; color: #f5c451; cursor: default; }
+    @media (min-width: 1024px) { .au-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.15rem; } }
+    @media (max-width: 379px) { .au-grid { grid-template-columns: minmax(0, 1fr); } }
+    .au-cover { background:
+      radial-gradient(120% 170% at 0% 0%, hsl(var(--h) 72% 56% / .95), transparent 62%),
+      radial-gradient(110% 160% at 100% 100%, hsl(var(--h2) 74% 44% / .95), transparent 66%),
+      hsl(var(--h) 38% 13%); }
+    .au-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--au-line); border-radius: 1.25rem; background: #0e0e10;
+      transition: transform .22s cubic-bezier(.2,.7,.2,1), border-color .2s, box-shadow .22s; }
+    .au-card .au-cover { height: 4.25rem; flex: none; transition: filter .25s; }
+    .au-card:hover { transform: translateY(-3px); border-color: hsl(var(--h) 60% 65% / .5); box-shadow: 0 18px 40px -18px hsl(var(--h) 80% 50% / .55); }
+    .au-card:hover .au-cover { filter: saturate(1.25) brightness(1.1); }
+    .au-link { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+    .au-link:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+    .au-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; padding: 0 1rem 1.05rem; }
+    .au-av { display: flex; flex: none; align-items: center; justify-content: center; width: 60px; height: 60px; margin-top: -30px; margin-bottom: .55rem; border-radius: 9999px; object-fit: cover;
+      border: 3px solid #0e0e10; background: hsl(var(--h) 45% 22%); color: hsl(var(--h) 90% 90%); font-size: 1.4rem; font-weight: 600; }
+    .au-name { max-width: 100%; font-size: 1rem; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+    .au-ok { display: inline-block; vertical-align: -3px; margin-left: .25rem; color: #1d9bf0; }
+    .au-handle { max-width: 100%; font-size: .8125rem; color: rgba(255,255,255,.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .au-bio { margin: .5rem 0 0; font-size: .8125rem; line-height: 1.5; color: rgba(255,255,255,.66); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .au-star { position: absolute; top: .6rem; right: .6rem; z-index: 2; display: flex; width: 1.75rem; height: 1.75rem; align-items: center; justify-content: center; border-radius: 9999px;
+      font-size: .95rem; line-height: 1; color: var(--au-gold); background: rgba(7,7,8,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: default; }
     .au-star:focus-visible { outline: 2px solid #fff; }
     .au-tip { position: absolute; top: 100%; right: 0; z-index: 3; width: 13.5rem; margin-top: .3rem; padding: .55rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: .75rem;
       background: #17171a; color: rgba(255,255,255,.8); font-size: .72rem; line-height: 1.4; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.5); opacity: 0; visibility: hidden; transition: opacity .12s; }
     .au-star:hover .au-tip, .au-star:focus .au-tip, .au-star:focus-within .au-tip { opacity: 1; visibility: visible; }
     .au-tip a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
-    .au-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .au-week { max-width: 34rem; }
-    .au-week .au-card { flex-direction: row; align-items: center; gap: 1rem; padding: 1.1rem 1.25rem; text-align: left; }
-    .au-week .au-card > div { min-width: 0; align-items: flex-start; }
-    .au-week .au-name { margin-top: 0; }
-    .au-week .au-bio { -webkit-line-clamp: 2; }
+
+    /* arriving: one staggered rise when a list is drawn, nothing for "Show more" */
+    .au-card.is-in { animation: au-rise .55s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(min(var(--i, 0), 11) * 40ms); }
+    @keyframes au-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @keyframes au-sheen { to { transform: translateX(120%); } }
+
+    /* loading: the shape of what is coming */
+    .au-skel { pointer-events: none; }
+    .au-skel .au-cover { background: rgba(255,255,255,.05); }
+    .au-skel .au-av { background: #1a1a1d; }
+    .au-skel i { display: block; height: .7rem; border-radius: 9999px; background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.05) 75%) 0 0 / 220% 100%; animation: au-shim 1.3s linear infinite; }
+    .au-skel i.w1 { width: 58%; height: .85rem; } .au-skel i.w2 { width: 34%; margin-top: .3rem; } .au-skel i.w3 { width: 90%; margin-top: .65rem; }
+    @keyframes au-shim { to { background-position: -220% 0; } }
+
+    /* nothing here / something broke: say what to do */
+    .au-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: clamp(2.5rem, 8vw, 4.5rem) 1rem; text-align: center; border: 1px dashed rgba(255,255,255,.14); border-radius: 1.5rem; }
+    .au-empty b { font-size: 1.05rem; font-weight: 600; }
+    .au-empty p { margin: 0 0 .8rem; max-width: 22rem; font-size: .9rem; line-height: 1.5; color: var(--au-mute); }
+
+    /* the way in for people who are not listed yet */
+    .au-join { display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; margin-top: clamp(3rem, 8vw, 5rem); padding: clamp(1.5rem, 4vw, 2.5rem); border: 1px solid var(--au-line); border-radius: 1.75rem;
+      background: radial-gradient(90% 140% at 100% 0%, rgba(245,196,81,.12), transparent 60%), rgba(255,255,255,.03); }
+    @media (min-width: 720px) { .au-join { flex-direction: row; align-items: center; justify-content: space-between; } }
+    .au-join h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 600; letter-spacing: -.025em; }
+    .au-join p { margin: .4rem 0 0; max-width: 32rem; font-size: .9rem; line-height: 1.55; color: var(--au-mute); }
+    .au-join .row { display: flex; flex: none; flex-wrap: wrap; gap: .6rem; }
+    @media (max-width: 719px) { .au-join .row { width: 100%; flex-direction: column; } .au-join .row .btn { width: 100%; justify-content: center; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .au-card.is-in, .au-spot::after, .au-skel i { animation: none; }
+      .au-card, .au-card .au-cover, .au-cta, .au-bloom::before, .au-bloom::after { transition: none; }
+      .au-card:hover { transform: none; }
+      .au-spot::after { display: none; }
+    }
   </style>
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708] text-white">
-  <div class="fixed inset-0 bg-gradient-to-b from-white/[0.04] via-transparent to-transparent" aria-hidden="true"></div>
+  <div class="au-bloom" aria-hidden="true"></div>
   <div class="relative z-10 flex min-h-screen flex-col">
     <header class="flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
       <a href="/" class="text-lg font-semibold" aria-label="Vane home">vane</a>
       <a href="/profile" class="btn btn-white btn-sm">Your profile</a>
     </header>
 
-    <main class="mx-auto w-full max-w-6xl flex-1 px-5 pb-20 sm:px-8 lg:px-12">
-      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Authors</h1>
-      <p class="mt-2 max-w-2xl text-sm text-white/55 sm:text-base">People who share their work through Vane. Pick a topic, or search by name.</p>
+    <main class="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 sm:px-8 lg:px-12">
+      <div class="au-hero">
+        <h1 class="au-h1">Authors</h1>
+        <p class="au-lede">People who share their work through Vane. Pick a topic, or search by name, then open a profile to follow.</p>
+      </div>
 
-      <section id="week" class="mt-6" hidden aria-labelledby="weekT">
-        <h2 id="weekT" class="mb-2 text-xs font-medium uppercase tracking-wider text-white/45">Author of the week</h2>
-        <div id="weekCard" class="au-week"></div>
+      <section id="week" hidden aria-labelledby="weekT">
+        <h2 id="weekT" class="au-sr">Author of the week</h2>
+        <div id="weekCard"></div>
       </section>
 
-      <div class="mt-6 flex flex-col gap-4">
-        <input id="q" class="field w-full sm:max-w-sm" type="search" placeholder="Search by name…" autocomplete="off" maxlength="60" aria-label="Search authors" />
+      <div id="sentinel" class="au-sentinel" aria-hidden="true"></div>
+      <div id="bar" class="au-bar">
+        <div id="searchBox" class="au-search">
+          <svg class="au-mag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="q" class="field w-full" type="search" placeholder="Search by name" autocomplete="off" maxlength="60" aria-label="Search authors" />
+          <kbd aria-hidden="true">/</kbd>
+          <button id="qClear" type="button" class="au-clear" aria-label="Clear the search">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
         <div id="filters" class="au-chips" role="group" aria-label="Filters">
           <button type="button" class="chip" data-f="recommended" aria-pressed="true">Recommended</button>
           <button type="button" class="chip" data-f="new" aria-pressed="false">New</button>
         </div>
       </div>
 
-      <p id="status" class="mt-8 text-sm text-white/45" role="status" aria-live="polite"></p>
-      <div id="grid" class="au-grid mt-4"></div>
+      <p id="status" class="au-sr" role="status" aria-live="polite"></p>
+      <div id="grid" class="au-grid" aria-busy="true"></div>
       <div class="mt-8 text-center"><button id="more" type="button" class="btn btn-ghost" hidden>Show more</button></div>
       <noscript><p class="mt-8 text-sm text-white/55">The authors list needs JavaScript. You can also open any profile at vaneapp.dev/@name.</p></noscript>
+
+      <aside class="au-join" aria-labelledby="joinT">
+        <div>
+          <h2 id="joinT">Want your page here?</h2>
+          <p>Switch on your public profile and connect at least one channel. Authors who join the Vane promotion get a star on their card.</p>
+        </div>
+        <div class="row">
+          <a href="/profile" class="btn btn-white">Set up your profile</a>
+          <a href="/profile#promo" class="btn btn-ghost">About the promotion</a>
+        </div>
+      </aside>
     </main>
   </div>
-  <script src="/assets/authors.js?v=81c7f67fbb"></script>
+  <script src="/assets/authors.js?v=d2285dbc20"></script>
 </body>
 </html>
