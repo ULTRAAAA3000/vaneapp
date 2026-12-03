@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Messages — Vane</title>
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#0a0a0b" />
+  <meta name="theme-color" content="#070708" />
+  <meta name="color-scheme" content="dark" />
   <link rel="icon" href="/favicon.ico" sizes="32x32" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -15,132 +16,272 @@
   <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
   <link rel="stylesheet" href="/assets/app.css?v=53b05621b6" />
   <style>
+    /* ── Messages. The colour comes from the people: every author has a hue worked out from their @handle (the same one the Authors page uses),
+       and it shows up in their avatar, the top of their conversation and the glow behind the page. Everything else is quiet dark glass,
+       and my own messages are the one bright thing on the screen. */
+    :root { --ms-bloom: 215; --ms-line: rgba(255,255,255,.08); --ms-mute: rgba(255,255,255,.55); --ms-faint: rgba(255,255,255,.38); --ms-pane: rgba(12,12,15,.82); }
     html, body { height: 100%; }
-    body { margin: 0; background: #05060a; overflow: hidden; }
-    body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(52% 40% at 8% -6%, rgba(125,211,252,.2), transparent 70%), radial-gradient(44% 36% at 96% 4%, rgba(196,181,253,.18), transparent 70%); }
-    .ms { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100%; max-width: 1040px; margin: 0 auto; background: rgba(9,10,13,.9); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border-left: 1px solid rgba(255,255,255,.07); border-right: 1px solid rgba(255,255,255,.07); }
-    .ms-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgba(255,255,255,.07); }
-    .ms-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-    .ms-bar { display: flex; align-items: center; gap: .75rem; flex: none; min-height: 56px; padding: .5rem 1rem; padding-top: calc(.5rem + env(safe-area-inset-top, 0px)); border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(10,10,11,.82); }
-    .ms-bar h1 { margin: 0; font-size: 1.125rem; font-weight: 700; letter-spacing: -.01em; }
-    .ms-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: #e7e9ea; background: transparent; border: 0; cursor: pointer; text-decoration: none; transition: background .15s; }
-    .ms-icon:hover { background: rgba(255,255,255,.1); }
-    .ms-icon[hidden] { display: none; }
-    .ms-list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
-    .ms-sec { margin: 0; padding: .9rem 1rem .3rem; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #71767b; }
-    .ms-item { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .7rem 1rem; font: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
-    .ms-item:hover, .ms-item[aria-current="true"] { background: rgba(255,255,255,.05); }
-    .ms-av { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; font-weight: 700; color: #e0f2fe; background: linear-gradient(135deg, #1e3a5f, #4c1d95) center / cover no-repeat; }
-    .ms-av.sm { width: 36px; height: 36px; font-size: .9rem; }
-    .ms-who { flex: 1; min-width: 0; }
-    .ms-who b { display: flex; align-items: center; gap: .4rem; font-size: .9375rem; font-weight: 600; line-height: 1.25; }
-    .ms-who b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ms-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: #71767b; }
-    .ms-item.unread .ms-who small { color: #e7e9ea; font-weight: 500; }
-    .ms-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 .35rem; border-radius: 999px; font-size: .72rem; font-weight: 700; color: #fff; background: #ef4444; }
-    .ms-tag { flex: none; padding: .1rem .5rem; border-radius: 999px; font-size: .68rem; font-weight: 600; background: rgba(255,255,255,.08); color: #aab3bb; }
-    .ms-tag.req { background: rgba(56,189,248,.16); color: #7dd3fc; }
-    .ms-note { padding: 1.5rem 1rem; text-align: center; font-size: .875rem; line-height: 1.5; color: #71767b; }
-    .ms-note a { color: #7dd3fc; }
-    .ms-empty { display: flex; flex: 1; align-items: center; justify-content: center; padding: 2rem; text-align: center; color: #71767b; font-size: .9375rem; }
-    .ms-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
-    .ms-head b { display: block; font-size: 1rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ms-head small { display: block; font-size: .8125rem; color: #71767b; }
-    .ms-menu { position: absolute; right: .75rem; top: calc(52px + env(safe-area-inset-top, 0px)); z-index: 6; min-width: 170px; padding: .35rem 0; background: rgba(14,15,19,.95); border: 1px solid rgba(255,255,255,.1); border-radius: .75rem; box-shadow: 0 16px 40px -8px rgba(0,0,0,.8); }
-    .ms-menu[hidden] { display: none; }
-    .ms-menu button { display: block; width: 100%; padding: .65rem 1rem; font: inherit; font-size: .9375rem; font-weight: 600; text-align: left; color: #e7e9ea; background: none; border: 0; cursor: pointer; }
-    .ms-menu button:hover { background: rgba(255,255,255,.06); }
-    .ms-menu button.danger { color: #f87171; }
-    .ms-banner { flex: none; margin: .75rem 1rem 0; padding: .8rem 1rem; border-radius: 1rem; font-size: .875rem; line-height: 1.5; color: #cbd5e1; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
-    .ms-banner.warn { color: #ffcc66; background: rgba(255,173,31,.08); border-color: rgba(255,173,31,.2); }
-    .ms-banner .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
-    .ms-thread { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .3rem; overscroll-behavior: contain; }
-    .ms-day { align-self: center; margin: .6rem 0 .3rem; padding: .15rem .7rem; font-size: .72rem; color: #71767b; background: rgba(255,255,255,.05); border-radius: 999px; }
-    .ms-b { max-width: min(78%, 520px); padding: .5rem .8rem .35rem; border-radius: 1.1rem; font-size: .9375rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .ms-b.in { align-self: flex-start; background: rgba(255,255,255,.08); border-bottom-left-radius: .35rem; }
-    .ms-b.out { align-self: flex-end; color: #04111d; background: #bae6fd; border-bottom-right-radius: .35rem; }
-    .ms-b time { display: block; margin-top: .1rem; text-align: right; font-size: .68rem; opacity: .55; }
-    .ms-more { align-self: center; padding: .3rem .9rem; font: inherit; font-size: .8125rem; color: #7dd3fc; background: none; border: 0; cursor: pointer; }
-    .ms-form { flex: none; display: flex; align-items: flex-end; gap: .5rem; padding: .6rem .75rem; padding-bottom: calc(.6rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,.07); }
-    .ms-form[hidden] { display: none; }
-    .ms-form textarea { flex: 1; min-width: 0; max-height: 9rem; padding: .6rem .9rem; font: inherit; font-size: 1rem; line-height: 1.35; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 1.2rem; resize: none; outline: none; }
-    .ms-form textarea:focus { border-color: rgba(125,211,252,.55); }
-    .ms-err { flex: none; margin: 0; padding: .4rem 1rem 0; font-size: .8125rem; color: #f87171; }
-    .ms-err[hidden] { display: none; }
-    .ms-count { flex: none; padding: .15rem 1rem 0; text-align: right; font-size: .7rem; color: #71767b; }
-    .ms-new { flex: 1; min-height: 0; overflow-y: auto; padding: 2rem 1.25rem; max-width: 520px; margin: 0 auto; width: 100%; box-sizing: border-box; }
-    .ms-new .ms-av { width: 72px; height: 72px; font-size: 1.8rem; margin: 0 auto .75rem; }
-    .ms-new h2 { margin: 0; text-align: center; font-size: 1.25rem; font-weight: 800; }
-    .ms-new p { margin: .4rem 0 1rem; text-align: center; font-size: .875rem; line-height: 1.5; color: #8b98a5; }
-    .ms-new textarea { width: 100%; box-sizing: border-box; min-height: 6rem; }
+    body { margin: 0; overflow: hidden; background: #070708; color: #fff; }
+    .ms-bloom { position: fixed; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s;
+      background: radial-gradient(60% 50% at 10% -8%, hsl(var(--ms-bloom) 70% 42% / .34), transparent 70%), radial-gradient(48% 42% at 94% 102%, hsl(calc(var(--ms-bloom) + 55) 70% 40% / .24), transparent 70%); }
     [hidden] { display: none !important; }
-    /* a phone shows one thing at a time: the list, or the chat */
+
+    /* the window: a floating panel on a desktop, the whole screen on a phone */
+    .ms { position: relative; z-index: 1; display: grid; grid-template-columns: 372px minmax(0, 1fr); height: 100%; max-width: 1180px; margin: 0 auto; overflow: hidden;
+      background: var(--ms-pane); -webkit-backdrop-filter: blur(28px) saturate(1.3); backdrop-filter: blur(28px) saturate(1.3); }
+    @media (min-width: 760px) { .ms { height: calc(100% - 40px); margin: 20px auto; border: 1px solid var(--ms-line); border-radius: 1.75rem; box-shadow: 0 40px 90px -30px rgba(0,0,0,.85); } }
+    .ms-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--ms-line); }
+    .ms-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; --h: 215; --h2: 267; }
+    .ms-col { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+    .ms-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; color: #e9eaec; background: transparent; cursor: pointer; text-decoration: none; transition: background .15s, transform .15s; }
+    .ms-icon:hover { background: rgba(255,255,255,.1); }
+    .ms-icon:active { transform: scale(.92); }
+    .ms-icon:focus-visible, .ms-item:focus-visible, .ms-send:focus-visible, .ms-jump:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .ms-icon svg { width: 20px; height: 20px; }
+
+    /* left: the conversations */
+    .ms-top { display: flex; align-items: center; gap: .5rem; flex: none; padding: .85rem 1rem .6rem .75rem; padding-top: calc(.85rem + env(safe-area-inset-top, 0px)); }
+    .ms-top h1 { flex: 1; margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -.035em; line-height: 1; }
+    .ms-list { flex: 1; min-height: 0; overflow-y: auto; padding: .25rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
+    .ms-sec { margin: 0; padding: 1rem .75rem .35rem; font-size: .8125rem; font-weight: 600; color: var(--ms-mute); }
+    .ms-item { position: relative; display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem .75rem; margin: 1px 0; font: inherit; text-align: left; color: inherit; background: none; border: 0; border-radius: 1rem; cursor: pointer; transition: background .15s; }
+    .ms-item:hover { background: rgba(255,255,255,.05); }
+    .ms-item[aria-current="true"] { background: rgba(255,255,255,.085); }
+    .ms-item[aria-current="true"]::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: hsl(var(--h) 85% 68%); }
+    .ms-item.req { background: hsl(var(--h) 60% 50% / .1); }
+    .ms-item.req:hover, .ms-item.req[aria-current="true"] { background: hsl(var(--h) 60% 50% / .17); }
+    .ms-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+    .ms-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+    .ms-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 600; letter-spacing: -.01em; }
+    .ms-row time { flex: none; font-size: .75rem; color: var(--ms-faint); }
+    .ms-row small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; color: var(--ms-mute); }
+    .ms-item.unread .ms-row b { font-weight: 700; }
+    .ms-item.unread .ms-row small { color: #fff; font-weight: 500; }
+    .ms-item.unread .ms-row time { color: hsl(var(--h) 90% 75%); }
+    .ms-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 .4rem; border-radius: 999px; font-size: .72rem; font-weight: 700; color: #0a0a0c; background: #fff; }
+    .ms-tag { flex: none; padding: .12rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600; color: hsl(var(--h) 90% 82%); background: hsl(var(--h) 60% 50% / .22); }
+    .ms-tag.quiet { color: var(--ms-mute); background: rgba(255,255,255,.08); }
+    .ms-note { padding: 2.5rem 1.25rem; text-align: center; font-size: .9rem; line-height: 1.55; color: var(--ms-mute); }
+    .ms-note a { color: #fff; text-underline-offset: 3px; }
+
+    /* avatars: the person's own hue, or their picture */
+    .ms-av { display: flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; border-radius: 50%; font-size: 1.05rem; font-weight: 700; color: hsl(var(--h) 90% 92%);
+      background: radial-gradient(120% 120% at 20% 10%, hsl(var(--h) 70% 52%), hsl(var(--h2) 70% 30%)) center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+    .ms-av.sm { width: 40px; height: 40px; font-size: .95rem; }
+    .ms-av.xl { width: 88px; height: 88px; font-size: 2rem; border: 4px solid #101013; box-shadow: none; }
+
+    /* right: the empty screen */
+    .ms-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 2rem; text-align: center; }
+    .ms-empty h2 { margin: 1.25rem 0 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.03em; }
+    .ms-empty p { margin: 0 0 .9rem; max-width: 22rem; font-size: .9375rem; line-height: 1.55; color: var(--ms-mute); }
+    .ms-art { position: relative; width: 150px; height: 104px; }
+    .ms-art i { position: absolute; display: block; border-radius: 1.2rem; }
+    .ms-art i::after { content: ''; position: absolute; bottom: -7px; width: 18px; height: 18px; background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+    .ms-art .a { left: 0; top: 0; width: 98px; height: 60px; background: linear-gradient(135deg, hsl(var(--ms-bloom) 75% 58%), hsl(calc(var(--ms-bloom) + 52) 70% 42%)); border-bottom-left-radius: .3rem; }
+    .ms-art .a::after { left: 6px; transform: scaleX(-1); }
+    .ms-art .b { right: 0; bottom: 0; width: 92px; height: 52px; background: #f2f2f3; border-bottom-right-radius: .3rem; box-shadow: 0 14px 30px -10px rgba(0,0,0,.6); }
+    .ms-art .b::after { right: 6px; bottom: -7px; }
+    @media (prefers-reduced-motion: no-preference) { .ms-art .a { animation: ms-float 5s ease-in-out infinite; } .ms-art .b { animation: ms-float 5s ease-in-out -2.4s infinite; } }
+    @keyframes ms-float { 50% { transform: translateY(-5px); } }
+
+    /* a conversation */
+    .ms-head { position: relative; display: flex; align-items: center; gap: .6rem; flex: none; padding: .65rem .75rem; padding-top: calc(.65rem + env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--ms-line); isolation: isolate; min-height: 68px; box-sizing: border-box; }
+    .ms-head::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(90% 220% at 0% 0%, hsl(var(--h) 70% 50% / .26), transparent 72%); }
+    .ms-peer { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; padding: .2rem .4rem .2rem .2rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+    a.ms-peer:hover { background: rgba(255,255,255,.06); }
+    .ms-peer b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.02rem; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; }
+    .ms-peer small { display: block; font-size: .8125rem; color: var(--ms-mute); }
+    .ms-peer > span:last-child { min-width: 0; }
+    .ms-menu { position: absolute; right: .75rem; top: calc(60px + env(safe-area-inset-top, 0px)); z-index: 8; min-width: 190px; padding: .4rem; background: rgba(18,18,22,.97); border: 1px solid rgba(255,255,255,.12); border-radius: 1rem; box-shadow: 0 22px 50px -10px rgba(0,0,0,.85); }
+    .ms-menu button { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .65rem .75rem; font: inherit; font-size: .9375rem; font-weight: 500; text-align: left; color: #f0f1f2; background: none; border: 0; border-radius: .7rem; cursor: pointer; }
+    .ms-menu button:hover { background: rgba(255,255,255,.07); }
+    .ms-menu button.danger { color: #ff8b8b; }
+    .ms-menu svg { width: 18px; height: 18px; flex: none; }
+
+    .ms-notice { flex: none; display: flex; flex-direction: column; gap: .7rem; margin: .75rem .85rem 0; padding: .9rem 1rem; border-radius: 1.1rem; background: rgba(255,255,255,.05); border: 1px solid var(--ms-line); }
+    .ms-notice .top { display: flex; align-items: flex-start; gap: .75rem; }
+    .ms-notice .ico { display: flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; color: hsl(var(--h) 90% 82%); background: hsl(var(--h) 60% 50% / .2); }
+    .ms-notice .ico svg { width: 18px; height: 18px; }
+    .ms-notice b { display: block; font-size: .9375rem; font-weight: 650; letter-spacing: -.01em; }
+    .ms-notice p { margin: .15rem 0 0; font-size: .875rem; line-height: 1.5; color: var(--ms-mute); }
+    .ms-notice .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .ms-notice.req { background: hsl(var(--h) 60% 50% / .12); border-color: hsl(var(--h) 60% 62% / .3); }
+    .ms-notice.warn { background: rgba(255,173,31,.07); border-color: rgba(255,173,31,.22); }
+    .ms-notice.warn .ico { color: #ffcc66; background: rgba(255,173,31,.16); }
+
+    .ms-scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .ms-thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 1rem 1rem .75rem; overscroll-behavior: contain; scroll-behavior: auto; }
+    .ms-thread::before { content: ''; flex: 1 0 0; }   /* a short chat sits at the bottom, next to the box you write in */
+    .ms-thread.flush::before { display: none; }   /* nothing to write: the messages start at the top, under the notice */
+    .ms-day { align-self: center; margin: 1rem 0 .6rem; padding: .22rem .8rem; font-size: .75rem; font-weight: 500; color: var(--ms-mute); background: rgba(255,255,255,.06); border-radius: 999px; }
+    .ms-day:first-child { margin-top: .25rem; }
+    .ms-g { display: flex; flex-direction: column; gap: 2px; max-width: min(78%, 540px); margin-top: .65rem; }
+    .ms-g.in { align-self: flex-start; align-items: flex-start; }
+    .ms-g.out { align-self: flex-end; align-items: flex-end; }
+    .ms-b { padding: .55rem .9rem; font-size: .96875rem; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 1.25rem; }
+    .ms-g.in .ms-b { color: #f4f5f6; background: rgba(255,255,255,.085); }
+    .ms-g.out .ms-b { color: #0a0a0c; background: #f4f4f5; }
+    .ms-g.in .first { border-bottom-left-radius: .35rem; } .ms-g.in .mid { border-radius: .35rem 1.25rem 1.25rem .35rem; } .ms-g.in .last { border-top-left-radius: .35rem; }
+    .ms-g.out .first { border-bottom-right-radius: .35rem; } .ms-g.out .mid { border-radius: 1.25rem .35rem .35rem 1.25rem; } .ms-g.out .last { border-top-right-radius: .35rem; }
+    .ms-g.in .first, .ms-g.in .only { border-bottom-left-radius: .35rem; } .ms-g.out .first { border-bottom-right-radius: .35rem; }
+    .ms-g.in .only { border-radius: 1.25rem 1.25rem 1.25rem .35rem; } .ms-g.out .only { border-radius: 1.25rem 1.25rem .35rem 1.25rem; }
+    .ms-t { margin: .2rem .35rem 0; font-size: .72rem; color: var(--ms-faint); }
+    .ms-b.pop { animation: ms-pop .3s cubic-bezier(.2,.85,.3,1) both; }
+    .ms-g.in .ms-b.pop { transform-origin: 0 100%; } .ms-g.out .ms-b.pop { transform-origin: 100% 100%; }
+    @keyframes ms-pop { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+    .ms-more { align-self: center; margin-bottom: .5rem; padding: .4rem 1rem; font: inherit; font-size: .8125rem; font-weight: 600; color: #fff; background: rgba(255,255,255,.07); border: 0; border-radius: 999px; cursor: pointer; }
+    .ms-more:hover { background: rgba(255,255,255,.12); }
+    .ms-hello { align-self: center; margin: 0 0 1rem; padding: 0 1rem; text-align: center; font-size: .9rem; line-height: 1.5; color: var(--ms-mute); }
+    .ms-jump { position: absolute; left: 50%; bottom: .75rem; z-index: 4; display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .9rem .5rem .75rem; transform: translateX(-50%); font: inherit; font-size: .8125rem; font-weight: 600; color: #0a0a0c; background: #fff; border: 0; border-radius: 999px; box-shadow: 0 10px 28px -6px rgba(0,0,0,.7); cursor: pointer; }
+    .ms-jump svg { width: 16px; height: 16px; }
+    .ms-jump.only-icon { padding: .5rem; }
+
+    .ms-err { flex: none; margin: 0; padding: .5rem 1.1rem 0; font-size: .8125rem; color: #ff8b8b; }
+    .ms-form { flex: none; padding: .5rem .85rem calc(.6rem + env(safe-area-inset-bottom, 0px)); }
+    .ms-box { display: flex; align-items: flex-end; gap: .5rem; padding: .35rem .35rem .35rem 1.05rem; background: rgba(255,255,255,.075); border: 1px solid rgba(255,255,255,.1); border-radius: 1.65rem; transition: border-color .15s, background .15s; }
+    .ms-box:focus-within { border-color: hsl(var(--h) 80% 70% / .6); background: rgba(255,255,255,.09); }
+    .ms-box textarea { flex: 1; min-width: 0; max-height: 9.5rem; margin: 0; padding: .55rem 0; font: inherit; font-size: 1rem; line-height: 1.4; color: #fff; background: none; border: 0; outline: none; resize: none; }
+    .ms-box textarea::placeholder { color: var(--ms-faint); }
+    .ms-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 42px; height: 42px; color: #0a0a0c; background: #fff; border: 0; border-radius: 50%; cursor: pointer; transition: transform .15s, opacity .15s; }
+    .ms-send svg { width: 20px; height: 20px; }
+    .ms-send:hover:not(:disabled) { transform: scale(1.06); }
+    .ms-send:active:not(:disabled) { transform: scale(.93); }
+    .ms-send:disabled { opacity: .28; cursor: default; }
+    .ms-foot { display: flex; justify-content: space-between; gap: 1rem; min-height: 1.1rem; padding: .3rem 1rem 0; font-size: .72rem; color: var(--ms-faint); }
+    .ms-foot .over { color: #ff8b8b; }
+
+    /* a request you are about to send */
+    .ms-newwrap { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem; display: flex; }
+    .ms-newcard { align-self: center; width: 100%; max-width: 480px; margin: 0 auto; overflow: hidden; border: 1px solid var(--ms-line); border-radius: 1.75rem; background: rgba(255,255,255,.035); }
+    .ms-cover { height: 6.5rem; background: radial-gradient(120% 170% at 0% 0%, hsl(var(--h) 72% 56% / .95), transparent 62%), radial-gradient(110% 160% at 100% 100%, hsl(var(--h2) 74% 44% / .95), transparent 66%), hsl(var(--h) 38% 13%); }
+    .ms-newbody { padding: 0 1.5rem 1.5rem; text-align: center; }
+    .ms-newbody .ms-av { margin: -44px auto .75rem; }
+    .ms-newbody h2 { margin: 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -.03em; }
+    .ms-newbody .handle { margin: .1rem 0 0; font-size: .875rem; color: var(--ms-mute); }
+    .ms-steps { margin: 1.1rem 0 1.1rem; padding: 0; list-style: none; text-align: left; font-size: .875rem; line-height: 1.5; color: var(--ms-mute); }
+    .ms-steps li { display: flex; gap: .65rem; padding: .35rem 0; }
+    .ms-steps svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: hsl(var(--h) 90% 76%); }
+    .ms-newbody .lede { margin: 1rem 0 1.1rem; font-size: .9rem; line-height: 1.55; color: var(--ms-mute); }
+    .ms-newbody textarea { resize: none; width: 100%; min-height: 6.5rem; box-sizing: border-box; border-radius: 1.1rem; }
+    .ms-newbody .ms-foot { padding: .35rem .25rem .6rem; }
+    .ms-newbody .ms-err { padding: 0 .25rem .6rem; text-align: left; }
+    .ms-newbody .btn { width: 100%; justify-content: center; padding-top: .8rem; padding-bottom: .8rem; }
+
+    /* loading: the shape of what is coming */
+    .ms-skel i { display: block; border-radius: 999px; background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.05) 75%) 0 0 / 220% 100%; animation: ms-shim 1.3s linear infinite; }
+    .ms-skel .row { display: flex; align-items: center; gap: .8rem; padding: .7rem .75rem; }
+    .ms-skel .c { flex: none; width: 48px; height: 48px; }
+    .ms-skel .l { flex: 1; display: flex; flex-direction: column; gap: .5rem; } .ms-skel .l i { height: .7rem; } .ms-skel .l i:first-child { width: 45%; height: .8rem; } .ms-skel .l i:last-child { width: 80%; }
+    .ms-skelb { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; }
+    .ms-skelb i { display: block; height: 2.4rem; border-radius: 1.25rem; background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.1) 50%, rgba(255,255,255,.05) 75%) 0 0 / 220% 100%; animation: ms-shim 1.3s linear infinite; }
+    .ms-skelb i:nth-child(odd) { width: 56%; } .ms-skelb i:nth-child(even) { width: 40%; align-self: flex-end; }
+    @keyframes ms-shim { to { background-position: -220% 0; } }
+
+    /* a phone shows one thing at a time: the list, or the conversation */
     @media (max-width: 759px) {
-      .ms { grid-template-columns: 1fr; border: 0; }
+      .ms { grid-template-columns: minmax(0, 1fr); }
       .ms[data-view="list"] .ms-main { display: none; }
       .ms[data-view="chat"] .ms-side { display: none; }
-      .ms-b { max-width: 86%; }
+      .ms-g { max-width: 86%; }
+      .ms-top h1 { font-size: 1.85rem; }
+      .ms-foot .hint { display: none; }
     }
     @media (min-width: 760px) { .ms-back { display: none !important; } }
+    @media (prefers-reduced-motion: reduce) { .ms-b.pop, .ms-skel i, .ms-skelb i { animation: none; } .ms-icon, .ms-send, .ms-item { transition: none; } }
   </style>
 </head>
 <body>
+  <div class="ms-bloom" aria-hidden="true"></div>
   <div id="ms" class="ms" data-view="list">
     <aside class="ms-side">
-      <div class="ms-bar">
+      <header class="ms-top">
         <a class="ms-icon" href="/" data-product-link="post" aria-label="Back to the dashboard">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         </a>
         <h1>Messages</h1>
+        <a class="ms-icon" href="/authors" aria-label="Find authors to follow" title="Find authors">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-1.5a4.5 4.5 0 0 0-4.5-4.5h-5A4.5 4.5 0 0 0 2 19.5V21"/><circle cx="9" cy="8" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+        </a>
+      </header>
+      <div id="msList" class="ms-list" aria-live="polite">
+        <div class="ms-skel" aria-hidden="true"><div class="row"><i class="c"></i><span class="l"><i></i><i></i></span></div><div class="row"><i class="c"></i><span class="l"><i></i><i></i></span></div><div class="row"><i class="c"></i><span class="l"><i></i><i></i></span></div></div>
       </div>
-      <div id="msList" class="ms-list" aria-live="polite"><p class="ms-note">Loading…</p></div>
     </aside>
 
-    <section class="ms-main">
-      <div id="msEmpty" class="ms-empty">Pick a chat on the left, or open the profile of someone you follow and press Message.</div>
+    <section id="msMain" class="ms-main">
+      <div id="msEmpty" class="ms-empty">
+        <div class="ms-art" aria-hidden="true"><i class="a"></i><i class="b"></i></div>
+        <h2>Your conversations</h2>
+        <p>Pick a chat on the left. To start a new one, follow an author and press Message on their profile.</p>
+        <a class="btn btn-white" href="/authors">Find authors to follow</a>
+      </div>
 
-      <!-- a new request: you follow them, and have not asked yet -->
-      <div id="msNew" hidden style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
-        <div class="ms-bar">
+      <!-- a request you are about to send: you follow them, and have not asked yet -->
+      <div id="msNew" class="ms-col" hidden>
+        <header class="ms-head">
           <button id="msNewBack" type="button" class="ms-icon ms-back" aria-label="Back to the chats">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
           </button>
-          <b>New request</b>
-        </div>
-        <div class="ms-new">
-          <div id="msNewAv" class="ms-av" aria-hidden="true"></div>
-          <h2 id="msNewName"></h2>
-          <p id="msNewText"></p>
-          <div id="msNewForm">
-            <textarea id="msNewIntro" class="field" maxlength="300" placeholder="Say hello (optional, up to 300 characters)"></textarea>
-            <p id="msNewErr" class="ms-err" role="alert" hidden></p>
-            <button id="msNewSend" type="button" class="btn btn-white w-full !py-3">Send request</button>
+          <b style="font-size:1.02rem">New request</b>
+        </header>
+        <div class="ms-newwrap">
+          <div class="ms-newcard">
+            <div class="ms-cover" aria-hidden="true"></div>
+            <div class="ms-newbody">
+              <span id="msNewAv" class="ms-av xl" aria-hidden="true"></span>
+              <h2 id="msNewName"></h2>
+              <p id="msNewHandle" class="handle"></p>
+              <div id="msNewForm">
+                <ul class="ms-steps">
+                  <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span>They get your request and decide whether to accept.</span></li>
+                  <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 9 9 0 0 1-3.2-.6L3.5 21l1.6-4.7A8.3 8.3 0 0 1 3.5 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z"/></svg><span>Until they do, you can send one message with it. Make it count.</span></li>
+                </ul>
+                <textarea id="msNewIntro" class="field" maxlength="300" placeholder="Say hello (optional)" aria-label="Your first message"></textarea>
+                <div class="ms-foot"><span class="hint">Plain text, no emoji yet.</span><span id="msNewCount">0 / 300</span></div>
+                <p id="msNewErr" class="ms-err" role="alert" hidden></p>
+                <button id="msNewSend" type="button" class="btn btn-white">Send request</button>
+              </div>
+              <div id="msNewFollow" hidden>
+                <p id="msNewText" class="lede"></p>
+                <a id="msNewLink" class="btn btn-white" href="#">Open the profile</a>
+              </div>
+            </div>
           </div>
-          <div id="msNewFollow" hidden><a id="msNewLink" class="btn btn-white w-full !py-3" href="#">Open the profile</a></div>
         </div>
       </div>
 
-      <!-- an open chat -->
-      <div id="msChat" hidden style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
-        <div class="ms-bar">
+      <!-- an open conversation -->
+      <div id="msChat" class="ms-col" hidden>
+        <header class="ms-head">
           <button id="msBack" type="button" class="ms-icon ms-back" aria-label="Back to the chats">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
           </button>
-          <a id="msHead" class="ms-head" href="#"><span id="msHeadAv" class="ms-av sm" aria-hidden="true"></span><span class="min-w-0"><b id="msHeadName"></b><small id="msHeadHandle"></small></span></a>
+          <a id="msHead" class="ms-peer" href="#"><span id="msHeadAv" class="ms-av sm" aria-hidden="true"></span><span><b id="msHeadName"></b><small id="msHeadHandle"></small></span></a>
           <button id="msMenuBtn" type="button" class="ms-icon" aria-label="More" aria-haspopup="true" aria-expanded="false">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
           </button>
           <div id="msMenu" class="ms-menu" hidden>
-            <button id="msBlock" type="button" class="danger">Block</button>
-            <button id="msReport" type="button">Report</button>
+            <button id="msBlock" type="button" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span id="msBlockText">Block</span></button>
+            <button id="msReport" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg><span>Report</span></button>
           </div>
+        </header>
+        <div id="msBanner" hidden></div>
+        <div class="ms-scroll">
+          <div id="msThread" class="ms-thread" aria-live="polite"></div>
+          <button id="msJump" type="button" class="ms-jump" hidden aria-label="Jump to the newest message">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg><span id="msJumpText">New messages</span>
+          </button>
         </div>
-        <div id="msBanner" class="ms-banner" hidden></div>
-        <div id="msThread" class="ms-thread" aria-live="polite"></div>
         <p id="msErr" class="ms-err" role="alert" hidden></p>
         <form id="msForm" class="ms-form" autocomplete="off">
-          <textarea id="msText" rows="1" maxlength="1000" placeholder="Message" aria-label="Message"></textarea>
-          <button id="msSend" type="submit" class="btn btn-white">Send</button>
+          <div class="ms-box">
+            <textarea id="msText" rows="1" maxlength="1000" placeholder="Message" aria-label="Message"></textarea>
+            <button id="msSend" type="submit" class="ms-send" disabled aria-label="Send">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+          <div class="ms-foot"><span id="msHint" class="hint"></span><span id="msCount"></span></div>
         </form>
       </div>
     </section>
@@ -167,6 +308,6 @@
   </dialog>
 
   <script src="/assets/vane.js?v=d1171b2f62"></script>
-  <script src="/assets/messages.js?v=6c99a374cb"></script>
+  <script src="/assets/messages.js?v=f41d489926"></script>
 </body>
 </html>
