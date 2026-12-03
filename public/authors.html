@@ -25,6 +25,7 @@
     .au-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 1.25rem .9rem 1.1rem; text-align: center;
       border: 1px solid rgba(255,255,255,.09); border-radius: 1.25rem; background: rgba(255,255,255,.035); transition: background .15s, border-color .15s; }
     .au-card:hover { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
+    .au-card > div { display: flex; flex-direction: column; align-items: center; gap: .35rem; max-width: 100%; }
     .au-link { position: absolute; inset: 0; border-radius: inherit; }
     .au-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     .au-av { width: 72px; height: 72px; border-radius: 9999px; object-fit: cover; background: rgba(255,255,255,.1); flex: none; }
@@ -41,6 +42,11 @@
     .au-star:hover .au-tip, .au-star:focus .au-tip, .au-star:focus-within .au-tip { opacity: 1; visibility: visible; }
     .au-tip a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
     .au-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .au-week { max-width: 34rem; }
+    .au-week .au-card { flex-direction: row; align-items: center; gap: 1rem; padding: 1.1rem 1.25rem; text-align: left; }
+    .au-week .au-card > div { min-width: 0; align-items: flex-start; }
+    .au-week .au-name { margin-top: 0; }
+    .au-week .au-bio { -webkit-line-clamp: 2; }
   </style>
 </head>
 
@@ -56,6 +62,11 @@
       <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Authors</h1>
       <p class="mt-2 max-w-2xl text-sm text-white/55 sm:text-base">People who share their work through Vane. Pick a topic, or search by name.</p>
 
+      <section id="week" class="mt-6" hidden aria-labelledby="weekT">
+        <h2 id="weekT" class="mb-2 text-xs font-medium uppercase tracking-wider text-white/45">Author of the week</h2>
+        <div id="weekCard" class="au-week"></div>
+      </section>
+
       <div class="mt-6 flex flex-col gap-4">
         <input id="q" class="field w-full sm:max-w-sm" type="search" placeholder="Search by name…" autocomplete="off" maxlength="60" aria-label="Search authors" />
         <div id="filters" class="au-chips" role="group" aria-label="Filters">
@@ -70,6 +81,6 @@
       <noscript><p class="mt-8 text-sm text-white/55">The authors list needs JavaScript. You can also open any profile at vaneapp.dev/@name.</p></noscript>
     </main>
   </div>
-  <script src="/assets/authors.js?v=2916a90a84"></script>
+  <script src="/assets/authors.js?v=81c7f67fbb"></script>
 </body>
 </html>

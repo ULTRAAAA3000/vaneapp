@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -1297,6 +1297,7 @@
   function topicName(it, id) { for (var i = 0; i < it.topics.length; i++) { if (it.topics[i].id === id) return it.topics[i].label; } return id; }
   VIEWS.profiles = function (seq) {
     show(seq, title('Profiles', 'Every public profile. Open one to look at its page and links, give the check mark, pin it to the first places or hide it.') +
+      '<div id="profilesWeek"><div class="skeleton mb-4 h-20"></div></div>' +
       '<div id="profilesQueue"><div class="skeleton mb-4 h-32"></div></div>' +
       '<div id="profilesHead"><div class="skeleton h-24"></div></div>' +
       '<div class="glass-d rounded-3xl p-5 sm:p-6"><input id="profilesQ" class="field mb-4 max-w-md" type="search" placeholder="Search by handle, name or e-mail…" value="' + esc(S.profQ) + '" autocomplete="off" />' +
@@ -1305,6 +1306,7 @@
     $('profilesQ').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { S.profQ = e.target.value.trim(); S.profPage = 1; loadProfiles(seq); }, 250); });
     loadProfiles(seq);
     loadQueue(seq);
+    loadWeek(seq);
   };
   // applications and reports waiting for a decision (above the profiles)
   function proofLinks(a) {
@@ -1377,6 +1379,26 @@
       openProfile(hit.userId);
     });
   }
+  // "Author of the week": the switch, and who is picked (the pick is made from a profile's drawer)
+  function loadWeek(seq) {
+    call('GET', '/api/admin/author-week').then(function (r) {
+      if (!alive(seq)) return;
+      var box = $('profilesWeek');
+      if (!box) return;
+      if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
+      var d = r.data;
+      S.week = d;
+      var who = d.author ? '<b>' + esc(d.author.name) + '</b> <span class="text-white/45">@' + esc(d.author.handle) + '</span>' + (d.enabled && !d.live ? ' ' + tag('not shown: the profile is not live', 'warn') : '') +
+        ' <button type="button" class="ml-2 text-xs text-white/50 underline underline-offset-2 hover:text-white" data-act="week-clear">Remove</button>' : '<span class="text-white/45">Nobody is picked. Open a profile below and press “Make author of the week”.</span>';
+      box.innerHTML = card('Author of the week',
+        '<div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm">' + who + '</div>' +
+        '<div class="mt-1 text-xs text-white/40">Shown at the top of the Authors page. You pick the author by hand, nothing changes by itself. The plan is to switch it on at 10–12 authors; the page has ' + num(d.liveAuthors) + ' now.</div></div>' +
+        '<button type="button" class="switch shrink-0" role="switch" data-act="week-toggle" aria-checked="' + d.enabled + '" aria-label="Author of the week"></button></div>', '', 'mb-4');
+    });
+  }
+  function saveWeek(body, okText) {
+    call('PUT', '/api/admin/author-week', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); loadWeek(S.seq); });
+  }
   function openProfile(id) {
     var p = S.profiles[id];
     if (!p) return;
@@ -1405,6 +1427,8 @@
           field('profPinRank', 'Place (0 = first)', p.pinRank, { type: 'number', cls: 'w-32', attrs: 'min="0" max="999"' }) +
           '<button type="button" class="btn btn-white btn-sm" data-act="prof-pin" data-id="' + esc(p.userId) + '">' + (p.pinned ? 'Update the pin' : 'Pin') + '</button>' +
           (p.pinned ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-unpin" data-id="' + esc(p.userId) + '">Take the pin off</button>' : '') + '</div></div>' +
+        '<div class="flex items-center justify-between gap-3"><div><div class="font-medium">Author of the week</div><div class="text-xs text-white/45">Shows this author at the top of the Authors page, once the feature is switched on in the card above.</div></div>' +
+          '<button type="button" class="btn btn-white btn-sm shrink-0" data-act="week-set" data-id="' + esc(p.userId) + '">Make author of the week</button></div>' +
         '<div><label class="lbl" for="profNote">Your note (nobody else sees it)</label><textarea id="profNote" class="field" rows="3" maxlength="500" data-act="prof-note" data-id="' + esc(p.userId) + '">' + esc(p.note) + '</textarea></div>' +
       '</div>'
     );
@@ -1466,6 +1490,9 @@
       saveProfile(el.dataset.id, { pinned: true, pinDays: pinDays || null, pinRank: pinRank });
     }
     else if (a === 'prof-unpin') saveProfile(el.dataset.id, { pinned: false });
+    else if (a === 'week-toggle') saveWeek({ enabled: el.getAttribute('aria-checked') !== 'true' }, el.getAttribute('aria-checked') !== 'true' ? 'Author of the week is on.' : 'Author of the week is off.');
+    else if (a === 'week-clear') saveWeek({ userId: null }, 'Removed.');
+    else if (a === 'week-set') saveWeek({ userId: el.dataset.id }, S.week && S.week.enabled ? 'Done. The Authors page shows this author now.' : 'Picked. It shows only once you switch “Author of the week” on.');
     else if (a === 'prof-find') { closeDrawer(); openProfileByHandle(el.dataset.handle); }
     else if (a === 'app-approve') openApprove(el.dataset.id);
     else if (a === 'app-reject') openReject(el.dataset.id);
