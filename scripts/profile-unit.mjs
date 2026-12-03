@@ -52,7 +52,7 @@ console.log('\nThe public page, Threads / X layout');
   check('a sticky top bar with the name and a way back', /class="top"/.test(html) && /class="back"/.test(html));
   check('the bio keeps its line breaks', /white-space:pre-wrap/.test(html) && html.includes('Builds things.\nSecond line.'));
   check('links are blue rows with an icon, opened safely', /class="lnk"[^>]*rel="noopener noreferrer ugc nofollow"/.test(html) && /<svg/.test(html.slice(html.indexOf('class="lnk"'))) && html.includes('My site'));
-  check('similar authors are a list of rows with a View button', /class="row" href="\/@anna"/.test(html) && /class="pill">View</.test(html));
+  check('similar authors are small cards: one link to the profile, the name inside', /class="sc"><a class="sl" href="\/@anna"/.test(html) && /<b>Anna/.test(html));
   check('a call to action to create your own', /login\?mode=register/.test(html));
   check('search engines get the canonical address and the profile data', /rel="canonical" href="https:\/\/vaneapp\.dev\/@artem"/.test(html) && /"@type":"ProfilePage"/.test(html) && /og:type" content="profile"/.test(html));
 
