@@ -246,7 +246,7 @@ export const handleTestChannel: PagesFunction<Env, 'id'> = async ({ request, env
   const sent = await sendTelegramPost(
     creds.botToken,
     creds.chatId,
-    '✅ Vane is connected. Posts you schedule to this channel will appear here.',
+    '✅ Vane is connected to this channel.\n\nThis is a test message, you can delete it. The posts you schedule in Vane will appear here.',
   );
   if (!sent.ok) return fail(502, sent.error);
   return json({ ok: true, messageId: sent.messageId });

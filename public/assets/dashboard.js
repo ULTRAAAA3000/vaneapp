@@ -495,8 +495,8 @@
     $('qRetry').classList.toggle('hidden', !expired);
     $('qReset').classList.toggle('hidden', ready);
     $('qCodeCopy').disabled = !verifying;
-    if (verifying) { $('qWaitText').textContent = 'Waiting for your message…'; $('qWaitText').className = ''; }
-    if (ready) { $('qWaitText').textContent = '✓ Code received. The channel is confirmed.'; $('qWaitText').className = 'font-medium text-emerald-300'; $('qTimer').textContent = ''; }
+    if (verifying) { $('qWaitText').textContent = 'Waiting for the code to appear in your channel…'; $('qWaitText').className = ''; }
+    if (ready) { $('qWaitText').textContent = '✓ Code received. The channel is confirmed: name it below and press Connect channel.'; $('qWaitText').className = 'font-medium text-emerald-300'; $('qTimer').textContent = ''; }
     if (expired) { $('qWaitText').textContent = 'This code expired.'; $('qWaitText').className = 'text-amber-300'; $('qTimer').textContent = ''; }
   }
 
@@ -536,10 +536,10 @@
     e.preventDefault();
     hideErr($('qErr'));
     var chat = $('qChat').value.trim();
-    if (!chat) return showErr($('qErr'), $('qForm'), 'Enter your channel @username (or a t.me link).');
+    if (!chat) return showErr($('qErr'), $('qForm'), 'Type your channel\'s @username first, for example @mychannel.');
     $('qCheck').disabled = true; $('qCheckSpin').classList.remove('hidden'); $('qCheckLabel').textContent = 'Checking…';
     var r = await Vane.api('POST', '/api/channels/quick/start', { chat: chat });
-    $('qCheckSpin').classList.add('hidden'); $('qCheckLabel').textContent = 'Check access';
+    $('qCheckSpin').classList.add('hidden'); $('qCheckLabel').textContent = 'Check channel';
     if (!r.ok) { $('qCheck').disabled = false; return showErr($('qErr'), $('qForm'), r.error); }
 
     Q.id = r.data.verificationId; Q.code = r.data.code; Q.expiresAt = r.data.expiresAt;
@@ -564,7 +564,7 @@
     }
     var title = r.data.telegram && r.data.telegram.chatTitle;
     closeConnect();
-    Vane.toast('ok', 'Connected' + (title ? ' to ' + title : '') + '. Send a test message to try it.');
+    Vane.toast('ok', 'Connected' + (title ? ' to ' + title : '') + '. Press “Send test” next to the channel to see a test message there.');
     S.selected.add(r.data.channel.id);
     await loadChannels();
     renderAll();
@@ -594,7 +594,7 @@
     if (!r.ok) return showErr($('cErr'), $('connectForm'), r.error);
     var title = r.data.telegram && r.data.telegram.chatTitle;
     closeConnect();
-    Vane.toast('ok', 'Connected' + (title ? ' to ' + title : '') + '. Send a test message to try it.');
+    Vane.toast('ok', 'Connected' + (title ? ' to ' + title : '') + '. Press “Send test” next to the channel to see a test message there.');
     S.selected.add(r.data.channel.id);
     await loadChannels();
     renderAll();
