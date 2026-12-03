@@ -25,7 +25,7 @@ for (const f of pages) {
   const clash = [...mine].filter((id) => new RegExp(`\\bid="${id}"`).test(html));
   check(`${f} has no element with an id of the board (${clash.join(', ') || 'none'})`, clash.length === 0);
 }
-check('the board looks its elements up inside its own dialog, not on the whole page', /function \$\(id\)\s*\{\s*return dlg\.querySelector\(/.test(js) && !/document\.getElementById\(/.test(js));
+check('the board looks its elements up inside its own block, not on the whole page (the page itself is only asked for #app, to place the block)', /function \$\(id\)\s*\{\s*return box\.querySelector\(/.test(js) && !/document\.getElementById\((?!'app')/.test(js));
 check('the board is loaded by the dashboard', pages.includes('public/app.html'));
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

@@ -70,7 +70,7 @@ a{color:inherit}
 .head{position:relative;padding:0 1rem}
 .avatar{display:block;width:96px;height:96px;margin-top:-48px;border-radius:50%;border:4px solid #0a0a0b;object-fit:cover;background:#2a2d33}
 .avatar.ph{display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:700;color:#8b98a5}
-.act{position:absolute;right:1rem;top:.75rem}
+.act{position:absolute;right:1rem;top:.75rem;display:flex;align-items:center;gap:.5rem}.btn[hidden]{display:none}
 .btn{display:inline-block;font-size:.9375rem;font-weight:700;color:#0f1419;background:#eff3f4;border:1px solid #eff3f4;border-radius:999px;padding:.45rem 1.1rem;text-decoration:none;cursor:pointer}.btn:hover{background:#d7dbdc}
 .btn.on{color:#eff3f4;background:transparent;border-color:#536471}.btn.on:hover{background:rgba(239,243,244,.1)}
 h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -99,7 +99,7 @@ footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#7176
 <div class="cover" style="${o.background ? `background-image:url('${esc(o.background)}')` : ''}" role="img" aria-label=""></div>
 <article class="head">
 ${o.avatar ? `<img class="avatar" src="${esc(o.avatar)}" alt="" referrerpolicy="no-referrer" />` : `<div class="avatar ph" aria-hidden="true">${initial}</div>`}
-<div class="act"><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
+<div class="act"><a id="mbtn" class="btn" href="${esc(o.site)}/messages?to=${esc(o.handle)}" hidden>Message</a><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
 <h1>${esc(shown)}${badge}</h1>
 <p class="handle">@${esc(o.handle)}</p>
 ${o.bio ? `<p class="bio">${esc(o.bio)}</p>` : ''}
