@@ -306,6 +306,7 @@ console.log('\nThe public page: Follow / Unfollow and the Message button');
   const js = read('public/assets/follow.js');
   check('follow.js says Unfollow (not Following) and shows Message only to followers', /Unfollow/.test(js) && /mbtn/.test(js));
   check('follow.js checks the chat is switched on before showing Message', /api\/messages\/unread/.test(js));
+  check('the button is hidden only for a chat that is off on purpose, not for one still waiting for its database update', /module_disabled/.test(js) && /not_in_beta/.test(js) && /r\.status === 403/.test(js) && !/chatOn = r\.status === 200 && /.test(js));
 }
 
 console.log('\nThe pages');
