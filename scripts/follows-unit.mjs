@@ -104,6 +104,18 @@ console.log('\nFollowing and unfollowing');
   check('you can still unfollow a profile that went offline', (await put(env, 'cleo', false, 'u2')).status === 200 && db.prepare('SELECT COUNT(*) AS n FROM profile_follows WHERE follower_id = ?').get('u2').n === 0);
 }
 
+console.log('\nThe own channel of a page is not a connection');
+{
+  const { env, db } = make();
+  db.prepare('INSERT INTO users (id, email) VALUES (?, ?)').run('u6', 'u6@example.com');
+  db.prepare('INSERT INTO profiles (user_id, handle, name, enabled) VALUES (?, ?, ?, 1)').run('u6', 'vera', 'VERA');
+  db.prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active) VALUES ('c-u6', 'u6', 'vane', '@vera', '{}', 1)`).run();
+  check('a profile that has only the channel for posting to its own page is not live: it cannot be followed', (await put(env, 'vera', true, 'u2')).status === 404);
+  db.prepare('INSERT INTO profile_follows (follower_id, followee_id) VALUES (?, ?)').run('u6', 'u1');
+  check('and as a follower it is not counted or listed', (await follows.followerCount(env, 'u1')) === 0 && (await get(env, '?type=followers', 'u1')).data.people.length === 0);
+  check('the Authors list uses the same rule', /c\.is_active = 1 AND c\.type != 'vane'/.test(read('functions/api/lib/authors.ts')));
+}
+
 console.log('\nThe Follow button: who is looking');
 {
   const { env } = make();

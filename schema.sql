@@ -37,13 +37,14 @@ CREATE TABLE IF NOT EXISTS oauth_identities (
 CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_identities(user_id);
 
 -- ───────────────────────── Channels ─────────────────────────
--- One row = one connected destination (Telegram chat, Bluesky / Mastodon / Threads account, X account, LinkedIn profile, webhook URL)
+-- One row = one connected destination (Telegram chat, Bluesky / Mastodon / Threads account, X account, LinkedIn profile, webhook URL).
+-- 'vane' is the author's own public profile: made for you when the profile is switched on, nothing is sent anywhere (see lib/profileposts.ts).
 -- A database created before 'bluesky' existed has the older CHECK: run `npm run db:migrate:networks` once (see migrations/).
 CREATE TABLE IF NOT EXISTS channels (
   id           TEXT    PRIMARY KEY,                         -- uuid
   user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type         TEXT    NOT NULL
-               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode')),
+               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane')),
   name         TEXT    NOT NULL,                            -- display label, e.g. "@vane_dev"
   credentials  TEXT    NOT NULL,                            -- JSON, encrypted at app level (tokens, chat_id, url, secret)
   is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -1358,3 +1359,21 @@ CREATE TABLE IF NOT EXISTS chat_reports (
   resolved_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_chat_reports_open ON chat_reports(resolved_at, created_at);
+
+-- ───────────────────────── Profile posts: likes ─────────────────────────
+-- A post of a public profile is an ordinary `posts` row whose channel has type 'vane'; it shows on /@handle once its status is 'sent'.
+-- A like on it (any signed-in account may like). Deleting the post or the account removes its likes.
+CREATE TABLE IF NOT EXISTS profile_post_likes (
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (post_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
+
+-- Whether the "Liked" tab of a profile is public. No row = public; the owner always sees their own.
+CREATE TABLE IF NOT EXISTS profile_feed_prefs (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  show_liked  INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
+  updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

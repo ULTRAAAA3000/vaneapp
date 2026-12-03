@@ -178,6 +178,7 @@
     $('eName').value = p.name || '';
     $('eHandle').value = p.handle || '';
     $('eBio').value = p.bio || '';
+    $('eShowLiked').checked = p.showLiked !== false;
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
     renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
@@ -232,11 +233,12 @@
       backgroundKey: draft.bgKey,
       links: links,
       enabled: $('eEnabled').checked,
+      showLiked: $('eShowLiked').checked,
     });
     btn.disabled = false; btn.textContent = 'Save';
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }
     S.p = r.data.profile; S.hasChannel = !!r.data.hasChannel;
-    closeEditor(); render(); loadPromo();
+    closeEditor(); render(); loadPromo(); loadFeed(true);
     if (S.followers === null) loadFollowers();
     Vane.toast('ok', 'Saved.');
   }
@@ -393,6 +395,64 @@
   }
   function closeMenu() { $('moreMenu').hidden = true; $('moreBtn').setAttribute('aria-expanded', 'false'); }
 
+  // ───────────────────────── posts and likes ─────────────────────────
+  // The same JSON a mini-feed would use: GET /api/feed?handle=…&tab=posts|liked. A like is POST /api/profile/like.
+  var F = { tab: 'posts', next: null, busy: false };
+  var HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
+  var fmtDate = function (t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  function linkify(text) {
+    return text.split(/(https?:\/\/[^\s<>"']+)/g).map(function (part, i) {
+      if (i % 2 === 0) return esc(part);
+      var m = /^(.*?)([.,;:!?)\]]*)$/.exec(part), ok = false;
+      try { ok = new URL(m[1]).protocol === 'https:'; } catch (x) { /* not a link */ }
+      return ok ? '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener noreferrer nofollow" style="color:#1d9bf0">' + esc(m[1]) + '</a>' + esc(m[2]) : esc(part);
+    }).join('');
+  }
+  function postHtml(p) {
+    var who = p.name || '@' + p.handle;
+    var av = p.avatarUrl ? '<span class="pf-pav" style="background-image:url(' + esc(p.avatarUrl) + ')"></span>' : '<span class="pf-pav">' + esc(who.replace(/^@/, '').charAt(0).toUpperCase()) + '</span>';
+    return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="/@' + esc(p.handle) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
+      '<p class="pf-txt">' + linkify(p.content) + '</p>' + (p.imageUrl ? '<img class="pf-pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" />' : '') +
+      '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button></div></article>';
+  }
+  async function loadFeed(reset) {
+    if (!S.p || !S.p.handle || F.busy) { if (S.p && !S.p.handle) { $('feed').innerHTML = '<p class="pf-none">Pick a handle first (Edit profile), then you can publish posts to your page.</p>'; $('feedMore').hidden = true; } return; }
+    F.busy = true;
+    if (reset) { F.next = null; $('feed').innerHTML = '<p class="pf-none">Loading…</p>'; }
+    var r = await Vane.api('GET', '/api/feed?handle=' + encodeURIComponent(S.p.handle) + '&tab=' + F.tab + (!reset && F.next ? '&before=' + encodeURIComponent(F.next) : ''));
+    F.busy = false;
+    var box = $('feed');
+    if (!r.ok) { box.innerHTML = '<p class="pf-none">' + esc(r.error || 'Could not load the posts.') + '</p>'; $('feedMore').hidden = true; return; }
+    var html = r.data.posts.map(postHtml).join('');
+    if (reset) box.innerHTML = html || '<p class="pf-none">' + (F.tab === 'liked' ? 'Nothing liked yet. Open an author’s page and tap the heart under a post.' : 'No posts yet. In Vane Post, choose <b>@' + esc(S.p.handle) + '</b> among the channels and publish.') + '</p>';
+    else box.insertAdjacentHTML('beforeend', html);
+    F.next = r.data.next; $('feedMore').hidden = !F.next;
+    var hint = $('feedHint');
+    hint.hidden = !(F.tab === 'posts' && !isLive(S.p));
+    if (!hint.hidden) hint.textContent = 'Your posts are saved, but your public page is not live yet: switch it on and keep at least one channel connected, and they appear on it.';
+  }
+  function setTab(tab) {
+    F.tab = tab;
+    $('tabPosts').setAttribute('aria-selected', String(tab === 'posts'));
+    $('tabLiked').setAttribute('aria-selected', String(tab === 'liked'));
+    loadFeed(true);
+  }
+  $('tabPosts').addEventListener('click', function () { setTab('posts'); });
+  $('tabLiked').addEventListener('click', function () { setTab('liked'); });
+  $('feedMore').addEventListener('click', function () { loadFeed(false); });
+  $('feed').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-act="like"]');
+    if (!b) return;
+    var art = b.closest('.pf-post'), want = b.getAttribute('aria-pressed') !== 'true';
+    b.disabled = true;
+    var r = await Vane.api('POST', '/api/profile/like', { postId: art.getAttribute('data-id'), liked: want });
+    b.disabled = false;
+    if (!r.ok) { Vane.toast('err', r.error || 'Could not save the like.'); return; }
+    b.classList.toggle('on', r.data.liked); b.setAttribute('aria-pressed', String(r.data.liked)); b.setAttribute('aria-label', r.data.liked ? 'Remove your like' : 'Like');
+    b.querySelector('.n').textContent = r.data.count > 0 ? r.data.count : '';
+    if (F.tab === 'liked' && !r.data.liked) art.remove();   // taken back: it leaves the Liked tab
+  });
+
   // ───────────────────────── wiring ─────────────────────────
   $('editBtn').addEventListener('click', function () { openEditor(); });
   $('editClose').addEventListener('click', closeEditor);
@@ -500,6 +560,7 @@
     render();
     loadPromo();
     if (S.p.handle) loadFollowers();
+    loadFeed(true);
     if (location.hash === '#edit') openEditor();
   }
   boot();

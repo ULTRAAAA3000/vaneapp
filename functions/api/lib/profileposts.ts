@@ -1,0 +1,248 @@
+/**
+ * Profile posts: a post published to the author's own public profile (vaneapp.dev/@handle), and likes on such posts.
+ *
+ * How it fits together (documentation/PROFILE_POSTS.md):
+ *  - When a profile is switched on, the account gets a channel of type 'vane' (named @handle). It shows in the composer like any other channel,
+ *    so scheduling, the queue, "post now", media, limits and analytics all work unchanged.
+ *  - The cron worker "delivers" such a post by marking it sent: nothing leaves Vane. The post row IS the profile post.
+ *  - A profile post is public when its row is sent, its channel is type 'vane' and its author's profile is live (switched on, has a real
+ *    channel, not hidden by the admin). The same rule serves the profile page, the JSON feed and the Liked tab.
+ *  - The feed queries are shaped so a mini-feed on the landing page is one call: latestPosts(env, { limit }).
+ */
+import type { Env } from '../../../types';
+import { siteOf } from './hosts';
+import { NOT_HIDDEN } from './profilepromo';
+
+export const VANE_TYPE = 'vane';
+/** Characters of one profile post. */
+export const POST_LIMIT = 1000;
+export const PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 30;
+
+/** A profile is live when switched on and the author has a real channel (the 'vane' channel itself does not count). `p` = profiles. */
+export const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane')`;
+
+const isMissing = (err: unknown): boolean => /no such table|no such column/i.test(err instanceof Error ? err.message : '');
+
+/** True when the database has not had migrations/0013-profile-posts.sql applied yet (no likes table). */
+export const featureMissing = isMissing;
+
+// ───────────────────────── the channel ─────────────────────────
+
+/**
+ * Keeps the 'vane' channel in step with the profile: on while the profile is live, off otherwise (the row stays, so old posts come back
+ * when the profile is switched on again). Returns the channel id, or null when there is none (a database without the migration refuses the type:
+ * the profile itself keeps working, only profile posts are unavailable).
+ */
+export async function syncProfileChannel(env: Env, userId: string, handle: string, live: boolean): Promise<string | null> {
+  try {
+    const row = await env.DB.prepare(`SELECT id FROM channels WHERE user_id = ?1 AND type = 'vane' LIMIT 1`).bind(userId).first<{ id: string }>();
+    const name = `@${handle}`;
+    if (row) {
+      await env.DB.prepare(`UPDATE channels SET name = ?2, is_active = ?3, updated_at = unixepoch() WHERE id = ?1`).bind(row.id, name, live ? 1 : 0).run();
+      return row.id;
+    }
+    if (!live) return null;
+    const id = crypto.randomUUID();
+    await env.DB
+      .prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active) VALUES (?1, ?2, 'vane', ?3, '{}', 1)`)
+      .bind(id, userId, name)
+      .run();
+    return id;
+  } catch (err) {
+    console.error('profile channel not synced', err instanceof Error ? err.message : 'unknown');
+    return null;
+  }
+}
+
+// ───────────────────────── media ─────────────────────────
+
+const OWN_IMAGE = /^\/api\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp)$/;
+
+/** A picture a profile post may carry: an image from Vane's own library. Anything else would let a post load a visitor's browser from a third-party address. */
+export function isOwnImageUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && siteOf(u.hostname) !== 'other' && OWN_IMAGE.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+// ───────────────────────── reading the feed ─────────────────────────
+
+export interface FeedPost {
+  id: string;
+  handle: string;
+  name: string;
+  avatarKey: string | null;
+  content: string;
+  image: string | null;
+  sentAt: number;
+  likes: number;
+}
+
+interface Row { id: string; content: string; media_keys: string; sent_at: number; handle: string; name: string; avatar_key: string | null; likes: number; cur: number }
+
+const SELECT = `SELECT po.id, po.content, po.media_keys, po.sent_at, p.handle, p.name, p.avatar_key,
+       (SELECT COUNT(*) FROM profile_post_likes lk WHERE lk.post_id = po.id) AS likes`;
+
+function imageOf(mediaKeys: string): string | null {
+  try {
+    const first = (JSON.parse(mediaKeys) as unknown[])[0];
+    return isOwnImageUrl(first) ? first : null;
+  } catch {
+    return null;
+  }
+}
+
+const toPost = (r: Row): FeedPost => ({ id: r.id, handle: r.handle, name: r.name, avatarKey: r.avatar_key, content: r.content, image: imageOf(r.media_keys), sentAt: r.sent_at, likes: r.likes });
+
+export interface Page { posts: FeedPost[]; next: string | null }
+
+const CURSOR = /^(\d{1,12})_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const clampLimit = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(n))) : PAGE_SIZE);
+
+function paged(rows: Row[], limit: number): Page {
+  const more = rows.length > limit;
+  const shown = more ? rows.slice(0, limit) : rows;
+  const last = shown[shown.length - 1];
+  return { posts: shown.map(toPost), next: more && last ? `${last.cur}_${last.id}` : null };
+}
+
+/** The public posts of one profile, newest first. `before` is the `next` of the previous page. The caller has already checked the profile is live. */
+export async function profilePosts(env: Env, userId: string, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+  const limit = clampLimit(o.limit);
+  const c = o.before ? CURSOR.exec(o.before) : null;
+  const args: unknown[] = [userId];
+  let cursor = '';
+  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (po.sent_at < ?2 OR (po.sent_at = ?2 AND po.id < ?3))'; }
+  const { results } = await env.DB
+    .prepare(
+      `${SELECT}, po.sent_at AS cur
+         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.user_id = ?1 AND po.status = 'sent' ${cursor}
+        ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
+    )
+    .bind(...args)
+    .all<Row>();
+  return paged(results, limit);
+}
+
+/** What one person liked, newest like first. Posts whose author is no longer live are left out. */
+export async function likedPosts(env: Env, userId: string, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+  const limit = clampLimit(o.limit);
+  const c = o.before ? CURSOR.exec(o.before) : null;
+  const args: unknown[] = [userId];
+  let cursor = '';
+  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (l.created_at < ?2 OR (l.created_at = ?2 AND l.post_id < ?3))'; }
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `${SELECT}, l.created_at AS cur
+         FROM profile_post_likes l JOIN posts po ON po.id = l.post_id AND po.status = 'sent'
+         JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE l.user_id = ?1 AND ${LIVE} ${hidden} ${cursor}
+        ORDER BY l.created_at DESC, l.post_id DESC LIMIT ${limit + 1}`,
+    )
+    .bind(...args)
+    .all<Row>();
+  let results: Row[];
+  try { results = (await run(`AND ${NOT_HIDDEN}`)).results; } catch (err) { if (!/profile_promos/.test(String(err))) throw err; results = (await run('')).results; }
+  return paged(results, limit);
+}
+
+/**
+ * The newest public posts of every live profile (hidden ones left out). This is the call a mini-feed on the landing page makes.
+ * Posts with no text and no picture never reach it.
+ */
+export async function latestPosts(env: Env, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+  const limit = clampLimit(o.limit);
+  const c = o.before ? CURSOR.exec(o.before) : null;
+  const args: unknown[] = [];
+  let cursor = '';
+  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (po.sent_at < ?1 OR (po.sent_at = ?1 AND po.id < ?2))'; }
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `${SELECT}, po.sent_at AS cur
+         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.status = 'sent' AND ${LIVE} ${hidden} ${cursor}
+        ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
+    )
+    .bind(...args)
+    .all<Row>();
+  let results: Row[];
+  try { results = (await run(`AND ${NOT_HIDDEN}`)).results; } catch (err) { if (!/profile_promos/.test(String(err))) throw err; results = (await run('')).results; }
+  return paged(results, limit);
+}
+
+// ───────────────────────── likes ─────────────────────────
+
+export async function likedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  if (!ids.length) return new Set();
+  const { results } = await env.DB
+    .prepare(`SELECT post_id FROM profile_post_likes WHERE user_id = ?1 AND post_id IN (${ids.map((_, i) => `?${i + 2}`).join(',')})`)
+    .bind(viewerId, ...ids)
+    .all<{ post_id: string }>();
+  return new Set(results.map((r) => r.post_id));
+}
+
+export async function likeCounts(env: Env, postIds: string[]): Promise<Record<string, number>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  const out: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
+  if (!ids.length) return out;
+  const { results } = await env.DB
+    .prepare(`SELECT post_id, COUNT(*) AS n FROM profile_post_likes WHERE post_id IN (${ids.map((_, i) => `?${i + 1}`).join(',')}) GROUP BY post_id`)
+    .bind(...ids)
+    .all<{ post_id: string; n: number }>();
+  for (const r of results) out[r.post_id] = r.n;
+  return out;
+}
+
+export type LikeResult = { ok: true; liked: boolean; count: number } | { ok: false; status: 404; error: string };
+
+/** Only a post that is public right now can be liked; taking a like back always works (so nothing stays stuck on a post that went private). */
+export async function setLike(env: Env, userId: string, postId: string, liked: boolean): Promise<LikeResult> {
+  if (liked) {
+    const run = (hidden: string) => env.DB
+      .prepare(
+        `SELECT po.id FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+          WHERE po.id = ?1 AND po.status = 'sent' AND ${LIVE} ${hidden}`,
+      )
+      .bind(postId)
+      .first<{ id: string }>();
+    let post: { id: string } | null;
+    try { post = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; post = await run(''); }
+    if (!post) return { ok: false, status: 404, error: 'This post is not available.' };
+    await env.DB.prepare('INSERT OR IGNORE INTO profile_post_likes (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
+  } else {
+    await env.DB.prepare('DELETE FROM profile_post_likes WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
+  }
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM profile_post_likes WHERE post_id = ?1').bind(postId).first<{ n: number }>();
+  return { ok: true, liked, count: n?.n ?? 0 };
+}
+
+// ───────────────────────── "Liked" tab privacy ─────────────────────────
+
+/** No row (or no table yet) = the Liked tab is public. */
+export async function showLiked(env: Env, userId: string): Promise<boolean> {
+  try {
+    const r = await env.DB.prepare('SELECT show_liked FROM profile_feed_prefs WHERE user_id = ?1').bind(userId).first<{ show_liked: number }>();
+    return r ? r.show_liked === 1 : true;
+  } catch (err) {
+    if (isMissing(err)) return true;
+    throw err;
+  }
+}
+
+export async function setShowLiked(env: Env, userId: string, value: boolean): Promise<void> {
+  try {
+    await env.DB
+      .prepare(`INSERT INTO profile_feed_prefs (user_id, show_liked, updated_at) VALUES (?1, ?2, unixepoch()) ON CONFLICT(user_id) DO UPDATE SET show_liked = ?2, updated_at = unixepoch()`)
+      .bind(userId, value ? 1 : 0)
+      .run();
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+  }
+}

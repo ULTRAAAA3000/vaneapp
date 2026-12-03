@@ -111,13 +111,21 @@
     tile: 'bg-emerald-500/15 text-emerald-300', limit: 10000, bg: '#0d1210', hint: 'Each post is sent to your address as signed JSON. Your server answers 2xx when it has it.',
     icon: { d: 'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7' }
   };
+  // Vane: the author's own public profile (vaneapp.dev/@handle). It is made for you when you switch your profile on, so it has no card in the connect dialog
+  // (it is not in NET_ORDER) and no setup; it is listed first among your channels. Nothing leaves Vane: the post simply appears on your page.
+  NET.vane = {
+    name: 'Vane', ready: false, blurb: 'Your public profile', setup: '',
+    tile: 'bg-white/10 text-white', limit: 1000, bg: '#0a0a0b', hint: 'A post on your Vane profile: text and one picture. It shows on your public page and other people can like it.',
+    icon: { fill: true, vb: '0 0 857 823', d: 'M288.5 584.9C283.7 583.6 280.9 579.9 269.2 559.5C258.8 541.2 248.5 523.6 205.5 449.5C194.7 430.8 167.1 382.9 144.3 343C121.5 303.1 96.6 260.1 89 247.5C69.4 214.6 69.4 214.6 73 211C75 209 76.3 209 130.5 209C191.7 209 190.6 208.9 195.2 215.1C196.6 217 200.5 223.7 204 230C207.5 236.3 222.7 263.6 237.8 290.5C252.9 317.4 274.2 355.5 285 375C316.9 432.4 324 444.7 325.6 446C329.2 449.1 323.8 457.6 427.2 285.5C465.7 221.5 468.7 217.3 479 212.2L484.5 209.5 L518.2 209.2C539.5 209 553.3 209.3 555.7 209.9C564.4 212.3 573.6 220.8 574.7 227.4C575.2 230.8 567.7 244.3 535.5 297.5C517.2 327.8 406.3 515.1 383.1 555C371.5 574.8 365.2 582 357 584.4C351 586.2 294.3 586.6 288.5 584.9ZM413 584.3C408.5 582 406.3 577.6 407.7 573.9C408.3 572.4 420.8 551 435.5 526.3C450.3 501.7 471.3 466.4 482.3 448C550.1 334.4 586.8 274 589.8 270.8C599.8 260.2 615.6 260.7 625.1 271.8C627 274 643.1 304.1 660.9 338.7C696.3 407.3 722.4 457.3 736 483C769.2 545.7 785.1 577.4 784.8 580.3C784.2 586 784.3 586 730.8 585.8C683.9 585.5 682 585.4 679.5 583.5C677.7 582.2 665.1 559.3 642 515.5C622.8 479.2 605 445.6 602.5 440.8C596 428.5 596.5 428.3 584.6 448.5C543.2 518.5 510.1 573 506.7 576.7C498.4 585.7 499.8 585.5 455.5 585.8C419.8 586 416.2 585.9 413 584.3Z' }
+  };
   var NET_ORDER = ['telegram', 'linkedin', 'threads', 'facebook', 'reddit', 'pinterest', 'bluesky', 'mastodon', 'discord', 'slack', 'devto', 'hashnode', 'webhook'];
   // channels of a network this dashboard has no entry for (for example "x") get the generic link icon
+  var NET_ALL = ['vane'].concat(NET_ORDER);   // the order channels are listed in: your own profile first
   var NET_OTHER = { tile: 'bg-white/[0.08] text-white/70', icon: { d: 'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7' } };
 
   function netIcon(key, cls) {
     var ic = (NET[key] || NET_OTHER).icon;
-    return '<svg class="' + cls + '" viewBox="0 0 24 24" aria-hidden="true" ' +
+    return '<svg class="' + cls + '" viewBox="' + (ic.vb || '0 0 24 24') + '" aria-hidden="true" ' +
       (ic.fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"') +
       '><path d="' + ic.d + '"/></svg>';
   }
@@ -128,7 +136,7 @@
   function groupChannels(list) {
     var map = {}, keys = [];
     list.forEach(function (c) { (map[c.platform] = map[c.platform] || []).push(c); });
-    NET_ORDER.forEach(function (k) { if (map[k]) keys.push(k); });
+    NET_ALL.forEach(function (k) { if (map[k]) keys.push(k); });
     Object.keys(map).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
     return keys.map(function (k) { return { net: k, items: map[k] }; });
   }
@@ -260,7 +268,7 @@
     S.channels = r.data.channels;
     var ids = new Set(S.channels.map(function (c) { return c.id; }));
     S.selected.forEach(function (id) { if (!ids.has(id)) S.selected.delete(id); });
-    if (!S.selectionTouched) S.channels.forEach(function (c) { S.selected.add(c.id); });
+    if (!S.selectionTouched) S.channels.forEach(function (c) { if (c.isActive !== false) S.selected.add(c.id); });   // a switched-off profile channel is not offered
     document.dispatchEvent(new Event('vane:posts-changed'));
   }
   async function loadPosts(view) {
@@ -353,11 +361,14 @@
             '<div class="truncate text-sm font-medium">' + esc(c.name) + '</div>' +
             (exp
               ? '<div class="mt-0.5 text-xs ' + exp.cls + '">' + exp.text + '</div>'
-              : '<div class="mt-0.5 text-xs text-white/40">Added ' + esc(new Date(c.createdAt * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) + '</div>') +
+              : c.platform === 'vane'
+                ? '<div class="mt-0.5 text-xs ' + (c.isActive === false ? 'text-amber-300/90' : 'text-white/40') + '">' + (c.isActive === false ? 'Your public page is off' : 'Your public profile') + '</div>'
+                : '<div class="mt-0.5 text-xs text-white/40">Added ' + esc(new Date(c.createdAt * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) + '</div>') +
           '</div>' +
+          (c.platform === 'vane' ? '<a href="/profile" class="btn btn-ghost btn-sm shrink-0">Profile</a>' : '') +
           (exp ? '<button type="button" data-act="reconnect" data-net="' + esc(c.platform) + '" class="btn btn-ghost btn-sm shrink-0">Reconnect</button>' : '') +
           (c.platform === 'telegram' ? '<button type="button" data-act="test" data-id="' + esc(c.id) + '" class="btn btn-ghost btn-sm shrink-0">Send test</button>' : '') +
-          (armed
+          (c.platform === 'vane' ? '' : armed
             ? '<button type="button" data-act="del" data-id="' + esc(c.id) + '" class="btn btn-danger btn-sm shrink-0">Remove?</button>'
             : '<button type="button" data-act="del" data-id="' + esc(c.id) + '" class="icon-btn shrink-0" aria-label="Remove ' + esc(c.name) + '">' + ICON.trash + '</button>') +
         '</div>';
@@ -810,7 +821,7 @@
       box.innerHTML = '<button type="button" data-act="connect" class="chip">' + netIcon('other', 'h-3.5 w-3.5') + ' Connect a channel first</button>';
       return;
     }
-    box.innerHTML = groupChannels(S.channels).map(function (g) {
+    box.innerHTML = groupChannels(S.channels.filter(function (c) { return !(c.platform === 'vane' && c.isActive === false); })).map(function (g) {
       return '<div>' + groupHead(g) + '<div class="flex flex-wrap gap-2.5">' + g.items.map(function (c) {
         return '<button type="button" class="chip" data-id="' + esc(c.id) + '" aria-pressed="' + S.selected.has(c.id) + '">' + netIcon(c.platform, 'h-3.5 w-3.5') + '<span>' + esc(c.name) + '</span></button>';
       }).join('') + '</div></div>';
@@ -1228,6 +1239,16 @@
         pvMedia(c.m, 'mt-2 max-h-56 w-full rounded-lg') +
       '</div></div></div>';
   }
+  // a post on the author's own Vane profile: how it looks on vaneapp.dev/@handle
+  function viewVane(c) {
+    return '<div class="p-3.5"><div class="flex gap-2.5">' + pvAvatar(40, c.name) +
+      '<div class="min-w-0 flex-1">' +
+        '<div class="flex flex-wrap items-baseline gap-x-1 text-[13px]"><span class="font-bold">' + esc(c.name) + '</span><span class="truncate text-white/45">' + esc(c.title) + '</span>' + (c.when ? '<span class="text-white/35">· ' + esc(c.when) + '</span>' : '') + '</div>' +
+        '<div class="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-snug">' + (c.text ? Vane.rich(c.text) : EMPTY) + '</div>' +
+        pvMedia(c.m, 'mt-2.5 max-h-56 w-full rounded-2xl border border-white/10') +
+        '<div class="mt-3 flex text-white/40">' + pvIco('M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z') + '</div>' +
+      '</div></div></div>';
+  }
   function viewHashnode(c) {
     return viewDevto(c);
   }
@@ -1274,13 +1295,13 @@
       '<div class="border-b border-white/10 px-3 py-2 text-[11px] text-white/50">POST · ' + esc(c.title) + '</div>' +
       '<pre class="whitespace-pre-wrap break-words p-3 text-[11.5px] leading-snug text-emerald-200/80">' + esc(body) + '</pre></div></div>';
   }
-  var PV_VIEW = { reddit: viewReddit, pinterest: viewPinterest, facebook: viewFacebook, telegram: viewTelegram, linkedin: viewLinkedin, threads: viewThreads, bluesky: viewBluesky, mastodon: viewMastodon, discord: viewDiscord, slack: viewSlack, hashnode: viewHashnode, devto: viewDevto, webhook: viewWebhook };
+  var PV_VIEW = { vane: viewVane, reddit: viewReddit, pinterest: viewPinterest, facebook: viewFacebook, telegram: viewTelegram, linkedin: viewLinkedin, threads: viewThreads, bluesky: viewBluesky, mastodon: viewMastodon, discord: viewDiscord, slack: viewSlack, hashnode: viewHashnode, devto: viewDevto, webhook: viewWebhook };
 
   // tabs are built once, then only their pressed state changes (keeps keyboard focus)
   function syncPvTabs() {
     var box = $('pvTabs');
     if (!box.children.length) {
-      NET_ORDER.forEach(function (k) {
+      NET_ALL.forEach(function (k) {
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'chip !px-3 !py-1.5 !text-xs';

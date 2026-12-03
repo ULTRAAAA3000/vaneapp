@@ -166,6 +166,6 @@ export async function checkChannelQuota(env: Env, userId: string): Promise<Respo
   const spec = specOf((await loadSubscription(env, userId)).plan);
   const max = spec.channels;
   if (typeof max !== 'number') return null;
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM channels WHERE user_id = ?1').bind(userId).first<{ n: number }>();
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM channels WHERE user_id = ?1 AND type != \'vane\'').bind(userId).first<{ n: number }>();
   return (r?.n ?? 0) >= max ? fail(402, `Your ${spec.label} plan allows ${max} connected channel${max === 1 ? '' : 's'}. Upgrade to add more.`) : null;
 }

@@ -1,7 +1,7 @@
 /**
  * Follows between public profiles: a signed-in author follows another author from vaneapp.dev/@handle.
  * Rules: you need a profile of your own to follow (so everybody in a list can be opened), you cannot follow yourself, and a person shows
- * in a list or in a count only while their own public page is live (enabled, a connected channel, not hidden by the admin).
+ * in a list or in a count only while their own public page is live (enabled, a real connected channel (the 'vane' channel that publishes to the page itself does not count), not hidden by the admin).
  * Nobody ever sees how many people someone follows: only the followers are counted and listed, and only the owner sees the lists.
  */
 import type { Env } from '../../../types';
@@ -12,7 +12,7 @@ export const MAX_FOLLOWING = 1000;
 export const PAGE_SIZE = 30;
 
 /** SQL for "the profile `p` is live on its public page"; the admin's hidden filter is added by withHiddenFilter. */
-const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1)`;
+const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane')`;
 
 export interface FollowPerson { handle: string; name: string; avatarKey: string | null; youFollow: boolean }
 interface PersonRow { handle: string; name: string; avatar_key: string | null; you_follow: number }

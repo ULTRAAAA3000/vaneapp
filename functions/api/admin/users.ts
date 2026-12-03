@@ -109,7 +109,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     env.DB
       .prepare(
         `SELECT u.id, u.email, u.name, u.created_at, COALESCE(f.disabled,0) disabled,
-                (SELECT COUNT(*) FROM channels c WHERE c.user_id = u.id) channels,
+                (SELECT COUNT(*) FROM channels c WHERE c.user_id = u.id AND c.type != 'vane') channels,
                 (SELECT COUNT(DISTINCT group_id) FROM posts p WHERE p.user_id = u.id AND p.status NOT IN ('draft','cancelled')) posts,
                 (SELECT MAX(created_at) FROM sessions s WHERE s.user_id = u.id) last_login,
                 COALESCE((SELECT SUM(dur) FROM (SELECT MAX(last_at) - MIN(started_at) dur FROM web_views w WHERE w.user_id = u.id GROUP BY sid)), 0) time_on_site,
