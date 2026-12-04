@@ -135,10 +135,10 @@ console.log('\nVisits');
   check('a signed-in author opening your page is recorded', first.status === 200 && first.data.recorded === true, JSON.stringify(first));
   check('and shows in Activity as a visit', handles(await getFeed(env)) === 'visit:ben');
   const again = await goTo(env, 'anna', 'u2');
-  check('opening it again within 30 minutes changes nothing', again.data.recorded === false && db.prepare('SELECT visits FROM profile_visits').get().visits === 1);
-  db.prepare('UPDATE profile_visits SET last_at = last_at - 3600').run();
+  check('opening it again soon changes nothing (the owner is told about the same person once in 3 days by default)', again.data.recorded === false && db.prepare('SELECT visits FROM profile_visits').get().visits === 1);
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 4 * 86400').run();
   const later = await goTo(env, 'anna', 'u2');
-  check('an hour later it is a new visit (counted, and back at the top)', later.data.recorded === true && db.prepare('SELECT visits FROM profile_visits').get().visits === 2);
+  check('four days later it is a new visit (counted, and back at the top)', later.data.recorded === true && db.prepare('SELECT visits FROM profile_visits').get().visits === 2);
   check('the item says how many visits there were', (await getFeed(env)).data.items[0].visits === 2);
 
   check('your own page never counts', (await goTo(env, 'anna', 'u1')).data.recorded === false && db.prepare('SELECT COUNT(*) n FROM profile_visits WHERE visitor_id = ?').get('u1').n === 0);
@@ -233,6 +233,82 @@ console.log('\nNew, and the number on the chat button');
   db.prepare("INSERT INTO chats (id, user_a, user_b, requester_id, status) VALUES ('ch1', 'u1', 'u2', 'u2', 'pending')").run();
   check('the chat\'s own numbers still add up with it (a request + new entries)', (await chatBadge(env)).data.requests === 1 && (await chatBadge(env)).data.total === 2);
   check('signed out: nothing', (await call(env, unread.onRequestGet, { path: '/api/messages/unread', user: null })).status === 401);
+}
+
+console.log('\nHow often the same visitor is announced');
+{
+  const { db, env } = make();
+  const row = () => db.prepare('SELECT last_at, visits FROM profile_visits').get();
+  check('nothing chosen: the default is once in 3 days', (await getFeed(env)).data.visits.gapDays === 3);
+  await goTo(env, 'anna', 'u2');
+  const t0 = row().last_at;
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 2 * 86400').run();
+  const soon = await goTo(env, 'anna', 'u2');
+  check('the same person two days later is not announced again: no new entry, no new alert', soon.data.recorded === false && row().last_at === t0 - 2 * 86400 && row().visits === 1);
+  await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
+  check('so the unread number stays at 0', (await chatBadge(env)).data.activity === 0);
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 2 * 86400').run();
+  db.prepare('UPDATE activity_state SET seen_at = seen_at - 100').run();   // Activity was opened a little earlier than the new visit
+  const later = await goTo(env, 'anna', 'u2');
+  check('after the three days they are announced again, as new', later.data.recorded === true && row().visits === 2 && (await chatBadge(env)).data.activity === 1);
+  check('somebody else is announced at once: the gap is per visitor', (await goTo(env, 'anna', 'u3')).data.recorded === true);
+}
+{
+  const { db, env } = make();
+  const set = (body, user = 'u1') => call(env, feed.onRequestPut, { method: 'PUT', body, user });
+  const ok = await set({ visitGapDays: 0 });
+  check('the owner can choose "every visit"', ok.status === 200 && ok.data.visits.gapDays === 0 && ok.data.visits.on === true, JSON.stringify(ok.data));
+  await goTo(env, 'anna', 'u2');
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 3600').run();
+  check('then an hour later counts again', (await goTo(env, 'anna', 'u2')).data.recorded === true);
+  check('but never within 30 minutes (that is one visit)', (await goTo(env, 'anna', 'u2')).data.recorded === false);
+  await set({ visitGapDays: 1 });
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 3600').run();
+  check('once a day: an hour is too soon', (await goTo(env, 'anna', 'u2')).data.recorded === false);
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 86400').run();
+  check('and a day later is fine', (await goTo(env, 'anna', 'u2')).data.recorded === true);
+  check('the choice is read back', (await getFeed(env)).data.visits.gapDays === 1);
+  check('someone else\'s choice does not change mine: ben still has the default', (await getFeed(env, '', 'u2')).data.visits.gapDays === 3);
+  const never = await set({ visitGapDays: -1 });
+  check('"never": no visit alerts', never.data.visits.gapDays === -1);
+  check('what was recorded before is not listed or counted any more', handles(await getFeed(env)) === '' && (await chatBadge(env)).data.activity === 0);
+  db.prepare('UPDATE profile_visits SET last_at = last_at - 5 * 86400').run();
+  check('and new visits are not recorded', (await goTo(env, 'anna', 'u3')).data.recorded === false && db.prepare('SELECT COUNT(*) n FROM profile_visits WHERE visitor_id = ?').get('u3').n === 0);
+  check('follows and likes still arrive', (follow(db, 'u3', 'u1'), handles(await getFeed(env)) === 'follow:cleo'));
+  await set({ visitGapDays: 3 });
+  check('back to the default: visits are listed again', handles(await getFeed(env)).includes('visit:ben'));
+  check('the two switches are independent: turning the mutual one off keeps the choice', (await set({ showMyVisits: false })).data.visits.gapDays === 3);
+  const both = await set({ showMyVisits: true, visitGapDays: 7 });
+  check('both can be sent at once', both.data.visits.on === true && both.data.visits.gapDays === 7);
+  for (const bad of [{ visitGapDays: 31 }, { visitGapDays: -2 }, { visitGapDays: 1.5 }, { visitGapDays: '3' }, { visitGapDays: null }, {}, { showMyVisits: 'yes' }]) {
+    const r = await set(bad);
+    check(`${JSON.stringify(bad)} is refused (400)`, r.status === 400, `${r.status}`);
+  }
+  check('signed out: 401', (await call(env, feed.onRequestPut, { method: 'PUT', body: { visitGapDays: 1 }, user: null })).status === 401);
+}
+{
+  const { db, env } = make();
+  db.exec('DROP TABLE activity_prefs');
+  check('a database without the new table still uses the default and keeps recording', (await goTo(env, 'anna', 'u2')).data.recorded === true && (await getFeed(env)).status === 200 && (await getFeed(env)).data.visits.gapDays === 3);
+  const r = await call(env, feed.onRequestPut, { method: 'PUT', body: { visitGapDays: 1 } });
+  check('choosing says which command to run', r.status === 503 && /db:migrate:activity-alerts/.test(r.data.error), JSON.stringify(r.data));
+  check('the mutual switch keeps working there', (await call(env, feed.onRequestPut, { method: 'PUT', body: { showMyVisits: false } })).status === 200);
+}
+{
+  const mig = read('migrations/0015-activity-alerts.sql');
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON'); db.exec(read('schema.sql'));
+  let again = true; try { db.exec(mig); db.exec(mig); } catch { again = false; }
+  check('migration 0015 runs on top of the current schema, twice', again);
+  const old = new DatabaseSync(':memory:'); old.exec('PRAGMA foreign_keys = ON'); old.exec('CREATE TABLE users (id TEXT PRIMARY KEY)');
+  let alone = true; try { old.exec(mig); } catch { alone = false; }
+  check('and on a database that only has users', alone);
+  const cols = (d, t) => d.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name).join();
+  check('schema.sql and the migration make the same table', cols(db, 'activity_prefs') === cols(old, 'activity_prefs'));
+  check('the check script and the npm script know it', /activity_prefs/.test(read('scripts/db-check.sql')) && /db:migrate:activity-alerts.*0015-activity-alerts\.sql/.test(read('package.json')));
+  const html = read('public/messages.html'), js = read('public/assets/messages.js');
+  check('the Activity menu has the choice, with "Every 3 days" marked as the recommended one', /id="msActGap"/.test(html) && /<option value="3">Every 3 days \(recommended\)/.test(html) && /<option value="-1">Never/.test(html) && /<option value="0">Every visit/.test(html));
+  check('and the script saves it through PUT /api/activity', /visitGapDays: days/.test(js) && /addEventListener\('change'/.test(js));
 }
 
 console.log('\nThe pinned card\'s numbers');

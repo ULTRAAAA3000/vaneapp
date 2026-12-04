@@ -53,7 +53,7 @@ for (const l of ['ru', 'uk']) {
       try { const g = JSON.parse(m[1]); const nodes = g['@graph'] || [g]; if (!nodes.some((n) => n.inLanguage === l)) bad.ld.push(p); } catch { bad.ld.push(p + ' (invalid JSON)'); }
     }
     const { missing } = translateBody(en, dicts[l]);
-    const real = [...missing.keys()].filter((s) => !/^(vane|Slack|Hashnode|curl|Elementor|WooCommerce|Next\.js|React|TypeScript|Shopify|GSAP|Figma)$|^@|^\/ \w+$/i.test(s));
+    const real = [...missing.keys()].filter((s) => !/^(vane|Buffer|Hootsuite|Publer|Later|Metricool|SocialBee|Slack|Hashnode|curl|Elementor|WooCommerce|Next\.js|React|TypeScript|Shopify|GSAP|Figma)$|^@|^\/ \w+$/i.test(s));
     if (real.length) bad.untranslated.push(`${p}: ${real.slice(0, 2).join(' | ')}`);
   }
   const names = { lang: '<html lang>', canon: 'canonical points at its own address', og: 'og:url is its own address', title: 'the title is translated', desc: 'the meta description is translated', hreflang: 'the full hreflang set (en, ru, uk, x-default)', block: 'og:locale of that language', links: 'internal links keep the language', assets: 'no relative asset or link paths', ld: 'JSON-LD is valid and says inLanguage', untranslated: 'every string has a dictionary entry (names aside)' };

@@ -6,8 +6,11 @@
  *     (profile_visits, migrations/0014-activity.sql). Nothing is copied, so unfollowing or un-liking takes the entry away.
  *   - A person shows only while their own public page is live and not hidden by the admin: the same rule as the followers list, so every
  *     entry can be opened. Somebody who liked or visited without a public profile is not shown (and visits are not even recorded for them).
- *   - Visits are recorded when a signed-in author opens a public page (follow.js asks POST /api/activity/visit). A new visit of the same
- *     person counts after VISIT_GAP; yours on your own page never. They are shown for VISIT_KEEP_DAYS days.
+ *   - Visits are recorded when a signed-in author opens a public page (follow.js asks POST /api/activity/visit); yours on your own page never.
+ *     They are shown for VISIT_KEEP_DAYS days.
+ *   - It must not flood: the same person is announced again only after the OWNER's gap, DEFAULT_VISIT_GAP_DAYS (3) days unless they chose
+ *     another (activity_prefs.visit_gap_days, migrations/0015-activity-alerts.sql): 0 = every visit (still at least VISIT_GAP apart), 1..30 days,
+ *     -1 = never. Until a person chooses, the default applies, also on a database without that table.
  *   - Visits are mutual, as in TikTok: with "Show my profile visits" off, yours are not recorded and you do not see anybody else's.
  *     It is on by default and the switch is in the Activity menu.
  *   - People blocked in either direction (the chat's blocks) never show and are never recorded.
@@ -20,7 +23,12 @@ import { isMissingTable } from './socials';
 export const NEEDS_MIGRATION = 'Activity is not set up yet. Run: npm run db:migrate:activity';
 export const PAGE_SIZE = 30;
 export const VISIT_KEEP_DAYS = 30;
-export const VISIT_GAP = 30 * 60;
+export const VISIT_GAP = 30 * 60;   // the shortest gap there is: two opens of a page within it are one visit
+export const DEFAULT_VISIT_GAP_DAYS = 3;
+export const MAX_VISIT_GAP_DAYS = 30;
+export const VISIT_NEVER = -1;
+export const NEEDS_ALERTS_MIGRATION = 'The visit alert setting is not set up yet. Run: npm run db:migrate:activity-alerts';
+export const isGapDays = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= VISIT_NEVER && v <= MAX_VISIT_GAP_DAYS;
 export const VISITS_PER_HOUR = 120;
 export const UNREAD_CAP = 99;
 export const FILTERS = ['all', 'visits', 'follows', 'likes'] as const;
@@ -36,12 +44,33 @@ const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels rc WHERE rc.user_
 
 // ───────────────────────── the person's own settings ─────────────────────────
 
-export interface ActivityState { showMyVisits: boolean; seenAt: number }
+export interface ActivityState { showMyVisits: boolean; seenAt: number; visitGapDays: number }
+
+/** Visits are listed and counted only while they are on (the mutual switch) and the person did not choose to get no visit alerts. */
+const visitsShown = (s: ActivityState): number => (s.showMyVisits && s.visitGapDays !== VISIT_NEVER ? 1 : 0);
+
+/** How often this person wants to hear about the same visitor; no choice (or no table yet) = the default. */
+export async function visitGapDays(env: Env, userId: string): Promise<number> {
+  try {
+    const row = await env.DB.prepare('SELECT visit_gap_days FROM activity_prefs WHERE user_id = ?1').bind(userId).first<{ visit_gap_days: number }>();
+    return row && isGapDays(row.visit_gap_days) ? row.visit_gap_days : DEFAULT_VISIT_GAP_DAYS;
+  } catch (err) {
+    if (isMissingTable(err)) return DEFAULT_VISIT_GAP_DAYS;
+    throw err;
+  }
+}
+
+export async function setVisitGapDays(env: Env, userId: string, days: number): Promise<void> {
+  await env.DB
+    .prepare('INSERT INTO activity_prefs (user_id, visit_gap_days, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET visit_gap_days = ?2, updated_at = ?3')
+    .bind(userId, days, nowSec())
+    .run();
+}
 
 /** No row = the defaults: visits on, nothing seen yet. */
 export async function getState(env: Env, userId: string): Promise<ActivityState> {
   const row = await env.DB.prepare('SELECT show_my_visits, seen_at FROM activity_state WHERE user_id = ?1').bind(userId).first<{ show_my_visits: number; seen_at: number }>();
-  return { showMyVisits: row ? row.show_my_visits === 1 : true, seenAt: row?.seen_at ?? 0 };
+  return { showMyVisits: row ? row.show_my_visits === 1 : true, seenAt: row?.seen_at ?? 0, visitGapDays: await visitGapDays(env, userId) };
 }
 
 export async function setShowMyVisits(env: Env, userId: string, on: boolean): Promise<void> {
@@ -125,7 +154,7 @@ export async function listActivity(
         ORDER BY e.at DESC, e.k DESC
         LIMIT ?7`,
     )
-    .bind(me, kind, cur ? cur.at : null, state.showMyVisits ? 1 : 0, cutoff(), cur ? cur.k : '', PAGE_SIZE + 1)
+    .bind(me, kind, cur ? cur.at : null, visitsShown(state), cutoff(), cur ? cur.k : '', PAGE_SIZE + 1)
     .all<FeedRow>());
   const page = results.slice(0, PAGE_SIZE);
   const last = page[page.length - 1];
@@ -147,7 +176,7 @@ export async function unreadKinds(env: Env, me: string, state: ActivityState): P
         WHERE ${WHO(hidden)} AND e.at > ?2
         ORDER BY e.at DESC LIMIT ?6`,
     )
-    .bind(me, state.seenAt, null, state.showMyVisits ? 1 : 0, cutoff(), UNREAD_CAP)
+    .bind(me, state.seenAt, null, visitsShown(state), cutoff(), UNREAD_CAP)
     .all<{ kind: Kind }>());
   const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0 };
   for (const r of results) out[r.kind]++;
@@ -203,7 +232,7 @@ export async function overview(env: Env, me: string, withLatest: boolean): Promi
 /**
  * Records that `visitorId` opened the public page of `profileUserId`. The caller has checked that the visitor is signed in, has a profile
  * of their own and is not the owner, and that the page is live. Returns whether anything was recorded (not when the visitor's visits are off,
- * when either blocked the other, or when this person already visited in the last VISIT_GAP).
+ * when either blocked the other, when the owner gets no visit alerts, or when this person was already announced within the owner's gap).
  */
 export async function recordVisit(env: Env, visitorId: string, profileUserId: string): Promise<boolean> {
   if (visitorId === profileUserId) return false;
@@ -213,13 +242,17 @@ export async function recordVisit(env: Env, visitorId: string, profileUserId: st
     .bind(visitorId, profileUserId)
     .first();
   if (blocked) return false;
+  // The owner decides how often the same person is announced: never, or at most once per their gap (3 days unless they chose another).
+  const days = await visitGapDays(env, profileUserId);
+  if (days === VISIT_NEVER) return false;
+  const gap = Math.max(VISIT_GAP, days * 86400);
   const now = nowSec();
   const res = await env.DB
     .prepare(
       `INSERT INTO profile_visits (profile_user_id, visitor_id, first_at, last_at, visits) VALUES (?1, ?2, ?3, ?3, 1)
        ON CONFLICT(profile_user_id, visitor_id) DO UPDATE SET last_at = ?3, visits = visits + 1 WHERE last_at <= ?3 - ?4`,
     )
-    .bind(profileUserId, visitorId, now, VISIT_GAP)
+    .bind(profileUserId, visitorId, now, gap)
     .run();
   // old rows are never shown; clear them now and then (about one visit in fifty) instead of running a job
   if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM profile_visits WHERE last_at < ?1').bind(cutoff()).run();
