@@ -98,7 +98,9 @@
     if (append) { $('more').disabled = true; $('more').textContent = 'Loading…'; }
     else {
       S.page = 1; $('more').hidden = true;
-      grid.setAttribute('aria-busy', 'true'); grid.innerHTML = skeletons(8);
+      grid.setAttribute('aria-busy', 'true');
+      // a list is already there: it fades while the next one loads; the card shapes only show the very first time
+      if (grid.querySelector('.au-card:not(.au-skel)')) grid.classList.add('is-busy'); else grid.innerHTML = skeletons(8);
       $('status').textContent = 'Loading authors…';
     }
     var url = '/api/authors?filter=' + encodeURIComponent(S.filter) + '&page=' + S.page + (S.q ? '&q=' + encodeURIComponent(S.q) : '');
@@ -108,7 +110,7 @@
         if (seq !== S.seq) return;   // a newer request took over
         S.busy = false;
         $('more').disabled = false; $('more').textContent = 'Show more';
-        grid.setAttribute('aria-busy', 'false');
+        grid.setAttribute('aria-busy', 'false'); grid.classList.remove('is-busy');
         if (!r.ok) {
           if (!append) grid.innerHTML = notice('Could not load the authors', (r.data && r.data.error) || 'Check your connection and try again.', 'Try again', 'retry');
           $('status').textContent = 'Could not load the authors.';
@@ -118,8 +120,7 @@
         S.topics = d.topics;
         if (!S.q) S.filter = d.filter;
         paintFilters();
-        var first = append ? grid.querySelectorAll('.au-card').length : 0;
-        var html = d.authors.map(function (a, i) { return card(a, first + i, !append); }).join('');
+        var html = d.authors.map(function (a, i) { return card(a, i, true); }).join('');   // "Show more" rises in too, one after another
         if (append) grid.insertAdjacentHTML('beforeend', html); else grid.innerHTML = html;
         $('more').hidden = !d.hasMore;
         if (!append) {

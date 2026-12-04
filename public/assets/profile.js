@@ -426,6 +426,7 @@
     var html = r.data.posts.map(postHtml).join('');
     if (reset) box.innerHTML = html || '<p class="pf-none">' + (F.tab === 'liked' ? 'Nothing liked yet. Open an author’s page and tap the heart under a post.' : 'No posts yet. In Vane Post, choose <b>@' + esc(S.p.handle) + '</b> among the channels and publish.') + '</p>';
     else box.insertAdjacentHTML('beforeend', html);
+    if (reset) Vane.enter(box, 'rise');   // the new list fades up into place
     F.next = r.data.next; $('feedMore').hidden = !F.next;
     var hint = $('feedHint');
     hint.hidden = !(F.tab === 'posts' && !isLive(S.p));
@@ -435,6 +436,7 @@
     F.tab = tab;
     $('tabPosts').setAttribute('aria-selected', String(tab === 'posts'));
     $('tabLiked').setAttribute('aria-selected', String(tab === 'liked'));
+    $('tabPosts').parentNode.setAttribute('data-tab', tab);   // the underline slides over
     loadFeed(true);
   }
   $('tabPosts').addEventListener('click', function () { setTab('posts'); });

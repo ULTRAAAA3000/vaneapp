@@ -20,9 +20,11 @@
       '<path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 9 9 0 0 1-3.2-.6L3.5 21l1.6-4.7A8.3 8.3 0 0 1 3.5 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z"/></svg>' +
     '<span id="messagesBadge" hidden class="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-black"></span>';
   var badge = link.querySelector('#messagesBadge');
-  var timer = null, shown = false;
+  var timer = null, shown = false, last = 0;
 
   function paint(total) {
+    if (total > last) { badge.classList.remove('badge-pop'); void badge.offsetWidth; badge.classList.add('badge-pop'); }   // the number pops when there is more
+    last = total;
     badge.hidden = !total;
     badge.textContent = total > 9 ? '9+' : String(total || '');
     link.setAttribute('aria-label', total ? 'Messages, ' + total + ' new' : 'Messages');
@@ -33,7 +35,7 @@
     if (document.hidden) return;
     var r = await Vane.api('GET', '/api/messages/unread', undefined, { noRedirect: true });
     if (!r.ok) { if (r.status === 401 || r.status === 404 || r.status === 503) gone(); return; }
-    if (!shown) { document.body.appendChild(link); shown = true; }
+    if (!shown) { link.classList.add('fab-in'); document.body.appendChild(link); shown = true; }   // it floats in the first time
     paint(r.data.total || 0);
   }
 
