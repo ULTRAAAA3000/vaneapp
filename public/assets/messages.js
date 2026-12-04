@@ -20,7 +20,7 @@
   var esc = Vane.esc;
   var POLL_MS = 4000, GROUP_SECONDS = 300, NEAR = 80;
   var S = { chats: [], openId: null, chat: null, msgs: [], firstId: 0, lastId: 0, more: false, busy: false, loading: false, tick: 0, unavailable: false, loaded: false, newTo: null, unseen: 0, sig: '',
-            activity: null, actOpen: false, actFilter: 'all', actItems: [], actCursor: null, actMore: false, actOn: true, actGap: 3, actBase: 0, actPosted: false };
+            activity: null, q: '', qRaw: '', actOpen: false, actFilter: 'all', actItems: [], actCursor: null, actMore: false, actOn: true, actGap: 3, actBase: 0, actPosted: false };
   var EMOJI = null;
   try { EMOJI = new RegExp('\\p{Extended_Pictographic}|\\p{Regional_Indicator}|\\u20E3', 'u'); } catch (e) { /* an old browser: the server checks anyway */ }
   var calm = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
@@ -38,15 +38,28 @@
   };
   var WHAT = { follow: ' started following you', like: ' liked your post', visit: ' visited your profile' };
 
-  /** The first row of the list: Activity, with the number of new entries and the latest one. Nothing while the server has no activity yet. */
+  var KIND_NAME = { like: 'likes', follow: 'new followers', visit: 'visits' };
+
+  /** The pinned card at the top of the list: Activity, the latest entry, and (while there is something new) chips by kind and who it was. */
   function pinned() {
     var a = S.activity;
     if (!a || !a.enabled) return '';
     var sub = a.latest ? shown(a.latest) + WHAT[a.latest.kind] : 'Followers, likes and profile visits';
     var dot = a.unread ? '<span class="ms-dot" aria-label="' + a.unread + ' new">' + (a.unread >= 99 ? '99+' : a.unread) + '</span>' : '';
-    return '<button type="button" class="ms-item' + (a.unread ? ' unread' : '') + '" style="--h:215;--h2:267" data-act-open="1"' + (S.actOpen ? ' aria-current="true"' : '') + '>' +
-      '<span class="ms-av act" aria-hidden="true">' + ICON.bell + '</span><span class="ms-who"><span class="ms-row"><b>Activity</b></span>' +
-      '<span class="ms-row"><small>' + esc(sub) + '</small>' + dot + '</span></span></button>';
+    var c = a.counts || {}, chips = '';
+    ['like', 'follow', 'visit'].forEach(function (k) {
+      if (c[k]) chips += '<span class="ms-chip ' + k + '" title="' + c[k] + ' ' + KIND_NAME[k] + '">' + ICON[k] + c[k] + '</span>';
+    });
+    var stack = (a.recent || []).slice(0, 3).map(function (p) { return avatar(p); }).join('');
+    var meta = a.unread && (chips || stack) ? '<span class="ms-act-meta"><span class="ms-chips">' + chips + '</span><span class="ms-stack">' + stack + '</span></span>' : '';
+    return '<button type="button" class="ms-act' + (a.unread ? ' unread' : '') + '" data-act-open="1"' + (S.actOpen ? ' aria-current="true"' : '') + '>' +
+      '<span class="ms-act-top"><span class="ms-av act" aria-hidden="true">' + ICON.bell + '</span>' +
+      '<span class="ms-who"><span class="ms-row"><b>Activity</b></span><span class="ms-row"><small>' + esc(sub) + '</small></span></span>' + dot + '</span>' + meta + '</button>';
+  }
+  /** The card at the bottom of the column: the way to the people you can chat with. */
+  function findCard() {
+    return '<a class="ms-find" href="/authors"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-1.5a4.5 4.5 0 0 0-4.5-4.5h-5A4.5 4.5 0 0 0 2 19.5V21"/><circle cx="9" cy="8" r="4"/><path d="M19 8v6M22 11h-6"/></svg></i>' +
+      '<span><b>Find authors to follow</b><small>Follow an author, open their profile and press Message to start a chat.</small></span></a>';
   }
   var actUnread = function () { return S.activity && S.activity.enabled ? S.activity.unread || 0 : 0; };
 
@@ -110,13 +123,20 @@
   }
   function renderList() {
     var box = $('msList');
-    if (S.unavailable) { box.innerHTML = '<p class="ms-note">Messages are not available right now. Please check back soon.</p>'; return; }
-    var keep = box.scrollTop, top = pinned();
+    if (S.unavailable) { $('msSearchBox').hidden = true; box.innerHTML = '<p class="ms-note">Messages are not available right now. Please check back soon.</p>'; return; }
+    var keep = box.scrollTop, q = S.q, searching = !!q;
+    $('msSearchBox').hidden = !S.chats.length;
+    var top = searching ? '' : pinned();
     if (!S.chats.length) { box.innerHTML = top + '<p class="ms-note">No conversations yet.<br /><a href="/authors">Find an author</a> to follow, open their profile and press <b>Message</b>.</p>'; setTitle(actUnread()); return; }
-    var requests = S.chats.filter(function (c) { return c.status === 'pending' && c.role === 'recipient'; });
-    var rest = S.chats.filter(function (c) { return !(c.status === 'pending' && c.role === 'recipient'); });
-    box.innerHTML = top + (requests.length ? '<h2 class="ms-sec">Requests</h2>' + requests.map(item).join('') : '') +
-      (rest.length ? (requests.length ? '<h2 class="ms-sec">Chats</h2>' : '') + rest.map(item).join('') : '');
+    var chats = !searching ? S.chats : S.chats.filter(function (c) { return (shown(c.peer) + ' ' + (c.peer.handle || '') + ' ' + preview(c)).toLowerCase().indexOf(q) >= 0; });
+    var requests = chats.filter(function (c) { return c.status === 'pending' && c.role === 'recipient'; });
+    var rest = chats.filter(function (c) { return !(c.status === 'pending' && c.role === 'recipient'); });
+    var html = top;
+    if (requests.length) html += '<h2 class="ms-sec">Requests<span>' + requests.length + '</span></h2><div class="ms-group req">' + requests.map(item).join('') + '</div>';
+    if (rest.length) html += '<h2 class="ms-sec">Chats<span>' + rest.length + '</span></h2><div class="ms-group">' + rest.map(item).join('') + '</div>';
+    if (searching && !chats.length) html += '<p class="ms-note">No chats match \u201C' + esc(S.qRaw) + '\u201D.</p>';
+    if (!searching) html += findCard();
+    box.innerHTML = html;
     box.scrollTop = keep;
     setTitle(S.chats.reduce(function (n, c) { return n + c.unread + (c.status === 'pending' && c.role === 'recipient' ? 1 : 0); }, 0) + actUnread());
   }
@@ -479,6 +499,7 @@
       if (e.target.closest('[data-act-open]')) { openActivity(); return; }
       var b = e.target.closest('[data-chat]'); if (b) openChat(b.getAttribute('data-chat'));
     });
+    $('msSearch').addEventListener('input', function () { S.qRaw = this.value.trim(); S.q = S.qRaw.toLowerCase(); renderList(); });
     $('msActBack').addEventListener('click', home);
     $('msActTabs').addEventListener('click', function (e) {
       var b = e.target.closest('[data-filter]');

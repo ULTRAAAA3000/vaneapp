@@ -168,34 +168,61 @@ export async function listActivity(
   };
 }
 
-/** How many entries are newer than the last time Activity was opened (at most UNREAD_CAP, which the badge shows as 99+). */
-export async function unreadCount(env: Env, me: string, state: ActivityState): Promise<number> {
-  const row = await withHiddenFilter((hidden) => env.DB
+/** The entries newer than the last time Activity was opened, counted by kind (at most UNREAD_CAP of them, the newest, are looked at). */
+export async function unreadKinds(env: Env, me: string, state: ActivityState): Promise<Record<Kind, number>> {
+  const { results } = await withHiddenFilter((hidden) => env.DB
     .prepare(
-      `SELECT COUNT(*) AS n FROM (
-         SELECT 1 FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
-          WHERE ${WHO(hidden)} AND e.at > ?2 LIMIT ?6)`,
+      `SELECT e.kind FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
+        WHERE ${WHO(hidden)} AND e.at > ?2
+        ORDER BY e.at DESC LIMIT ?6`,
     )
     .bind(me, state.seenAt, null, visitsShown(state), cutoff(), UNREAD_CAP)
-    .first<{ n: number }>());
-  return row?.n ?? 0;
+    .all<{ kind: Kind }>());
+  const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0 };
+  for (const r of results) out[r.kind]++;
+  return out;
 }
 
-export interface ActivityOverview { enabled: boolean; unread: number; latest: { kind: Kind; name: string; handle: string; at: number } | null }
+/** How many entries are new (at most UNREAD_CAP, which the badge shows as 99+). */
+export async function unreadCount(env: Env, me: string, state: ActivityState): Promise<number> {
+  const k = await unreadKinds(env, me, state);
+  return k.follow + k.like + k.visit;
+}
 
-/** For the pinned row of the chat list and for the badge. A database without the tables yet answers "not enabled", so the chat keeps working. */
+export interface ActivityPerson { handle: string; name: string; avatarKey: string | null }
+export interface ActivityOverview {
+  enabled: boolean;
+  unread: number;
+  /** The new entries by kind: the chips on the pinned card. */
+  counts: Record<Kind, number>;
+  latest: { kind: Kind; name: string; handle: string; at: number } | null;
+  /** Up to three different people from the latest entries (newest first): the stack of pictures on the pinned card. */
+  recent: ActivityPerson[];
+}
+
+const NOTHING: ActivityOverview = { enabled: false, unread: 0, counts: { follow: 0, like: 0, visit: 0 }, latest: null, recent: [] };
+
+/** For the pinned card of the chat list and for the badge. A database without the tables yet answers "not enabled", so the chat keeps working. */
 export async function overview(env: Env, me: string, withLatest: boolean): Promise<ActivityOverview> {
   try {
     const state = await getState(env, me);
-    const unread = await unreadCount(env, me, state);
-    let latest: ActivityOverview['latest'] = null;
+    const counts = await unreadKinds(env, me, state);
+    const out: ActivityOverview = { enabled: true, unread: counts.follow + counts.like + counts.visit, counts, latest: null, recent: [] };
     if (withLatest) {
-      const first = (await listActivity(env, me, 'all', null, state)).items[0];
-      if (first) latest = { kind: first.kind, name: first.name, handle: first.handle, at: first.at };
+      const items = (await listActivity(env, me, 'all', null, state)).items;
+      const first = items[0];
+      if (first) out.latest = { kind: first.kind, name: first.name, handle: first.handle, at: first.at };
+      const seen = new Set<string>();
+      for (const it of items) {
+        if (seen.has(it.handle)) continue;
+        seen.add(it.handle);
+        out.recent.push({ handle: it.handle, name: it.name, avatarKey: it.avatarKey });
+        if (out.recent.length === 3) break;
+      }
     }
-    return { enabled: true, unread, latest };
+    return out;
   } catch (err) {
-    if (isMissingTable(err)) return { enabled: false, unread: 0, latest: null };
+    if (isMissingTable(err)) return { ...NOTHING, counts: { ...NOTHING.counts } };
     throw err;
   }
 }
