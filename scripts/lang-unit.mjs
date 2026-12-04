@@ -54,7 +54,7 @@ console.log('\nThe phrases with numbers and names (assets/lang.js)');
 
 console.log('\nEvery page that has the switch');
 {
-  const pages = [...readdirSync('public').filter((f) => f.endsWith('.html')), ...readdirSync('public/networks').map((f) => `networks/${f}`)]
+  const pages = [...readdirSync('public').filter((f) => f.endsWith('.html')), ...readdirSync('public/networks').map((f) => `networks/${f}`), ...readdirSync('public/compare').map((f) => `compare/${f}`)]
     .filter((f) => readFileSync(`public/${f}`, 'utf8').includes('assets/lang.js'));
   const html = (f) => readFileSync(`public/${f}`, 'utf8');
   check('there are pages with the switch', pages.length >= 20, String(pages.length));

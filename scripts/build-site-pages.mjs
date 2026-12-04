@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { NETWORK_PAGES } from './network-pages.mjs';
+import { COMPARE_PAGES, VANE_WINS, CHECKED } from './compare-pages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** The brand glyphs (scripts/net-icons.json: the one list the landing strip, the dashboard and these pages are checked against). */
@@ -36,13 +37,13 @@ const SITE = {
     ['Partners', '/partners'],
   ],
   footer: [
-    ['Product', [['Features', '/#features'], ['Networks', '/networks'], ['Pricing', '/pricing'], ['Affordable autoposter', '/autoposter'], ['FAQ', '/#faq'], ['Changelog', '/changelog']]],
+    ['Product', [['Features', '/#features'], ['Networks', '/networks'], ['Pricing', '/pricing'], ['Compare', '/compare'], ['Affordable autoposter', '/autoposter'], ['FAQ', '/#faq'], ['Changelog', '/changelog']]],
     ['Developers', [['API', '/developers'], ['Integrations', '/integrations'], ['OpenAPI spec', '/api/v1/openapi.json'], ['Security', '/security']]],
     ['Company', [['About', '/about'], ['Authors', '/authors'], ['Partners', '/partners'], ['WYSB', '/partners/wysb'], ['Contact', '/about#contact']]],
     ['Legal', [['Privacy', '/privacy'], ['Terms', '/terms'], ['Data deletion', '/data-deletion']]],
   ],
 };
-const PAGES_IN_SITEMAP = ['/', '/pricing', '/autoposter', '/networks', ...NETWORK_PAGES.map((n) => `/networks/${n.id}`), '/developers', '/integrations', '/wordpress', '/security', '/changelog', '/about', '/partners', '/partners/wysb', '/privacy', '/terms', '/data-deletion'];
+const PAGES_IN_SITEMAP = ['/', '/pricing', '/autoposter', '/networks', ...NETWORK_PAGES.map((n) => `/networks/${n.id}`), '/compare', ...COMPARE_PAGES.map((c) => `/compare/${c.id}`), '/developers', '/integrations', '/wordpress', '/security', '/changelog', '/about', '/partners', '/partners/wysb', '/privacy', '/terms', '/data-deletion'];
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -286,6 +287,93 @@ for (const n of NETWORK_PAGES) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, layout(meta));
   built.push('/' + meta.slug);
+}
+
+// One page per competitor and an index (data in scripts/compare-pages.mjs). The Vane prices come from the plans snapshot, like /pricing.
+{
+  const money = (id) => { const p = PLANS.find((x) => x.id === id); return esc(planCard.fmt(p.priceCents, p.currency)); };
+  const fill = (v) => JSON.parse(JSON.stringify(v).replaceAll('{PRO}', money('pro')).replaceAll('{API}', money('api')));
+  const rows = (head, list) => `<div class="table-wrap glass-d mt-5"><table class="tbl"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr>${r.map((c, i) => `<td${i === 1 ? ' class="text-white"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const pages = COMPARE_PAGES.map(fill);
+  for (const c of pages) {
+    const others = pages.filter((o) => o.id !== c.id);
+    const body = `      <section class="reveal">
+        <nav class="text-xs text-white/40" aria-label="Breadcrumb"><a href="/compare" class="hover:text-white">Compare</a> / Vane vs ${esc(c.name)}</nav>
+        <p class="eyebrow mt-5">Compare · prices checked ${esc(CHECKED)}</p>
+        <h1 class="mt-3 max-w-3xl">${esc(c.h1)}</h1>
+        <p class="lead mt-5">${esc(c.lead)}</p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href="/login?mode=register&amp;product=post" class="btn-grad rounded-full px-6 py-3 text-sm font-medium text-white hover:opacity-90">Start free, no card</a>
+          <a href="/pricing" class="rounded-full bg-white/10 px-6 py-3 text-sm font-medium text-white/85 hover:bg-white/15">See Vane pricing</a>
+        </div>
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>Vane and ${esc(c.name)} at a glance</h2>
+        ${rows(['', 'Vane', c.name], c.glance)}
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>What it costs</h2>
+        <p class="copy mt-3 max-w-3xl">The same setup priced on both. Vane Pro is the Early Bird price you see on <a href="/pricing">the pricing page</a>, and it covers unlimited channels and workspaces.</p>
+        ${rows(['Your setup', 'Vane Pro', c.name], c.costs)}
+        <p class="copy mt-4 max-w-3xl">${esc(c.costNote)}</p>
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>Why choose Vane over ${esc(c.name)}</h2>
+        <div class="mt-5 grid gap-5 md:grid-cols-2">${VANE_WINS.map(([t, d]) => `<div class="glass-d card"><h3>${esc(t)}</h3><p class="copy mt-2">${esc(d)}</p></div>`).join('')}</div>
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>Where ${esc(c.name)} is the better choice</h2>
+        <p class="copy mt-3 max-w-3xl">Vane is not for everyone yet, and it is better to know that before you choose.</p>
+        <div class="glass-d card mt-5"><ul class="copy list-disc space-y-2 pl-5">${c.better.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>Questions about Vane and ${esc(c.name)}</h2>
+        <div class="mt-5 grid gap-4">${c.faq.map(([q, a]) => `<div class="glass-d card"><h3>${esc(q)}</h3><p class="copy mt-2">${esc(a)}</p></div>`).join('')}</div>
+      </section>
+
+      <section class="reveal mt-14">
+        <p class="copy max-w-3xl">${esc(c.name)} prices and plans are taken from <a href="${esc(c.url)}" target="_blank" rel="noopener nofollow">its public pricing page</a>, read in ${esc(CHECKED)}. Plans change, so check the page before you decide. ${esc(c.name)} is a trademark of its owner; Vane is not affiliated with it.</p>
+        <h2 class="mt-10">More comparisons</h2>
+        <p class="copy mt-4">${others.map((o) => `<a href="/compare/${o.id}" class="mb-2 mr-5 inline-block">Vane vs ${esc(o.name)}</a>`).join('')}<a href="/compare" class="inline-block">All comparisons →</a></p>
+      </section>`;
+    const meta = { slug: `compare/${c.id}`, title: `Vane vs ${c.name}`, desc: c.lead.slice(0, 300), body, crumbs: [['Compare', '/compare']], faq: c.faq };
+    const out = join(root, 'public', meta.slug + '.html');
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, layout(meta));
+    built.push('/' + meta.slug);
+  }
+  const index = `      <section class="reveal">
+        <p class="eyebrow">Compare · prices checked ${esc(CHECKED)}</p>
+        <h1 class="mt-3 max-w-3xl">Vane against the other social schedulers</h1>
+        <p class="lead mt-5">Most schedulers charge for every channel, account, brand or seat you add. Vane charges one flat price. Pick the tool you use today and see the two side by side.</p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href="/login?mode=register&amp;product=post" class="btn-grad rounded-full px-6 py-3 text-sm font-medium text-white hover:opacity-90">Start free, no card</a>
+          <a href="/pricing" class="rounded-full bg-white/10 px-6 py-3 text-sm font-medium text-white/85 hover:bg-white/15">See Vane pricing</a>
+        </div>
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>How they charge, next to Vane</h2>
+        ${rows(['Tool', 'How the price grows', 'Entry paid plan'], [['Vane', 'It does not: one flat price, unlimited channels and workspaces', `${money('pro')} a month (Pro)`], ...pages.map((c) => [c.name, c.model, c.entry])])}
+      </section>
+
+      <section class="reveal mt-14">
+        <h2>One comparison per tool</h2>
+        <div class="mt-5 grid gap-5 md:grid-cols-2">${pages.map((c) => `<a href="/compare/${c.id}" class="glass-d card block transition-colors hover:bg-white/[0.06]"><h3>Vane vs ${esc(c.name)}</h3><p class="copy mt-2">${esc(c.summary)}</p></a>`).join('')}</div>
+      </section>
+
+      <section class="reveal mt-14">
+        <p class="copy max-w-3xl">Competitor prices come from each tool’s public pricing page, read in ${esc(CHECKED)}, and they change: each page links to its source. Every page also says where the other tool is the better choice.</p>
+      </section>`;
+  const meta = { slug: 'compare', title: 'Vane compared with other social media schedulers', desc: `Vane against ${pages.map((c) => c.name).join(', ')}: how each one charges, what it costs at your size and where each is the better choice.`.slice(0, 300), body: index, crumbs: [] };
+  mkdirSync(join(root, 'public'), { recursive: true });
+  writeFileSync(join(root, 'public', 'compare.html'), layout(meta));
+  built.push('/compare');
 }
 
 // ───────────── the hand-written pages: the landing page and the legal pages get the same social and structured-data tags ─────────────

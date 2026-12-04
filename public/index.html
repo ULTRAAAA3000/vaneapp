@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
 
   <link rel="preload" as="image" href="/assets/hero-poster-v2.jpg" fetchpriority="high" />
-  <link rel="stylesheet" href="/assets/site.css?v=f7c797a8ee" />
+  <link rel="stylesheet" href="/assets/site.css?v=1bbc586588" />
 
   <style>
     body {
@@ -757,6 +757,55 @@
       </div>
     </section>
 
+    <section id="compare" class="relative px-5 pb-20 sm:px-8 sm:pb-28 lg:px-12">
+      <div class="mx-auto max-w-6xl">
+        <div class="reveal max-w-2xl">
+          <p class="text-xs font-medium uppercase tracking-widest text-white/40">Compare</p>
+          <h2 class="mt-3 text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">Vane against the tool you use now.</h2>
+          <p class="mt-4 text-sm leading-relaxed text-white/60 sm:text-base">Other schedulers charge for every channel, account, brand or seat. See what the same setup costs on Vane, and where the other tool is the better pick.</p>
+        </div>
+        <div class="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <a href="/compare/buffer" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">Buffer</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">Per channel: $6 each on Essentials. Vane is flat.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+          <a href="/compare/hootsuite" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">Hootsuite</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">From $99 per user a month. Vane has no seats.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+          <a href="/compare/publer" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">Publer</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">Every account and member adds to the bill. Vane does not.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+          <a href="/compare/later" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">Later</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">Sold by social set. Vane has none to count.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+          <a href="/compare/metricool" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">Metricool</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">Priced by brand. Vane is flat, fast and simple.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+          <a href="/compare/socialbee" class="reveal glass-d flex flex-col rounded-3xl p-6 transition-colors hover:bg-white/[0.06] sm:p-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-white/40">Vane vs</p>
+            <h3 class="mt-3 text-xl font-semibold">SocialBee</h3>
+            <p class="mt-2 text-sm leading-relaxed text-white/60">Capped profiles per plan. Vane has no cap.</p>
+            <span class="mt-auto pt-5 text-sm font-medium text-white/80">See the comparison →</span>
+          </a>
+        </div>
+        <p class="reveal mt-8 text-sm text-white/55"><a href="/compare" class="font-medium text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">All comparisons</a></p>
+      </div>
+    </section>
+
     <!-- ───────────── RECOMMENDED AUTHORS (after the plans; the cards come from /api/authors, assets/home-authors.js) ───────────── -->
     <section id="recommended-authors" class="relative px-5 pb-20 sm:px-8 sm:pb-28 lg:px-12" aria-labelledby="recAuthorsTitle">
       <div class="mx-auto max-w-6xl">
@@ -1302,7 +1351,7 @@ vane_create_post
     <!-- footer:start (generated by scripts/build-site-pages.mjs from SITE.footer) -->
     <footer class="border-t border-white/5 px-5 py-12 sm:px-8">
       <div class="mx-auto max-w-6xl">
-        <div class="grid grid-cols-2 gap-8 sm:grid-cols-4"><div><p class="eyebrow">Product</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/#features" class="text-white/55 transition-colors hover:text-white">Features</a></li><li><a href="/networks" class="text-white/55 transition-colors hover:text-white">Networks</a></li><li><a href="/pricing" class="text-white/55 transition-colors hover:text-white">Pricing</a></li><li><a href="/autoposter" class="text-white/55 transition-colors hover:text-white">Affordable autoposter</a></li><li><a href="/#faq" class="text-white/55 transition-colors hover:text-white">FAQ</a></li><li><a href="/changelog" class="text-white/55 transition-colors hover:text-white">Changelog</a></li></ul></div><div><p class="eyebrow">Developers</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/developers" class="text-white/55 transition-colors hover:text-white">API</a></li><li><a href="/integrations" class="text-white/55 transition-colors hover:text-white">Integrations</a></li><li><a href="/api/v1/openapi.json" class="text-white/55 transition-colors hover:text-white">OpenAPI spec</a></li><li><a href="/security" class="text-white/55 transition-colors hover:text-white">Security</a></li></ul></div><div><p class="eyebrow">Company</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/about" class="text-white/55 transition-colors hover:text-white">About</a></li><li><a href="/authors" class="text-white/55 transition-colors hover:text-white">Authors</a></li><li><a href="/partners" class="text-white/55 transition-colors hover:text-white">Partners</a></li><li><a href="/partners/wysb" class="text-white/55 transition-colors hover:text-white">WYSB</a></li><li><a href="/about#contact" class="text-white/55 transition-colors hover:text-white">Contact</a></li></ul></div><div><p class="eyebrow">Legal</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/privacy" class="text-white/55 transition-colors hover:text-white">Privacy</a></li><li><a href="/terms" class="text-white/55 transition-colors hover:text-white">Terms</a></li><li><a href="/data-deletion" class="text-white/55 transition-colors hover:text-white">Data deletion</a></li></ul></div></div>
+        <div class="grid grid-cols-2 gap-8 sm:grid-cols-4"><div><p class="eyebrow">Product</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/#features" class="text-white/55 transition-colors hover:text-white">Features</a></li><li><a href="/networks" class="text-white/55 transition-colors hover:text-white">Networks</a></li><li><a href="/pricing" class="text-white/55 transition-colors hover:text-white">Pricing</a></li><li><a href="/compare" class="text-white/55 transition-colors hover:text-white">Compare</a></li><li><a href="/autoposter" class="text-white/55 transition-colors hover:text-white">Affordable autoposter</a></li><li><a href="/#faq" class="text-white/55 transition-colors hover:text-white">FAQ</a></li><li><a href="/changelog" class="text-white/55 transition-colors hover:text-white">Changelog</a></li></ul></div><div><p class="eyebrow">Developers</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/developers" class="text-white/55 transition-colors hover:text-white">API</a></li><li><a href="/integrations" class="text-white/55 transition-colors hover:text-white">Integrations</a></li><li><a href="/api/v1/openapi.json" class="text-white/55 transition-colors hover:text-white">OpenAPI spec</a></li><li><a href="/security" class="text-white/55 transition-colors hover:text-white">Security</a></li></ul></div><div><p class="eyebrow">Company</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/about" class="text-white/55 transition-colors hover:text-white">About</a></li><li><a href="/authors" class="text-white/55 transition-colors hover:text-white">Authors</a></li><li><a href="/partners" class="text-white/55 transition-colors hover:text-white">Partners</a></li><li><a href="/partners/wysb" class="text-white/55 transition-colors hover:text-white">WYSB</a></li><li><a href="/about#contact" class="text-white/55 transition-colors hover:text-white">Contact</a></li></ul></div><div><p class="eyebrow">Legal</p><ul class="mt-3 space-y-2 text-sm"><li><a href="/privacy" class="text-white/55 transition-colors hover:text-white">Privacy</a></li><li><a href="/terms" class="text-white/55 transition-colors hover:text-white">Terms</a></li><li><a href="/data-deletion" class="text-white/55 transition-colors hover:text-white">Data deletion</a></li></ul></div></div>
         <div class="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/5 pt-6 text-xs text-white/35 sm:flex-row">
           <p>© <span id="year"></span> Vane · vaneapp.dev · Built with <a href="https://wysb.eu" target="_blank" rel="noopener" class="font-medium text-white/50 transition-colors hover:text-white">WYSB</a></p>
           <p><a href="/privacy" class="hover:text-white">Privacy</a> · <a href="/terms" class="hover:text-white">Terms</a></p>
@@ -1314,7 +1363,7 @@ vane_create_post
     <!-- footer:end -->
   </div>
 
-  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=1eb2422c61" data-dict-uk="/assets/lang-uk.js?v=ef61ff4c91" defer></script>
+  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=b75adc22b3" data-dict-uk="/assets/lang-uk.js?v=a65ae12a9e" defer></script>
 
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script>
