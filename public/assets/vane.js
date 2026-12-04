@@ -182,6 +182,15 @@
     return { promise: promise, abort: function () { aborted = true; try { xhr.abort(); } catch (e) { /* already finished */ } } };
   };
 
+  /** Play an animation class again on an element that is already on the page (a screen swapping in, a number changing): Vane.enter(el, 'rise'). */
+  Vane.enter = function (el, cls) {
+    if (!el) return;
+    cls = cls || 'rise';
+    el.classList.remove(cls);
+    void el.offsetWidth;   // restart
+    el.classList.add(cls);
+  };
+
   /** Toasts: Vane.toast('ok' | 'err' | 'info', text) */
   var ICONS = {
     ok: '<svg class="toast-ico mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',

@@ -17,11 +17,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/vane.css?v=23c6efe829" />
+  <link rel="stylesheet" href="/assets/vane.css?v=a3f57e9672" />
   <link rel="stylesheet" href="/assets/app.css?v=53b05621b6" />
   <style>
     /* ── Authors: the page takes its colour from the authors. Every cover is a two-tone wash worked out from the @handle, so a card is
        recognisable at a glance and the grid is never one grey block. The page itself stays quiet; the one loud thing is Author of the week. */
+    @property --au-bloom { syntax: '<number>'; inherits: true; initial-value: 215; }
+    :root { transition: --au-bloom 1.1s ease; }   /* the glow glides to the colour of the author of the week */
     :root { --au-bg: #070708; --au-line: rgba(255,255,255,.09); --au-mute: rgba(255,255,255,.58); --au-gold: #f5c451; --au-bloom: 215; --gut: 1.25rem; }
     @media (min-width: 640px) { :root { --gut: 2rem; } }
     @media (min-width: 1024px) { :root { --gut: 3rem; } }
@@ -67,9 +69,9 @@
     .au-search input[type="search"]::-webkit-search-cancel-button { display: none; }
     .au-search kbd { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); padding: .1rem .45rem; border: 1px solid var(--au-line); border-radius: .4rem; font: 500 .75rem/1.4 inherit; color: rgba(255,255,255,.45); pointer-events: none; }
     .au-search:focus-within kbd, .au-search.has-text kbd { display: none; }
-    .au-clear { position: absolute; right: .4rem; top: 50%; display: none; width: 2.2rem; height: 2.2rem; margin-top: -1.1rem; align-items: center; justify-content: center; border: 0; border-radius: 9999px; color: rgba(255,255,255,.7); background: transparent; cursor: pointer; }
+    .au-clear { position: absolute; right: .4rem; top: 50%; display: inline-flex; opacity: 0; visibility: hidden; transform: scale(.7); transition: opacity .2s, transform .25s cubic-bezier(.2,.7,.2,1), visibility 0s linear .25s, background-color .2s; width: 2.2rem; height: 2.2rem; margin-top: -1.1rem; align-items: center; justify-content: center; border: 0; border-radius: 9999px; color: rgba(255,255,255,.7); background: transparent; cursor: pointer; }
     .au-clear:hover { background: rgba(255,255,255,.1); color: #fff; }
-    .au-search.has-text .au-clear { display: inline-flex; }
+    .au-search.has-text .au-clear { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
     @media (max-width: 639px) { .au-search kbd { display: none; } .au-search .field { padding-right: 3rem; } }
 
     .au-chips { display: flex; flex-wrap: nowrap; gap: .5rem; overflow-x: auto; margin: 0 calc(-1 * var(--gut)); padding: .1rem var(--gut); scrollbar-width: none;
@@ -84,6 +86,12 @@
     .au-chips .chip small { font-size: .72rem; font-weight: 500; opacity: .55; }
 
     /* the grid */
+    .au-grid { transition: opacity .3s ease; }
+    .au-grid.is-busy { opacity: .35; pointer-events: none; }   /* a new list is on its way: the old one fades instead of flashing away */
+    .au-hero > * { animation: au-rise .8s cubic-bezier(.2,.7,.2,1) backwards; }
+    .au-hero > :nth-child(2) { animation-delay: .08s; }
+    .au-spot { animation: au-rise .7s cubic-bezier(.2,.7,.2,1) backwards; }
+    .au-card:active { transform: scale(.985); transition-duration: .08s; }
     .au-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1.25rem; }
     @media (min-width: 640px) { .au-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
     @media (min-width: 1024px) { .au-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.15rem; } }
@@ -144,7 +152,8 @@
     @media (max-width: 719px) { .au-join .row { width: 100%; flex-direction: column; } .au-join .row .btn { width: 100%; justify-content: center; } }
 
     @media (prefers-reduced-motion: reduce) {
-      .au-card.is-in, .au-spot::after, .au-skel i { animation: none; }
+      .au-card.is-in, .au-spot, .au-spot::after, .au-skel i, .au-hero > * { animation: none; }
+      :root, .au-grid, .au-clear { transition: none; }
       .au-card, .au-card .au-cover, .au-cta, .au-bloom::before, .au-bloom::after { transition: none; }
       .au-card:hover { transform: none; }
       .au-spot::after { display: none; }
@@ -204,6 +213,6 @@
       </aside>
     </main>
   </div>
-  <script src="/assets/authors.js?v=d2285dbc20"></script>
+  <script src="/assets/authors.js?v=89e63b1837"></script>
 </body>
 </html>

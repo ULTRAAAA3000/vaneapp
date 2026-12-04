@@ -14,7 +14,7 @@
   var FILTERS = { all: 'All', network: 'Networks', feature: 'Features', bug: 'Bugs', other: 'Other' };
   var STATUS = { planned: ['Planned', 'bg-sky-400/15 text-sky-300'], building: ['Building now', 'bg-amber-400/15 text-amber-300'], done: ['Shipped', 'bg-emerald-400/15 text-emerald-300'] };
   var S = { items: [], kind: 'all', sort: 'top', loaded: false, busy: false, limits: { title: 80, body: 500 }, unavailable: false };
-  var box, toggle, panel;
+  var box, toggle, panel, fold;
 
   function build() {
     var app = document.getElementById('app');
@@ -29,7 +29,7 @@
         '<span class="mt-0.5 block text-xs leading-relaxed text-white/50">Vote for the networks and features you want, or suggest your own. The most wanted ones get built first.</span></span>' +
         '<svg id="feedbackChevron" class="h-5 w-5 shrink-0 text-white/60 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
       '</button>' +
-      '<div id="feedbackPanel" hidden class="border-t border-white/10 p-5 sm:p-6">' +
+      '<div id="feedbackFold" class="fold"><div class="fold-in"><div id="feedbackPanel" class="border-t border-white/10 p-5 sm:p-6">' +
         '<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">' +
           '<div id="feedbackVote">' +
             '<div class="flex flex-wrap items-center gap-1.5" id="feedbackKinds"></div>' +
@@ -48,14 +48,15 @@
             '<p class="text-center text-[11px] text-white/35">Your idea is shown to other users without your name, and it starts with your vote.</p>' +
           '</div>' +
         '</div>' +
-      '</div>';
+      '</div></div></div>';
     // before the status badge at the very end of the page
     var tail = app.querySelector('[data-status-badge]');
     if (tail && tail.parentElement && tail.parentElement.parentElement === app) app.insertBefore(box, tail.parentElement); else app.appendChild(box);
 
     toggle = box.querySelector('#feedbackToggle');
     panel = box.querySelector('#feedbackPanel');
-    toggle.addEventListener('click', function () { setOpen(panel.hidden); });
+    fold = box.querySelector('#feedbackFold');
+    toggle.addEventListener('click', function () { setOpen(!fold.classList.contains('is-open')); });
     box.addEventListener('click', onClick);
     $('feedbackBody').addEventListener('input', function () { $('feedbackCount').textContent = $('feedbackBody').value.length + ' / ' + S.limits.body; });
     $('feedbackSend').addEventListener('click', send);
@@ -66,7 +67,7 @@
 
   /** Fold the block open or shut. The board is fetched the first time it opens. */
   function setOpen(on) {
-    panel.hidden = !on;
+    fold.classList.toggle('is-open', on);   // the block eases open and shut (vane.css .fold)
     toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
     $('feedbackChevron').classList.toggle('rotate-180', on);
     if (on && !S.loaded) load();

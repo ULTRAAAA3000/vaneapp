@@ -17,6 +17,7 @@
   if (!btn || !stat || !msg) return;
   var handle = btn.getAttribute('data-handle');
   var state = null;   // null = signed out (or not asked yet): the button is just a link
+  var count = null;   // the follower count as shown, to tell when it changes
   var chatOn = null;  // null = not asked yet, then true / false: is the chat switched on?
 
   function call(method, url, body) {
@@ -32,8 +33,11 @@
   function say(text) { msg.hidden = !text; msg.textContent = text || ''; }
   function paintCount(n) {
     if (typeof n !== 'number') return;
+    var b = stat.querySelector('b'), changed = count !== null && count !== n;
+    count = n;
     stat.hidden = n < 1;
-    stat.querySelector('b').textContent = n.toLocaleString('en-US');
+    b.textContent = n.toLocaleString('en-US');
+    if (changed) { b.classList.remove('tick'); void b.offsetWidth; b.classList.add('tick'); }   // the number ticks over
     stat.querySelector('span').textContent = n === 1 ? 'follower' : 'followers';
   }
   function paintButton() {
@@ -69,18 +73,24 @@
     });
   }
 
+  /** Follow and unfollow answer at once: the button and the count change the moment you press, and are put back if the server says no. */
   btn.addEventListener('click', function (e) {
     if (!state) return;   // signed out: follow the link to the sign-in page
     e.preventDefault();
     if (btn.getAttribute('aria-busy') === 'true') return;
     btn.setAttribute('aria-busy', 'true');
     say('');
-    call('PUT', '/api/follows', { handle: handle, follow: !state.following }).then(function (r) {
+    var was = { following: state.following, count: count };
+    state.following = !was.following; paintButton();
+    if (count !== null) paintCount(Math.max(0, count + (state.following ? 1 : -1)));
+    var undo = function () { state.following = was.following; paintButton(); if (was.count !== null) paintCount(was.count); };
+    call('PUT', '/api/follows', { handle: handle, follow: state.following }).then(function (r) {
       btn.removeAttribute('aria-busy');
       if (r.data && r.data.ok) { state.following = r.data.following; paintButton(); paintCount(r.data.followers); return; }
+      undo();
       if (r.data && r.data.code === 'profile_required') { msg.hidden = false; msg.innerHTML = 'Create your public profile first, then you can follow authors. <a href="/profile">Set it up</a>'; return; }
       say((r.data && r.data.error) || 'Could not follow. Please try again.');
-    }).catch(function () { btn.removeAttribute('aria-busy'); say('Could not follow. Please try again.'); });
+    }).catch(function () { btn.removeAttribute('aria-busy'); undo(); say('Could not follow. Please try again.'); });
   });
 
   call('GET', '/api/follows?handle=' + encodeURIComponent(handle)).then(function (r) {

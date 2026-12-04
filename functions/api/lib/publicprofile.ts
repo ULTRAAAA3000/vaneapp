@@ -156,8 +156,9 @@ a{color:inherit}
 .avatar{display:block;width:96px;height:96px;margin-top:-48px;border-radius:50%;border:4px solid #0a0a0b;object-fit:cover;background:#2a2d33}
 .avatar.ph{display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:700;color:#8b98a5}
 .act{position:absolute;right:1rem;top:.75rem;display:flex;align-items:center;gap:.5rem}.btn[hidden]{display:none}
-.btn{display:inline-block;font-size:.9375rem;font-weight:700;color:#0f1419;background:#eff3f4;border:1px solid #eff3f4;border-radius:999px;padding:.45rem 1.1rem;text-decoration:none;cursor:pointer;transition:background .15s,color .15s,border-color .15s}.btn:hover{background:#d7dbdc}
-.btn.on{color:#eff3f4;background:transparent;border-color:#536471}.btn.on:hover{background:rgba(239,243,244,.1)}
+.btn{display:inline-block;font-size:.9375rem;font-weight:700;color:#0f1419;background:#eff3f4;border:1px solid #eff3f4;border-radius:999px;padding:.45rem 1.1rem;text-decoration:none;cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .25s cubic-bezier(.16,1,.3,1)}.btn:hover{background:#d7dbdc}.btn:active{transform:scale(.95)}.btn[aria-busy="true"]{pointer-events:none}.act .btn{min-width:6.4rem;text-align:center}
+.btn.on{color:#eff3f4;background:transparent;border-color:#536471}.btn.on:hover{background:rgba(239,243,244,.1)}#mbtn:not([hidden]){animation:mIn .45s cubic-bezier(.16,1,.3,1) backwards}@keyframes mIn{from{opacity:0;transform:translateX(12px) scale(.88)}to{opacity:1;transform:none}}.stat b.tick{display:inline-block;animation:tick .45s cubic-bezier(.16,1,.3,1)}@keyframes tick{0%{transform:translateY(7px);opacity:.15}100%{transform:none;opacity:1}}
+.head>*{animation:fadeUp .55s cubic-bezier(.16,1,.3,1) both}.head>:nth-child(2){animation-delay:.05s}.head>:nth-child(3){animation-delay:.1s}.head>:nth-child(4){animation-delay:.15s}.head>:nth-child(5){animation-delay:.2s}.head>:nth-child(n+6){animation-delay:.25s}
 h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
 .ok{display:inline-block;vertical-align:-3px;margin-left:.3rem;color:#1d9bf0}
 .handle{margin:.05rem 0 0;font-size:.9375rem;color:#71767b}
@@ -183,7 +184,7 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .bar{margin-top:.5rem}.like{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .15s,background .15s}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor;animation:heart .34s ease}.like:disabled{opacity:.6;cursor:default}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.sc,.post,.like.on svg{animation:none}.btn,.like,.tabs a,.sc{transition:none}}
+@media(prefers-reduced-motion:reduce){.sc,.post,.like.on svg,.head>*,#mbtn,.stat b.tick{animation:none}.btn,.like,.tabs a,.sc{transition:none}.btn:active{transform:none}}
 .none{margin:0;padding:2.2rem 1rem;text-align:center;color:#71767b;font-size:.9375rem}.more{display:block;padding:1rem;text-align:center;color:#1d9bf0;text-decoration:none;font-weight:600}.more:hover{background:rgba(255,255,255,.03)}
 .post .av.ph{font-size:1rem}
 .cta{margin:1.1rem 1rem 0;padding:1.1rem 1.1rem 1.2rem;border:1px solid #2f3336;border-radius:1rem;background:linear-gradient(135deg,rgba(29,155,240,.1),rgba(120,86,255,.08))}
@@ -215,7 +216,7 @@ ${similar ? `<section class="sec"><h2>Similar authors</h2><div class="sim">${sim
 </section>
 <footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/authors">Authors</a> · <a href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow">Report</a></footer>
 </main>
-<script src="/assets/follow.js?v=c99f9d370e"></script>
+<script src="/assets/follow.js?v=70e365f7cd"></script>
 </body>
 </html>`;
 }

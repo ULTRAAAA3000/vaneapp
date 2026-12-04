@@ -141,7 +141,13 @@ kbd.key { padding: .05rem .35rem; border-radius: 6px; font-family: inherit; font
 /* modal */
 dialog.vane-dialog { padding: 0; border: 0; background: transparent; color: #fff; max-width: min(34rem, calc(100vw - 1.5rem)); width: 100%; max-height: calc(100vh - 2rem); overflow: visible; margin: auto; }
 dialog.vane-dialog::backdrop { background: rgba(0,0,0,.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-dialog.vane-dialog[open] { animation: pop .4s cubic-bezier(.16,1,.3,1); }
+dialog.vane-dialog { opacity: 0; transform: translateY(10px) scale(.97);
+  transition: opacity .22s ease, transform .3s var(--ease-out), overlay .3s allow-discrete, display .3s allow-discrete; }
+dialog.vane-dialog[open] { opacity: 1; transform: none; }
+@starting-style { dialog.vane-dialog[open] { opacity: 0; transform: translateY(10px) scale(.97); } }
+dialog.vane-dialog::backdrop { transition: opacity .25s ease, overlay .25s allow-discrete, display .25s allow-discrete; opacity: 0; }
+dialog.vane-dialog[open]::backdrop { opacity: 1; }
+@starting-style { dialog.vane-dialog[open]::backdrop { opacity: 0; } }
 
 /* media picker */
 .dropzone { display: flex; width: 100%; flex-direction: column; align-items: center; gap: .5rem; padding: 1.4rem 1rem;
@@ -426,3 +432,48 @@ video.lb-media { background: #000; }
 .lp-view:focus-visible { outline: 2px solid #fff; }
 @media (hover: none) { .lp-view { opacity: 1; } }
 
+/* ── Motion: one set of curves and speeds for everything that moves (buttons, menus, panels, pages) ─────────────────────────────────── */
+:root { --ease-out: cubic-bezier(.16,1,.3,1); --ease-io: cubic-bezier(.65,0,.35,1); }
+
+/* page to page on the same site: a short cross-fade (browsers that cannot do it just switch, as before) */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-out .16s var(--ease-io) both; }
+::view-transition-new(root) { animation: vt-in .32s var(--ease-out) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+
+/* buttons: they lift a little under the finger, press in, glow, and show where the keyboard is */
+.btn { transition: opacity .2s, transform .25s var(--ease-out), background-color .2s, color .2s, border-color .2s, box-shadow .3s; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: scale(.96); transition-duration: .08s; }
+.btn-white:hover:not(:disabled) { box-shadow: 0 10px 28px -12px rgba(255,255,255,.55); }
+.btn:focus-visible { outline: 2px solid rgba(255,255,255,.9); outline-offset: 3px; }
+.btn[aria-busy="true"] { pointer-events: none; opacity: .7; }
+#accountChip { transition: background-color .2s, transform .25s var(--ease-out); }
+#accountChip:active { transform: scale(.96); }
+#accountChip:hover { transform: translateY(-1px); }
+
+/* things that arrive: a menu opening, a button appearing, a number changing, a block of content swapping in */
+.menu-in { animation: menu-in .2s var(--ease-out) both; transform-origin: top right; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(.95); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .38s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 10) * 45ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.fab-in { animation: fab-in .55s var(--ease-out) backwards; }
+@keyframes fab-in { from { opacity: 0; transform: translateY(18px) scale(.6); } to { opacity: 1; transform: none; } }
+.badge-pop { animation: badge-pop .45s var(--ease-out); }
+@keyframes badge-pop { 0% { transform: scale(.4); } 55% { transform: scale(1.3); } 100% { transform: scale(1); } }
+
+/* a panel that folds open and shut: the height eases instead of jumping (feedback block) */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease-out); }
+.fold.is-open { grid-template-rows: 1fr; }
+.fold > .fold-in { min-height: 0; overflow: hidden; visibility: hidden; opacity: 0; transition: visibility 0s linear .45s, opacity .3s ease; }
+.fold.is-open > .fold-in { visibility: visible; opacity: 1; transition-delay: 0s, .08s; }
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  .btn, #accountChip { transition: opacity .2s, background-color .2s, color .2s, border-color .2s; }
+  .btn:hover:not(:disabled), .btn:active:not(:disabled), #accountChip:hover, #accountChip:active { transform: none; }
+  .menu-in, .rise, .fab-in, .badge-pop { animation: none; }
+  .fold, .fold > .fold-in { transition: none; }
+  dialog.vane-dialog, dialog.vane-dialog::backdrop { transition: none; }
+}

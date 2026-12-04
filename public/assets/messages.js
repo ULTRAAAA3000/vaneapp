@@ -20,6 +20,7 @@
   var esc = Vane.esc;
   var POLL_MS = 4000, GROUP_SECONDS = 300, NEAR = 80;
   var S = { chats: [], openId: null, chat: null, msgs: [], firstId: 0, lastId: 0, more: false, busy: false, loading: false, tick: 0, unavailable: false, loaded: false, newTo: null, unseen: 0, sig: '',
+            queue: Promise.resolve(), temp: 0, sigs: {}, listShown: false,
             activity: null, q: '', qRaw: '', actOpen: false, actFilter: 'all', actItems: [], actCursor: null, actMore: false, actOn: true, actGap: 3, actBase: 0, actPosted: false };
   var EMOJI = null;
   try { EMOJI = new RegExp('\\p{Extended_Pictographic}|\\p{Regional_Indicator}|\\u20E3', 'u'); } catch (e) { /* an old browser: the server checks anyway */ }
@@ -113,11 +114,14 @@
     if (c.last) return (c.last.mine ? 'You: ' : '') + c.last.body.replace(/\s+/g, ' ');
     return c.status === 'pending' ? (c.role === 'requester' ? 'Request sent' : 'Wants to chat') : 'No messages yet';
   }
-  function item(c) {
+  function item(c, i) {
     var request = c.status === 'pending' && c.role === 'recipient';
     var tag = request ? '<span class="ms-tag">Request</span>' : (c.status === 'pending' ? '<span class="ms-tag quiet">Waiting</span>' : '');
     var dot = c.unread ? '<span class="ms-dot" aria-label="' + c.unread + ' unread">' + (c.unread > 9 ? '9+' : c.unread) + '</span>' : '';
-    return '<button type="button" class="ms-item' + (c.unread ? ' unread' : '') + (request ? ' req' : '') + '" style="' + tint(c.peer) + '" data-chat="' + esc(c.id) + '"' + (c.id === S.openId ? ' aria-current="true"' : '') + '>' +
+    var sig = c.unread + '|' + c.status + '|' + (c.last ? c.last.at + ':' + c.last.body.length : ''), motion = '';
+    if (!S.listShown) motion = ' rise'; else if (S.sigs[c.id] !== undefined && S.sigs[c.id] !== sig) motion = ' flash';   // arrives with the page / something just changed in it
+    S.sigs[c.id] = sig;
+    return '<button type="button" class="ms-item' + (c.unread ? ' unread' : '') + (request ? ' req' : '') + motion + '" style="' + tint(c.peer) + ';--i:' + (i || 0) + '" data-chat="' + esc(c.id) + '"' + (c.id === S.openId ? ' aria-current="true"' : '') + '>' +
       avatar(c.peer) + '<span class="ms-who"><span class="ms-row"><b>' + esc(shown(c.peer)) + '</b><time>' + esc(short(c.last ? c.last.at : c.lastMessageAt)) + '</time></span>' +
       '<span class="ms-row"><small>' + esc(preview(c)) + '</small>' + (dot || tag) + '</span></span></button>';
   }
@@ -138,6 +142,7 @@
     if (!searching) html += findCard();
     box.innerHTML = html;
     box.scrollTop = keep;
+    if (S.loaded) S.listShown = true;
     setTitle(S.chats.reduce(function (n, c) { return n + c.unread + (c.status === 'pending' && c.role === 'recipient' ? 1 : 0); }, 0) + actUnread());
   }
   function setTitle(n) { document.title = (n ? '(' + (n > 9 ? '9+' : n) + ') ' : '') + 'Messages — Vane'; }
@@ -156,8 +161,12 @@
   // ───────────────────────── views ─────────────────────────
   function view(name) { $('ms').setAttribute('data-view', name); }   // 'list' | 'chat' (phones show one of them)
   function show(which) {
-    $('msEmpty').hidden = which !== 'empty'; $('msNew').hidden = which !== 'new'; $('msChat').hidden = which !== 'chat';
-    $('msAct').hidden = which !== 'act'; S.actOpen = which === 'act';
+    var screens = { empty: 'msEmpty', 'new': 'msNew', chat: 'msChat', act: 'msAct' };
+    Object.keys(screens).forEach(function (k) {
+      var el = $(screens[k]), on = k === which;
+      if (on && el.hidden) { el.hidden = false; Vane.enter(el, 'ms-enter'); } else el.hidden = !on;   // a screen that was not there fades up into place
+    });
+    S.actOpen = which === 'act';
   }
   function home() {
     S.openId = null; S.chat = null; S.newTo = null; S.msgs = []; S.sig = '';
@@ -200,8 +209,8 @@
       var joinNext = n && n.mine === m.mine && dayKey(n.at) === k && n.at - m.at < GROUP_SECONDS;
       var pos = joinPrev ? (joinNext ? 'mid' : 'last') : (joinNext ? 'first' : 'only');
       if (!joinPrev) html += '<div class="ms-g ' + (m.mine ? 'out' : 'in') + '">';
-      html += '<div class="ms-b ' + pos + (o.fresh !== undefined && m.id > o.fresh ? ' pop' : '') + '" data-id="' + m.id + '">' + esc(m.body) + '</div>';
-      if (!joinNext) html += '<time class="ms-t" datetime="' + new Date(m.at * 1000).toISOString() + '">' + esc(hhmm(m.at)) + '</time></div>';
+      html += '<div class="ms-b ' + pos + (m.pending ? ' pending' : '') + (o.fresh !== undefined && m.id > o.fresh || o.pop === m.id ? ' pop' : '') + '" data-id="' + m.id + '">' + esc(m.body) + '</div>';
+      if (!joinNext) html += '<time class="ms-t" datetime="' + new Date(m.at * 1000).toISOString() + '">' + esc(m.pending ? 'Sending…' : hhmm(m.at)) + '</time></div>';
     }
     th.innerHTML = html;
     th.classList.toggle('flush', !(S.chat && S.chat.canSend));
@@ -217,7 +226,7 @@
     var b = $('msBanner');
     b.className = 'ms-notice' + (cls ? ' ' + cls : '');
     b.innerHTML = '<div class="top"><span class="ico">' + ICON[icon] + '</span><div><b>' + title + '</b>' + (text ? '<p>' + text + '</p>' : '') + '</div></div>' + (buttons ? '<div class="row">' + buttons + '</div>' : '');
-    b.hidden = false;
+    b.hidden = false; Vane.enter(b, 'rise');
   }
   function banner(c) {
     var n = esc(shown(c.peer));
@@ -274,6 +283,7 @@
     S.sig = '';
     paintChat(r.data.chat);
     render({ bottom: true });
+    Vane.enter($('msThread'), 'ms-enter');
     renderList(); grow();
     try { history.replaceState(null, '', '/messages?chat=' + encodeURIComponent(id)); } catch (e) { /* fine */ }
     if (!quiet && !phone() && S.chat.canSend) $('msText').focus();
@@ -297,29 +307,52 @@
     var msgs = r.data.messages;
     paintChat(r.data.chat);
     if (!msgs.length) return;
+    var have = {};
+    S.msgs.forEach(function (m) { have[m.id] = 1; });
+    msgs = msgs.filter(function (m) { return !have[m.id]; });
+    if (!msgs.length) return;
     var stick = atBottom(), before = S.lastId;
     S.msgs = S.msgs.concat(msgs); S.lastId = msgs[msgs.length - 1].id;
     if (!stick) S.unseen += msgs.filter(function (m) { return !m.mine; }).length;
     render({ fresh: before, bottom: stick });
   }
 
-  async function send(e) {
+  /** Sending is optimistic: the bubble is on the screen the moment you press Send (a little faded, "Sending…"), and the answer from the server
+   *  confirms it. If the server says no, the bubble leaves and your text goes back into the box. Messages go out one after the other, in order. */
+  function send(e) {
     e.preventDefault();
-    if (S.busy || !S.openId) return;
+    if (!S.openId) return;
     var box = $('msText'), text = box.value.trim();
     if (!text) return;
     if (EMOJI && EMOJI.test(text.replace(/[\u00A9\u00AE\u2122]/g, ''))) { setErr('Emoji are not supported in chat yet. Please use plain text.'); return; }
-    S.busy = true; $('msSend').disabled = true; setErr('');
-    var r = await Vane.api('POST', '/api/messages/' + encodeURIComponent(S.openId), { text: text });
-    S.busy = false;
-    if (!r.ok) { setErr(r.error); if (r.data && r.data.chat) paintChat(r.data.chat); grow(); return; }
+    setErr('');
+    var id = S.openId, before = S.lastId;
+    var temp = { id: -(++S.temp), mine: true, body: text, at: Math.floor(Date.now() / 1000), pending: true };
+    S.msgs.push(temp);
     box.value = ''; grow();
-    var before = S.lastId;
-    S.msgs.push(r.data.message); S.lastId = Math.max(S.lastId, r.data.message.id);
-    paintChat(r.data.chat);
-    render({ bottom: true, fresh: before });
-    renderList();
+    render({ bottom: true, fresh: before, pop: temp.id });
     box.focus();
+    S.queue = S.queue.then(function () { return deliver(id, temp, text); });
+  }
+  async function deliver(id, temp, text) {
+    var r = await Vane.api('POST', '/api/messages/' + encodeURIComponent(id), { text: text });
+    if (S.openId !== id) return;   // you went somewhere else meanwhile; the list catches up on its own
+    var i = S.msgs.indexOf(temp);
+    if (!r.ok) {
+      if (i >= 0) S.msgs.splice(i, 1);
+      setErr(r.error);
+      if (r.data && r.data.chat) paintChat(r.data.chat);
+      if (!$('msText').value) { $('msText').value = text; grow(); }
+      render({ bottom: true });
+      return;
+    }
+    var real = r.data.message;
+    var dup = S.msgs.some(function (m) { return m.id === real.id; });   // the poll may have brought it already
+    if (i >= 0) { if (dup) S.msgs.splice(i, 1); else S.msgs[i] = real; }
+    S.lastId = Math.max(S.lastId, real.id);
+    paintChat(r.data.chat);
+    render({ bottom: true });
+    renderList();
   }
 
   async function action(name, extra) {
@@ -396,14 +429,14 @@
     if (d < 7 * 86400) return Math.floor(d / 86400) + 'd';
     return new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
-  function eventRow(it) {
+  function eventRow(it, i) {
     var text = '<b>' + esc(shown(it)) + '</b>' + esc(WHAT[it.kind]) + (it.kind === 'visit' && it.visits > 1 ? ' · ' + it.visits + ' visits' : '') +
       '<time datetime="' + new Date(it.at * 1000).toISOString() + '">' + esc(ago(it.at)) + '</time>' +
       (it.kind === 'like' && it.text ? '<q>\u201C' + esc(it.text) + '\u201D</q>' : '');
     var btn = it.kind !== 'follow' ? '' : it.youFollow
       ? '<button type="button" class="ms-fb on" disabled>Following</button>'
       : '<button type="button" class="ms-fb" data-follow="' + esc(it.handle) + '">Follow back</button>';
-    return '<div class="ms-ev' + (it.at > S.actBase ? ' new' : '') + '" style="' + tint(it) + '"><a class="ms-ev-main" href="' + esc(profileUrl(it.handle)) + '">' +
+    return '<div class="ms-ev' + (it.at > S.actBase ? ' new' : '') + (S.actAnimate ? ' rise' : '') + '" style="' + tint(it) + ';--i:' + (i || 0) + '"><a class="ms-ev-main" href="' + esc(profileUrl(it.handle)) + '">' +
       '<span class="ms-avk">' + avatar(it) + '<span class="ms-kind ' + it.kind + '" aria-hidden="true">' + ICON[it.kind] + '</span></span>' +
       '<span class="ms-ev-text">' + text + '</span></a>' + btn + '</div>';
   }
@@ -413,7 +446,8 @@
     follows: 'No new followers yet.',
     likes: 'No likes on your posts yet.'
   };
-  function paintActivity() {
+  function paintActivity(animate) {
+    S.actAnimate = !!animate;
     var items = S.actItems, html = '', note = $('msActNote');
     var offNote = !S.actOn && (S.actFilter === 'all' || S.actFilter === 'visits');
     note.hidden = !offNote;
@@ -426,10 +460,10 @@
     else {
       var fresh = items.filter(function (i) { return i.at > S.actBase; }), old = items.filter(function (i) { return i.at <= S.actBase; }), day = '';
       if (fresh.length) html += '<h2 class="ms-sec">New</h2>' + fresh.map(eventRow).join('');
-      old.forEach(function (i) {
+      old.forEach(function (i, n) {
         var k = dayKey(i.at);
         if (k !== day) { html += '<h2 class="ms-sec">' + esc(dayLabel(i.at)) + '</h2>'; day = k; }
-        html += eventRow(i);
+        html += eventRow(i, fresh.length + n);
       });
     }
     if (S.actMore) html += '<div class="ms-more-row"><button type="button" class="ms-more" data-act="actmore">Show more</button></div>';
@@ -449,7 +483,7 @@
     if (S.actBase === null) S.actBase = d.seenAt || 0;
     S.actItems = (more ? S.actItems : []).concat(d.items || []);
     S.actCursor = d.cursor || null; S.actMore = !!d.more;
-    paintActivity();
+    paintActivity(!more);
     // what was new stays marked on this screen (S.actBase is when it was opened before); the number on the list and on the button goes away
     if (!more && !S.actPosted) {
       S.actPosted = true;
