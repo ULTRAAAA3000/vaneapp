@@ -217,6 +217,7 @@ console.log('\nNew, and the number on the chat button');
   const lst = await call(env, list.onRequestGet, { path: '/api/messages' });
   check('the chat list carries the pinned row: its number and the latest entry', lst.data.activity.enabled === true && lst.data.activity.unread === 2 && lst.data.activity.latest.handle === 'cleo' && lst.data.activity.latest.kind === 'like', JSON.stringify(lst.data.activity));
   check('the list total counts it too', lst.data.unread.total === 2);
+  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
   const g = await getFeed(env);
   check('the feed tells when it was last opened (never: 0), so the page can mark what is new', g.data.seenAt === 0);
   const s = await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
@@ -310,11 +311,29 @@ console.log('\nHow often the same visitor is announced');
   check('and the script saves it through PUT /api/activity', /visitGapDays: days/.test(js) && /addEventListener\('change'/.test(js));
 }
 
+console.log('\nThe pinned card\'s numbers');
+{
+  const { db, env } = make();
+  const t = NOW();
+  for (const [i, who] of ['u2', 'u3', 'u6'].entries()) { follow(db, who, 'u1', t - 100 + i); like(db, who, 'p1', t - 50 + i); }
+  db.prepare(`INSERT INTO users (id, email) VALUES ('u8', 'u8@example.com')`).run();
+  db.prepare(`INSERT INTO profiles (user_id, handle, name, enabled) VALUES ('u8', 'hal', 'HAL', 1)`).run();
+  db.prepare(`INSERT INTO channels (id, user_id, type, name, credentials, is_active) VALUES ('c-u8', 'u8', 'telegram', 'C', 'x', 1)`).run();
+  follow(db, 'u8', 'u1', t - 1);
+  const a = (await call(env, list.onRequestGet, { path: '/api/messages' })).data.activity;
+  check('four people, many entries: at most three different people, each once, the newest first', a.recent.length === 3 && new Set(a.recent.map((p) => p.handle)).size === 3 && a.recent[0].handle === 'hal', a.recent.map((p) => p.handle).join());
+  check('the chips add up to the number on the card', a.counts.follow + a.counts.like + a.counts.visit === a.unread && a.counts.follow === 4 && a.counts.like === 3, JSON.stringify(a));
+  await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
+  const b = (await call(env, list.onRequestGet, { path: '/api/messages' })).data.activity;
+  check('once seen the chips are empty; the latest entry stays for the subtitle', b.unread === 0 && b.counts.follow === 0 && b.counts.like === 0 && b.latest !== null);
+  check('the button\'s own answer needs no pictures (it is asked every minute)', !('recent' in (await chatBadge(env)).data));
+}
+
 console.log('\nA database that has not been migrated yet');
 {
   const { env } = make({ migrated: false });
   const lst = await call(env, list.onRequestGet, { path: '/api/messages' });
-  check('the chat list still works, and says Activity is not available', lst.status === 200 && lst.data.activity.enabled === false && lst.data.activity.unread === 0);
+  check('the chat list still works, and says Activity is not available', lst.status === 200 && lst.data.activity.enabled === false && lst.data.activity.unread === 0 && lst.data.activity.recent.length === 0 && lst.data.activity.counts.like === 0);
   const b = await chatBadge(env);
   check('the chat button still works', b.status === 200 && b.data.activity === 0 && b.data.total === 0);
   const f = await getFeed(env);
@@ -341,7 +360,7 @@ console.log('\nThe migration');
 console.log('\nThe page and the scripts');
 {
   const html = read('public/messages.html'), js = read('public/assets/messages.js'), fol = read('public/assets/follow.js'), fab = read('public/assets/messages-fab.js');
-  check('Activity is the first row of the list, pinned above the requests and the chats', /function pinned\(/.test(js) && /top = pinned\(\)/.test(js) && js.indexOf('top = pinned()') < js.indexOf("'Requests'") || /box\.innerHTML = top \+/.test(js));
+  check('Activity is the card at the top of the list, above the requests and the chats', /function pinned\(/.test(js) && /var top = searching \? '' : pinned\(\)/.test(js) && /var html = top;/.test(js) && js.indexOf('var html = top;') < js.indexOf('Requests<span>'));
   check('it has the four filters of TikTok\'s tab', ['all', 'visits', 'follows', 'likes'].every((f) => js.includes(`data-filter="${f}"`) || html.includes(`data-filter="${f}"`)));
   check('the right-hand screen exists, with its own back button for a phone', /id="msAct"/.test(html) && /id="msActBack"/.test(html));
   check('the switch for profile visits is in its menu', /id="msActVisits"/.test(html));
@@ -350,6 +369,18 @@ console.log('\nThe page and the scripts');
   check('what comes from the server goes into the page escaped', /esc\(shownName/.test(js) || /esc\(shown\(/.test(js));
   check('the public page tells the server it was opened (only when you are signed in and not on your own page)', /\/api\/activity\/visit/.test(fol) && /self/.test(fol));
   check('the chat button needs no change: its number is the total, which now includes Activity', /r\.data\.total/.test(fab));
+}
+
+console.log('\nThe left column of the chat');
+{
+  const html = read('public/messages.html'), js = read('public/assets/messages.js');
+  check('the chats of a kind are ONE surface with dividers (a group), not loose rows', /<div class="ms-group/.test(js) && /\.ms-group \{[^}]*overflow: hidden[^}]*border-radius/.test(html) && /\.ms-item \+ \.ms-item::after/.test(html));
+  check('requests and chats have their own headings with a count', /Requests<span>/.test(js) && /Chats<span>/.test(js));
+  check('Activity is a card with the chips by kind and the stack of people, only while there is something new', /class="ms-act/.test(js) && /ms-chip/.test(js) && /ms-stack/.test(js) && /a\.unread && \(chips \|\| stack\)/.test(js));
+  check('the search box filters the chats, hides the card while it is used, and what was typed is escaped', /id="msSearch"/.test(html) && /S\.q = S\.qRaw\.toLowerCase\(\)/.test(js) && /searching \? '' : pinned\(\)/.test(js) && /esc\(S\.qRaw\)/.test(js));
+  check('there is a card at the bottom to find authors, which the empty right pane makes unnecessary on a wide screen', /function findCard\(/.test(js) && /\.ms:has\(#msEmpty:not\(\[hidden\]\)\) \.ms-find/.test(html));
+  check('movement is switched off for people who ask for less', /prefers-reduced-motion: reduce\) \{[^}]*\.ms-act[^}]*transition: none/.test(html));
+  check('no remote pictures or fonts were added', !/url\(['"]?https?:/.test(html));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
