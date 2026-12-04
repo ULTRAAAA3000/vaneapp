@@ -21,7 +21,7 @@
   var POLL_MS = 4000, GROUP_SECONDS = 300, NEAR = 80;
   var S = { chats: [], openId: null, chat: null, msgs: [], firstId: 0, lastId: 0, more: false, busy: false, loading: false, tick: 0, unavailable: false, loaded: false, newTo: null, unseen: 0, sig: '',
             queue: Promise.resolve(), temp: 0, sigs: {}, listShown: false,
-            activity: null, actOpen: false, actFilter: 'all', actItems: [], actCursor: null, actMore: false, actOn: true, actBase: 0, actPosted: false };
+            activity: null, actOpen: false, actFilter: 'all', actItems: [], actCursor: null, actMore: false, actOn: true, actGap: 3, actBase: 0, actPosted: false };
   var EMOJI = null;
   try { EMOJI = new RegExp('\\p{Extended_Pictographic}|\\p{Regional_Indicator}|\\u20E3', 'u'); } catch (e) { /* an old browser: the server checks anyway */ }
   var calm = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
@@ -422,7 +422,7 @@
   }
   var EMPTY = {
     all: 'Nothing yet.<br />When someone follows you, likes a post of your profile or visits it, you will see it here.',
-    visits: 'Nobody visited your profile in the last 30 days.',
+    visits: 'Nobody visited your profile in the last 30 days.<br />A visit shows when a signed-in author with a live page of their own opens your profile.',
     follows: 'No new followers yet.',
     likes: 'No likes on your posts yet.'
   };
@@ -433,6 +433,9 @@
     note.hidden = !offNote;
     if (offNote) note.innerHTML = '<div class="top"><span class="ico">' + ICON.visit.replace('width="12" height="12"', '') + '</span><div><b>Profile visits are off</b><p>You do not see who visited you, and people you visit do not see you either.</p></div></div><div class="row"><button type="button" class="btn btn-white btn-sm" data-act="visits-on">Turn on</button></div>';
     $('msActVisits').textContent = S.actOn ? 'Turn off profile visits' : 'Turn on profile visits';
+    $('msActGap').value = String(S.actGap);
+    if (!$('msActGap').value) { var o = document.createElement('option'); o.value = String(S.actGap); o.textContent = 'Every ' + S.actGap + ' days'; $('msActGap').appendChild(o); $('msActGap').value = String(S.actGap); }   // a value set elsewhere (the API takes 0 to 30)
+    $('msActGapNote').textContent = S.actGap === -1 ? 'You get no visit alerts. People can still see your profile.' : S.actGap === 0 ? 'Every visit is shown, at least 30 minutes apart.' : 'One person opening your profile again and again is shown once in ' + (S.actGap === 1 ? 'a day' : S.actGap + ' days') + ', not every time.';
     if (!items.length) html = '<p class="ms-note">' + (S.actFilter === 'visits' && !S.actOn ? 'Visitors are hidden while profile visits are off.' : EMPTY[S.actFilter]) + '</p>';
     else {
       var fresh = items.filter(function (i) { return i.at > S.actBase; }), old = items.filter(function (i) { return i.at <= S.actBase; }), day = '';
@@ -456,6 +459,7 @@
     if (!r.ok) { $('msActList').innerHTML = '<p class="ms-note">' + esc(r.error || 'Activity is not available right now.') + '</p>'; return; }
     var d = r.data;
     S.actOn = !!(d.visits && d.visits.on);
+    S.actGap = d.visits && typeof d.visits.gapDays === 'number' ? d.visits.gapDays : 3;
     if (S.actBase === null) S.actBase = d.seenAt || 0;
     S.actItems = (more ? S.actItems : []).concat(d.items || []);
     S.actCursor = d.cursor || null; S.actMore = !!d.more;
@@ -487,6 +491,13 @@
     }
     S.actItems.forEach(function (i) { if (i.handle === handle) i.youFollow = true; });
     paintActivity();
+  }
+  async function setGap(days) {
+    var r = await Vane.api('PUT', '/api/activity', { visitGapDays: days });
+    if (!r.ok) { Vane.toast('err', r.error || 'Could not save.'); paintActivity(); return; }
+    S.actGap = r.data.visits.gapDays;
+    Vane.toast('ok', S.actGap === -1 ? 'No visit alerts.' : S.actGap === 0 ? 'You will see every visit.' : 'The same visitor is shown once in ' + (S.actGap === 1 ? 'a day' : S.actGap + ' days') + '.');
+    S.actPosted = true; await loadActivity(false);
   }
   async function setVisits(on) {
     var r = await Vane.api('PUT', '/api/activity', { showMyVisits: on });
@@ -520,6 +531,7 @@
       $('msActMenuBtn').setAttribute('aria-expanded', String(!m.hidden));
     });
     $('msActVisits').addEventListener('click', function () { closeMenu(); setVisits(!S.actOn); });
+    $('msActGap').addEventListener('change', function () { setGap(Number(this.value)); });
     $('msBack').addEventListener('click', home);
     $('msNewBack').addEventListener('click', home);
     $('msForm').addEventListener('submit', send);

@@ -3,6 +3,7 @@
 **Что есть в коде**
 - У каждой публичной страницы: `title`, `description`, `canonical`, Open Graph и Twitter-карточка с картинкой `public/assets/og.png` (1200×630), структурированные данные JSON-LD (Organization, WebSite, WebPage, BreadcrumbList; на главной ещё SoftwareApplication для Vane Post и Vane Studio и FAQPage из блока FAQ).
 - 11 страниц по сетям `/networks/<сеть>` (Telegram, Bluesky, Mastodon, Discord, Dev.to, LinkedIn, Threads, Reddit, Facebook Pages, YouTube, Instagram Reels) с лимитами, шагами подключения и FAQ (FAQPage). Тексты: `scripts/network-pages.mjs`: когда меняется лимит или сеть в коде, меняй и там.
+- Страницы сравнения `/compare` и `/compare/<сервис>` (Buffer, Hootsuite, Publer, Later, Metricool, SocialBee): как каждый берёт плату, во сколько обходится один и тот же набор каналов, где конкурент лучше. Данные в `scripts/compare-pages.mjs` (цены конкурентов прочитаны на их страницах цен, дата в `CHECKED`; цены Vane подставляются из `scripts/plans-snapshot.json`). Новый сервис = один объект в `COMPARE_PAGES` + переводы в `lang-ru.js` и `lang-uk.js` (`npm run build:pages` покажет строки без перевода). Цены конкурентов меняются — раз в квартал перечитывать страницы и обновлять `CHECKED`.
 - Все страницы в `sitemap.xml`; приватные (`/app`, `/studio`, `/admin`, `/login`, `/checkout`, `/copy`) закрыты `noindex`, публичные ссылки на видео отдают `X-Robots-Tag: noindex`.
 - Публичные страницы больше не грузят `cdn.tailwindcss.com` (скрипт блокировал отрисовку): стили собираются в `public/assets/site.css` (32 КБ).
 

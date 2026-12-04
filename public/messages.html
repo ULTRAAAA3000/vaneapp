@@ -208,6 +208,10 @@
     .ms-fb:hover:not(:disabled) { transform: translateY(-1px); }
     .ms-fb.on { color: var(--ms-mute); background: rgba(255,255,255,.08); cursor: default; }
     .ms-fb:disabled { opacity: .65; }
+    .ms-gap { padding: .15rem .75rem .5rem; border-top: 1px solid rgba(255,255,255,.08); margin-top: .35rem; }
+    .ms-gap label { display: block; margin: .6rem 0 .35rem; font-size: .8125rem; font-weight: 600; color: #f0f1f2; }
+    .ms-gap select { width: 100%; padding: .55rem .6rem; font: inherit; font-size: .875rem; color: #f0f1f2; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: .6rem; }
+    .ms-gap p { padding: .45rem 0 0; }
     .ms-menu p { margin: 0; padding: .4rem .75rem .65rem; max-width: 260px; font-size: .75rem; line-height: 1.45; color: var(--ms-mute); }
     .ms-more-row { padding: .75rem 1rem 1.25rem; text-align: center; }
     @media (prefers-reduced-motion: reduce) { .ms-tab, .ms-ev, .ms-fb { transition: none; } }
@@ -327,6 +331,18 @@
           <div id="msActMenu" class="ms-menu" hidden>
             <button id="msActVisits" type="button">Turn off profile visits</button>
             <p>While this is on, people can see that you visited their profile, and you see who visited yours. Visits are kept for 30 days.</p>
+            <div class="ms-gap">
+              <label for="msActGap">Tell me about the same visitor</label>
+              <select id="msActGap">
+                <option value="0">Every visit</option>
+                <option value="1">Once a day</option>
+                <option value="3">Every 3 days (recommended)</option>
+                <option value="7">Once a week</option>
+                <option value="14">Every 2 weeks</option>
+                <option value="-1">Never</option>
+              </select>
+              <p id="msActGapNote">One person opening your profile again and again is shown once, not every time.</p>
+            </div>
           </div>
         </header>
         <div id="msActTabs" class="ms-tabs" role="tablist" aria-label="Show">
@@ -396,6 +412,6 @@
   </dialog>
 
   <script src="/assets/vane.js?v=f761723b44"></script>
-  <script src="/assets/messages.js?v=32f0e80c92"></script>
+  <script src="/assets/messages.js?v=dfedcb4d6e"></script>
 </body>
 </html>
