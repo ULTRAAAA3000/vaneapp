@@ -1400,3 +1400,11 @@ CREATE TABLE IF NOT EXISTS activity_state (
   seen_at         INTEGER NOT NULL DEFAULT 0,
   updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- ───────────────────────── Visit alerts: how often the same visitor is announced ─────────────────────────
+-- See lib/chatactivity.ts. No row = the default (once in 3 days).
+CREATE TABLE IF NOT EXISTS activity_prefs (
+  user_id         TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  visit_gap_days  INTEGER NOT NULL DEFAULT 3 CHECK (visit_gap_days BETWEEN -1 AND 30),
+  updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
