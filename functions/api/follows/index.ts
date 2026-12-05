@@ -1,5 +1,7 @@
 /**
- * GET /api/follows?handle=anna — for the Follow button on a public page: do you follow her, how many follow her, is this your own page.
+ * GET /api/follows?handle=anna — for the Follow button on a public page: do you follow her, how many follow her, is this your own page, do you have
+ *                      a profile yourself and which handle (the cached page hides what is about you: you among the Similar authors, the invitation
+ *                      to create a profile).
  * GET /api/follows?type=following|followers&page=1 — your own lists (the "⋯" menu on /profile). 30 per page, newest first.
  *                      `following` has no total on purpose: how many people you follow is never shown.
  * PUT /api/follows { handle: "anna", follow: true|false } — follow or unfollow. Both are safe to repeat.
@@ -31,10 +33,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const handle = normalizeHandle(q.get('handle') ?? '');
     const target = HANDLE_RE.test(handle) ? await getProfileByHandle(env, handle) : null;
     if (!target || !(await isPublishable(env, target))) return fail(404, 'No such profile.');
+    const own = await getOwnProfile(env, auth.userId);
     return json({
       ok: true,
       self: target.user_id === auth.userId,
-      hasProfile: !!(await getOwnProfile(env, auth.userId)),
+      hasProfile: !!own,
+      me: own ? own.handle : null,
       following: await isFollowing(env, auth.userId, target.user_id),
       followers: await followerCount(env, target.user_id),
     });

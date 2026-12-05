@@ -118,7 +118,7 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
   const links = o.links.map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${glyph(platformOf(l.url).d)}<span>${esc(l.label || l.url)}</span></a>`).join('');
   // Similar authors: small cards (avatar, name, a line of bio). The card is one link; the star sits above it, outside the link, and shows its text on hover or focus (no script on this page).
   const tick = '<svg class="ok" viewBox="0 0 24 24" width="14" height="14" role="img" aria-label="Verified by Vane"><title>Verified by Vane</title><path fill="currentColor" d="M12 1.8l2.6 1.9 3.2-.1 1 3 2.6 1.9-1 3 1 3-2.6 1.9-1 3-3.2-.1L12 22.2l-2.6-1.9-3.2.1-1-3-2.6-1.9 1-3-1-3 2.6-1.9 1-3 3.2.1z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8 12.2l2.6 2.6L16.2 9"/></svg>';
-  const similar = o.similar.map((s) => `<div class="sc"><a class="sl" href="/@${esc(s.handle)}" aria-label="${esc(s.name || `@${s.handle}`)}"></a>${s.star ? `<span class="ss" tabindex="0" role="img" aria-label="Joined the Vane promotion. Want in? See how."><span aria-hidden="true">★</span><span class="st" role="tooltip">Joined the Vane promotion. Want in? <a href="${esc(o.site)}/profile#promo">See how</a></span></span>` : ''}${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<b>${esc(s.name || `@${s.handle}`)}${s.verified ? tick : ''}</b>${s.bio ? `<p>${esc(s.bio)}</p>` : `<small>@${esc(s.handle)}</small>`}</div>`).join('');
+  const similar = o.similar.map((s) => `<div class="sc" data-h="${esc(s.handle.toLowerCase())}"><a class="sl" href="/@${esc(s.handle)}" aria-label="${esc(s.name || `@${s.handle}`)}"></a>${s.star ? `<span class="ss" tabindex="0" role="img" aria-label="Joined the Vane promotion. Want in? See how."><span aria-hidden="true">★</span><span class="st" role="tooltip">Joined the Vane promotion. Want in? <a href="${esc(o.site)}/profile#promo">See how</a></span></span>` : ''}${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<b>${esc(s.name || `@${s.handle}`)}${s.verified ? tick : ''}</b>${s.bio ? `<p>${esc(s.bio)}</p>` : `<small>@${esc(s.handle)}</small>`}</div>`).join('');
   const followers = o.followers ?? 0;
   const ld = {
     '@context': 'https://schema.org', '@type': 'ProfilePage',
@@ -208,15 +208,15 @@ ${links ? `<div class="meta">${links}</div>` : ''}
 <p id="fmsg" class="msg" role="status" hidden></p>
 </article>
 ${o.feed ? renderFeed(o.feed, o.handle, o.site) : ''}
-${similar ? `<section class="sec"><h2>Similar authors</h2><div class="sim">${similar}</div></section>` : ''}
-<section class="cta">
+${similar ? `<section id="simsec" class="sec"><h2>Similar authors</h2><div class="sim">${similar}</div></section>` : ''}
+<section id="cta" class="cta">
 <p>Create your own profile in a minute.</p>
 <small>One link for all your networks — free with any connected channel on Vane.</small>
 <a class="btn" href="${esc(o.site)}/login?mode=register">Get started</a>
 </section>
 <footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/authors">Authors</a> · <a href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow">Report</a></footer>
 </main>
-<script src="/assets/follow.js?v=70e365f7cd"></script>
+<script src="/assets/follow.js?v=82601e5327"></script>
 </body>
 </html>`;
 }

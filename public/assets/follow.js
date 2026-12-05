@@ -7,6 +7,8 @@
  * a chat that just has not had its database update yet still shows the button, and /messages then says it is not available.
  * The follows answer also tells us a signed-in author is looking at somebody else's page, so it also sends POST /api/activity/visit once (the
  * page is cached and sees nobody): that is how "visited your profile" shows in the owner's Activity (lib/chatactivity.ts).
+ * The same answer settles what is about the viewer: somebody who has a profile is not invited to create one (#cta) and does not meet
+ * themselves among the Similar authors (.sc[data-h]).
  */
 (function () {
   'use strict';
@@ -29,6 +31,18 @@
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data }; });
     });
+  }
+  // The page is the same for everybody (and cached), so what is about the person looking is settled here: somebody who already has a profile is
+  // not invited to create one, and does not meet themselves among the Similar authors.
+  function forYou(d) {
+    var cta = document.getElementById('cta');
+    if (d.hasProfile && cta) cta.hidden = true;
+    if (!d.me) return;
+    var sim = document.getElementById('simsec');
+    if (!sim) return;
+    var mine = sim.querySelectorAll('.sc[data-h="' + String(d.me).toLowerCase().replace(/[^a-z0-9-]/g, '') + '"]');
+    for (var i = 0; i < mine.length; i++) mine[i].remove();
+    if (!sim.querySelector('.sc')) sim.hidden = true;
   }
   function say(text) { msg.hidden = !text; msg.textContent = text || ''; }
   function paintCount(n) {
@@ -96,6 +110,7 @@
   call('GET', '/api/follows?handle=' + encodeURIComponent(handle)).then(function (r) {
     if (r.status !== 200 || !r.data || !r.data.ok) return;   // 401 = signed out
     paintCount(r.data.followers);
+    forYou(r.data);
     if (r.data.self) { btn.textContent = 'Edit profile'; btn.href = '/profile'; return; }
     state = { following: !!r.data.following };
     btn.removeAttribute('href');
