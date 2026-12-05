@@ -290,6 +290,7 @@
 
           <div class="mt-6 flex flex-col items-start gap-3 sm:mt-8 sm:flex-row sm:items-center sm:gap-4">
             <a href="/login?mode=register" data-register-link class="btn-grad inline-flex w-full items-center justify-center rounded-full px-7 py-3.5 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:w-auto sm:text-base">Начать</a>
+            <a href="/feed" class="inline-flex w-full items-center justify-center rounded-full border border-[#010101]/20 bg-white/10 px-7 py-3.5 text-sm font-medium text-[#010101] backdrop-blur-lg transition-colors hover:bg-white/20 sm:w-auto sm:text-base lg:border-white/25 lg:text-white">Открыть ленту</a>
             <p data-register-note class="text-sm text-[#010101]/60 lg:text-white/60">Бесплатно, без карты.</p>
           </div>
         </div>
@@ -328,6 +329,32 @@
     </div>
 
     <!-- ───────────── WORKS WITH ───────────── -->
+    <!-- ───────────── FEED TEASER ───────────── -->
+    <section id="feed-teaser" class="relative px-5 pt-14 sm:px-8 sm:pt-16 lg:px-12" aria-labelledby="feedTeaserTitle">
+      <div class="mx-auto max-w-6xl">
+        <div class="reveal grid gap-8 rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-500/10 via-white/5 to-sky-500/10 p-6 sm:p-10 lg:grid-cols-2 lg:items-center lg:gap-12 lg:p-14">
+          <div>
+            <p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-white/70">Новое</p>
+            <h2 id="feedTeaserTitle" class="mt-4 text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Ваши посты не обязаны оставаться только на вашей странице.</h2>
+            <p class="mt-4 max-w-lg text-sm leading-relaxed text-white/60 sm:text-base">Теперь каждый публичный пост попадает и в ленту Vane — единый поток всех авторов, сначала новые, доступный для открытия всем. Включите профиль, опубликуйте пост — и вас увидят.</p>
+            <a href="/feed" class="mt-6 inline-flex items-center justify-center rounded-full bg-white px-7 py-3.5 text-sm font-medium text-[#0a0a0a] transition-opacity hover:opacity-90 sm:text-base">Открыть ленту</a>
+          </div>
+          <div id="feedTeaserBox" hidden>
+            <ul id="feedTeaser" class="space-y-3"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+    <template id="feedTeaserTpl">
+      <li><a data-r="link" href="#" class="glass-d flex items-start gap-3 rounded-2xl p-4 transition-colors duration-300 hover:bg-white/[0.07]">
+        <span data-r="av" class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full bg-white/10 text-sm font-semibold text-white/70"></span>
+        <span class="min-w-0">
+          <span class="flex items-center gap-1 text-sm"><b data-r="name" class="font-semibold"></b><small data-r="handle" class="text-white/40"></small></span>
+          <p data-r="text" class="mt-0.5 line-clamp-2 text-sm text-white/60"></p>
+        </span>
+      </a></li>
+    </template>
+
     <section id="works-with" class="relative px-5 pt-14 sm:px-8 sm:pt-20 lg:px-12" aria-labelledby="worksWithTitle">
       <div class="mx-auto max-w-6xl">
         <p id="worksWithTitle" class="reveal text-center text-xs font-medium uppercase tracking-widest text-white/40">Работает с</p>
@@ -2112,6 +2139,7 @@ vane_create_post
   <script src="/assets/estimate.js?v=eed5e0193c" defer></script>
   <script src="/assets/track.js?v=a3d04e70d1" defer></script>
   <script src="/assets/home-authors.js?v=22c2567bd4" defer></script>
+  <script src="/assets/feed-teaser.js?v=8e121313eb" defer></script>
   <script src="/assets/modules.js?v=7add69139a"></script>
 </body>
 </html>
