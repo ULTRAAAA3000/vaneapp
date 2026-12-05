@@ -86,6 +86,7 @@ function layout({ slug, title, desc, body, crumbs = [], faq = [], ogTitle, extra
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
   <title>${esc(title)} — Vane</title>
   <meta name="description" content="${esc(desc)}" />
   <meta name="robots" content="index, follow" />
