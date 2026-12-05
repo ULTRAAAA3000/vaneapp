@@ -21,16 +21,16 @@ add_action('admin_init', function () {
     register_setting('vane_wp', 'vane_default_channels', array('type' => 'array', 'default' => array(), 'sanitize_callback' => 'vane_wp_clean_channels'));
 });
 
-add_filter('plugin_action_links_' . plugin_basename(VANE_WP_DIR . 'vane-for-wordpress.php'), function ($links) {
-    array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=vane-for-wordpress')) . '">' . esc_html__('Open Vane', 'vane-for-wordpress') . '</a>');
+add_filter('plugin_action_links_' . plugin_basename(VANE_WP_DIR . 'vane-social-scheduler.php'), function ($links) {
+    array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=vane-social-scheduler')) . '">' . esc_html__('Open Vane', 'vane-social-scheduler') . '</a>');
     return $links;
 });
 
 // The old address (Settings → Vane) keeps working: it opens the dashboard.
 add_action('admin_menu', function () {
-    add_options_page('Vane', 'Vane', 'manage_options', 'vane-for-wordpress-settings', '__return_null');
+    add_options_page('Vane', 'Vane', 'manage_options', 'vane-social-scheduler-settings', '__return_null');
 });
-add_action('load-settings_page_vane-for-wordpress-settings', function () {
-    wp_safe_redirect(admin_url('admin.php?page=vane-for-wordpress&tab=settings'));
+add_action('load-settings_page_vane-social-scheduler-settings', function () {
+    wp_safe_redirect(admin_url('admin.php?page=vane-social-scheduler&tab=settings'));
     exit;
 });

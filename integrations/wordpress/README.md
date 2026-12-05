@@ -1,4 +1,4 @@
-# Vane for WordPress
+# Vane Social Scheduler (Vane for WordPress)
 
 Cross-posts your articles to Telegram, Bluesky, Mastodon and the other Vane channels when you publish.
 
@@ -26,6 +26,6 @@ The dashboard talks only to WordPress (REST routes `vane/v1/*`); the key never r
 
 Filters: `vane_capability`, `vane_post_types` (default `['post']`), `vane_should_share` (return false to skip an article), `vane_api_base`.
 
-`zip -r vane-for-wordpress.zip vane-for-wordpress` builds the package; the copy served at `/downloads/` is `public/downloads/vane-for-wordpress.zip` and must be rebuilt after changes.
+The plugin folder is `vane-social-scheduler` (WordPress.org does not allow "wordpress" in a plugin name or slug). `zip -X -r vane-social-scheduler.zip vane-social-scheduler` builds the package; the copy served at `/downloads/` keeps its old file name, `public/downloads/vane-for-wordpress.zip`, and must be rebuilt after changes.
 
 Not built yet: AI-written announcements (Vane has no AI endpoint yet) and webhooks.

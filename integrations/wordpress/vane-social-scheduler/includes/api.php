@@ -23,7 +23,7 @@ function vane_wp_valid_key($key) {
 function vane_wp_request($method, $path, $body = null, $headers = array()) {
     $key = vane_wp_api_key();
     if (!vane_wp_valid_key($key)) {
-        return new WP_Error('vane_no_key', __('Add your Vane API key under Settings → Vane.', 'vane-for-wordpress'));
+        return new WP_Error('vane_no_key', __('Add your Vane API key under Settings → Vane.', 'vane-social-scheduler'));
     }
 
     $args = array(
@@ -42,13 +42,15 @@ function vane_wp_request($method, $path, $body = null, $headers = array()) {
 
     $res = wp_remote_request(vane_wp_api_base() . $path, $args);
     if (is_wp_error($res)) {
-        return new WP_Error('vane_unreachable', sprintf(__('Could not reach Vane: %s', 'vane-for-wordpress'), $res->get_error_message()));
+        /* translators: %s: the error message returned while trying to reach the Vane API. */
+        return new WP_Error('vane_unreachable', sprintf(__('Could not reach Vane: %s', 'vane-social-scheduler'), $res->get_error_message()));
     }
 
     $status = wp_remote_retrieve_response_code($res);
     $data = json_decode(wp_remote_retrieve_body($res), true);
     if ($status < 200 || $status >= 300 || !is_array($data) || empty($data['ok'])) {
-        $message = is_array($data) && !empty($data['error']) ? $data['error'] : sprintf(__('Vane answered HTTP %d.', 'vane-for-wordpress'), $status);
+        /* translators: %d: the HTTP status code returned by the Vane API. */
+        $message = is_array($data) && !empty($data['error']) ? $data['error'] : sprintf(__('Vane answered HTTP %d.', 'vane-social-scheduler'), $status);
         return new WP_Error(is_array($data) && !empty($data['code']) ? $data['code'] : 'vane_http_' . $status, $message, array('status' => $status));
     }
     return $data;

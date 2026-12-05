@@ -151,7 +151,7 @@ export function catalog(origin: string): IntegrationDef[] {
       steps: [
         'The user creates a key (picking "Obsidian" under "Used with").',
         'Unzip vane-for-obsidian.zip into <vault>/.obsidian/plugins/ and enable "Vane" under Community plugins.',
-        'Settings → Vane: paste the key and press Load channels. Then run "Post note to Vane" from the command palette.',
+        'Settings → Vane: paste the key and press Load channels. Then run "Vane: Post note" from the command palette.',
       ],
       verification: 'Installed by hand from the zip. A listing in Obsidian\'s community plugin directory goes through a review by the Obsidian team: not submitted yet.',
     },

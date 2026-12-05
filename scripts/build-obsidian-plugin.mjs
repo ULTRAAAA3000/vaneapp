@@ -7,21 +7,27 @@
  *   npm run build:obsidian            write main.js and the zip
  *   node scripts/build-obsidian-plugin.mjs --check   fail when either is out of date (runs in `npm run test:unit`)
  *
+ * The public plugin repository (what Obsidian's community directory reads) lives in integrations/obsidian-repo/: this script keeps its copies of the
+ * source files (src/*.ts, manifest.json, versions.json, styles.css, LICENSE) identical to integrations/obsidian/, and --check fails when they differ.
+ * Everything else in that folder (README, package.json, eslint and release workflow) is edited there by hand.
+ *
  * The type-check of the plugin needs the `obsidian` package: run `npm install` in integrations/obsidian, then `npm run typecheck` there.
  */
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 
 const DIR = 'integrations/obsidian';
 const ZIP = 'public/downloads/vane-for-obsidian.zip';
+const REPO = 'integrations/obsidian-repo';
+const SYNC = ['manifest.json', 'versions.json', 'styles.css', 'LICENSE', 'src/main.ts', 'src/api.ts', 'src/convert.ts'];
 const check = process.argv.includes('--check');
 
 const out = await build({
   entryPoints: [`${DIR}/src/main.ts`], bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2018',
   external: ['obsidian', 'electron', '@codemirror/*', '@lezer/*'], logLevel: 'silent', legalComments: 'none',
 });
-const banner = '/* Vane for Obsidian: built from integrations/obsidian/src by `npm run build:obsidian`. Source: https://github.com/ULTRAAAA3000/vaneapp */\n';
+const banner = '/* Vane for Obsidian: built from integrations/obsidian/src by `npm run build:obsidian`. Source: https://github.com/ULTRAAAA3000/vane-obsidian */\n';
 const mainJs = Buffer.from(banner + out.outputFiles[0].text, 'utf8');
 
 const files = [
@@ -62,10 +68,13 @@ if (check) {
   const stale = [];
   if (!existsSync(`${DIR}/main.js`) || !readFileSync(`${DIR}/main.js`).equals(mainJs)) stale.push(`${DIR}/main.js`);
   if (!existsSync(ZIP) || !readFileSync(ZIP).equals(zipBuf)) stale.push(ZIP);
+  for (const f of SYNC) if (!existsSync(`${REPO}/${f}`) || !readFileSync(`${REPO}/${f}`).equals(readFileSync(`${DIR}/${f}`))) stale.push(`${REPO}/${f}`);
   if (stale.length) { console.error(`out of date: ${stale.join(', ')}. Run: npm run build:obsidian`); process.exit(1); }
   console.log('obsidian plugin build is current');
 } else {
   writeFileSync(`${DIR}/main.js`, mainJs);
   writeFileSync(ZIP, zipBuf);
+  mkdirSync(`${REPO}/src`, { recursive: true });
+  for (const f of SYNC) writeFileSync(`${REPO}/${f}`, readFileSync(`${DIR}/${f}`));
   console.log(`wrote ${DIR}/main.js (${mainJs.length} bytes) and ${ZIP} (${zipBuf.length} bytes)`);
 }

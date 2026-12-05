@@ -1,4 +1,4 @@
-/* Vane for Obsidian: built from integrations/obsidian/src by `npm run build:obsidian`. Source: https://github.com/ULTRAAAA3000/vaneapp */
+/* Vane for Obsidian: built from integrations/obsidian/src by `npm run build:obsidian`. Source: https://github.com/ULTRAAAA3000/vane-obsidian */
 "use strict";
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -122,14 +122,14 @@ function noteToPost(markdown, options = DEFAULT_CONVERT) {
     const code = [];
     t = t.replace(/^(```|~~~)[^\n]*\n([\s\S]*?)\n?\1[ \t]*$/gm, (_m, _f, body) => {
       code.push(body);
-      return `\0${code.length - 1}\0`;
+      return `\uE000${code.length - 1}\uE000`;
     });
     t = t.replace(/`([^`\n]+)`/g, (_m, body) => {
       code.push(body);
-      return `\0${code.length - 1}\0`;
+      return `\uE000${code.length - 1}\uE000`;
     });
     t = t.replace(/!\[\[[^\]]*\]\]/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, (_m, _page, alias) => alias).replace(/\[\[([^\]#|^]*)(?:[#^][^\]|]*)?\]\]/g, (_m, page) => page.trim()).replace(/\[([^\]]+)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_m, text, url) => /^https?:\/\//i.test(url) ? text.trim() === url ? url : `${text} (${url})` : text).replace(/^[ \t]*\[\^[^\]]+\]:.*$/gm, "").replace(/\[\^[^\]]+\]/g, "").replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, "").replace(/^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm, "$1").replace(/^[ \t]*>[ \t]*\[![^\]]*\][+-]?[ \t]*/gm, "> ").replace(/^[ \t]*(?:>[ \t]?)+/gm, "").replace(/^([ \t]*)[-*+][ \t]+\[[xX]\][ \t]+/gm, "$1\u2713 ").replace(/^([ \t]*)[-*+][ \t]+\[ \][ \t]+/gm, "$1\u2022 ").replace(/^([ \t]*)[-*+][ \t]+/gm, "$1\u2022 ").replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2").replace(/~~(?=\S)([\s\S]*?\S)~~/g, "$1").replace(/==(?=\S)([\s\S]*?\S)==/g, "$1").replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*[^\s*])\*(?![\w*])/gm, "$1$2").replace(/(^|[^\w_])_(?=[^\s_])([^_\n]*[^\s_])_(?![\w_])/gm, "$1$2").replace(/[ \t]+\^[A-Za-z0-9-]+[ \t]*$/gm, "");
-    t = t.replace(/\u0000(\d+)\u0000/g, (_m, i) => {
+    t = t.replace(/\uE000(\d+)\uE000/g, (_m, i) => {
       var _a;
       return (_a = code[Number(i)]) != null ? _a : "";
     });
@@ -148,7 +148,7 @@ var http = async (req) => {
   }
   return { status: res.status, json };
 };
-var PLATFORM_NAMES = { telegram: "Telegram", x: "X", twitter: "X", linkedin: "LinkedIn", bluesky: "Bluesky", mastodon: "Mastodon", threads: "Threads", reddit: "Reddit", facebook: "Facebook" };
+var PLATFORM_NAMES = { telegram: "Telegram", bluesky: "Bluesky", mastodon: "Mastodon", discord: "Discord", slack: "Slack", devto: "Dev.to", hashnode: "Hashnode", linkedin: "LinkedIn", threads: "Threads", reddit: "Reddit", facebook: "Facebook", youtube: "YouTube", instagram: "Instagram", x: "X", twitter: "X" };
 var channelLabel = (c) => {
   var _a;
   return `${(_a = PLATFORM_NAMES[c.platform]) != null ? _a : c.platform}: ${c.name}`;
@@ -161,10 +161,10 @@ var VanePlugin = class extends import_obsidian.Plugin {
   async onload() {
     this.settings = { ...DEFAULTS, ...await this.loadData() };
     this.addRibbonIcon("send", "Post to Vane", () => this.postFromActiveNote());
-    this.addCommand({ id: "post-note", name: "Post note to Vane", callback: () => this.postFromActiveNote() });
+    this.addCommand({ id: "post-note", name: "Post note", callback: () => this.postFromActiveNote() });
     this.addCommand({
       id: "post-selection",
-      name: "Post selection to Vane",
+      name: "Post selection",
       editorCheckCallback: (checking, editor) => {
         if (!editor.getSelection())
           return false;
@@ -173,7 +173,7 @@ var VanePlugin = class extends import_obsidian.Plugin {
         return true;
       }
     });
-    this.addCommand({ id: "reload-channels", name: "Reload Vane channels", callback: () => {
+    this.addCommand({ id: "reload-channels", name: "Reload channels", callback: () => {
       void this.reloadChannels(true);
     } });
     this.addSettingTab(new VaneSettingTab(this.app, this));
@@ -274,7 +274,7 @@ var PostModal = class extends import_obsidian.Modal {
     el.createDiv({ cls: "vane-label", text: "Channels" });
     const channels = this.plugin.settings.channels;
     if (!channels.length) {
-      el.createDiv({ cls: "vane-hint", text: "No channels yet. Connect one in the Vane dashboard, then run \u201CReload Vane channels\u201D." });
+      el.createDiv({ cls: "vane-hint", text: "No channels yet. Connect one in the Vane dashboard, then run \u201CReload channels\u201D." });
     } else {
       const row = el.createDiv({ cls: "vane-channels" });
       for (const c of channels) {
