@@ -122,7 +122,7 @@ console.log('\nThe page of a profile');
   const html = await (await pub.profilePage(env, 'mia')).text();
   const iSim = html.indexOf('Similar authors'), iCta = html.indexOf('class="cta"'), iLinks = html.indexOf('</article>');
   check('Similar authors sit right under the profile and above the "Create your profile" block', iLinks > 0 && iSim > iLinks && iSim < iCta);
-  check('the cards are links, in a grid', /class="sim"/.test(html) && /class="sc"><a class="sl" href="\/@j"/.test(html));
+  check('the cards are links, in a grid', /class="sim"/.test(html) && /class="sc" data-h="j"><a class="sl" href="\/@j"/.test(html));
   check('the star is not inside the link and has a short text with a way to join', /<span class="ss" tabindex="0" role="img"[^>]*>.*Want in\? <a href="[^"]*\/profile#promo">See how<\/a>/.test(html) && !/<a class="sl"[^>]*><[^/]/.test(html));
   check('only authors in the program have the star (1 of the listed)', (html.match(/class="ss"/g) ?? []).length === 1);
   check('the page says nothing about pinning', !/pinned/i.test(html));
