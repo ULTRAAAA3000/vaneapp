@@ -553,6 +553,9 @@
     });
     $('msActVisits').addEventListener('click', function () { closeMenu(); setVisits(!S.actOn); });
     $('msActGap').addEventListener('change', function () { setGap(Number(this.value)); });
+    // A tap inside the menu (the choice of days, the explanations) must not reach the document handler that closes menus, or the menu shuts
+    // before the choice can be made. Its buttons close it themselves.
+    $('msActMenu').addEventListener('click', function (e) { e.stopPropagation(); });
     $('msBack').addEventListener('click', home);
     $('msNewBack').addEventListener('click', home);
     $('msForm').addEventListener('submit', send);

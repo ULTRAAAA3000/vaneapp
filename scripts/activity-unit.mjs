@@ -309,6 +309,8 @@ console.log('\nHow often the same visitor is announced');
   const html = read('public/messages.html'), js = read('public/assets/messages.js');
   check('the Activity menu has the choice, with "Every 3 days" marked as the recommended one', /id="msActGap"/.test(html) && /<option value="3">Every 3 days \(recommended\)/.test(html) && /<option value="-1">Never/.test(html) && /<option value="0">Every visit/.test(html));
   check('and the script saves it through PUT /api/activity', /visitGapDays: days/.test(js) && /addEventListener\('change'/.test(js));
+  check('the menu is solid, so the list behind it does not show through the text', /\.ms-menu \{[^}]*background: #121216;/.test(html));
+  check('a tap inside the menu does not reach the document handler that closes menus (the choice of days used to close it)', /\$\('msActMenu'\)\.addEventListener\('click', function \(e\) \{ e\.stopPropagation\(\); \}\)/.test(js) && /document\.addEventListener\('click', closeMenu\)/.test(js) && /\$\('msActVisits'\)\.addEventListener\('click', function \(\) \{ closeMenu\(\);/.test(js));
 }
 
 console.log('\nThe pinned card\'s numbers');

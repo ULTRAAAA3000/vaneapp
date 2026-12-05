@@ -216,7 +216,7 @@ ${similar ? `<section id="simsec" class="sec"><h2>Similar authors</h2><div class
 </section>
 <footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/authors">Authors</a> · <a href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow">Report</a></footer>
 </main>
-<script src="/assets/follow.js?v=82601e5327"></script>
+<script src="/assets/follow.js?v=b51981010b"></script>
 </body>
 </html>`;
 }
