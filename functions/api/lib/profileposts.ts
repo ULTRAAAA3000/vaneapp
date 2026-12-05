@@ -195,26 +195,72 @@ export async function likedPosts(env: Env, userId: string, o: { limit?: number; 
 }
 
 /**
- * The newest public posts of every live profile (hidden ones left out). This is the call a mini-feed on the landing page makes.
- * Posts with no text and no picture never reach it.
+ * A post of a pinned author (Admin → Profiles), of an author in the promotion program, or (when the viewer picked topics)
+ * of an author who shares one, counts as recommended: for ordering only, its clock runs RECOMMENDED_BOOST_SECONDS fast, so it
+ * surfaces more often than a same-age post of anyone else without ever jumping ahead of something genuinely newer by more than that.
+ * A pin or the program never resurrects a stale post; it only wins close calls.
  */
-export async function latestPosts(env: Env, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+const RECOMMENDED_BOOST_SECONDS = 6 * 3600;
+
+function recommendedCase(topics: string[]): string {
+  const byTopic = topics.length
+    ? ` OR EXISTS (SELECT 1 FROM user_interests ri, json_each(COALESCE(ri.topics, '[]')) rj WHERE ri.user_id = p.user_id AND ri.skipped = 0 AND rj.value IN (${topics.map(() => '?').join(',')}))`
+    : '';
+  return `CASE WHEN (
+      EXISTS (SELECT 1 FROM profile_promos rm WHERE rm.user_id = p.user_id AND rm.pinned = 1 AND (rm.pin_until IS NULL OR rm.pin_until > unixepoch()))
+      OR EXISTS (SELECT 1 FROM program_members rg WHERE rg.user_id = p.user_id)
+      ${byTopic}
+    ) THEN ${RECOMMENDED_BOOST_SECONDS} ELSE 0 END`;
+}
+
+/**
+ * The newest public posts of every live profile (hidden ones left out), with recommended authors' posts boosted a few hours ahead
+ * of their actual time (see recommendedCase above). This is the call the public feed (feed.vaneapp.dev) and the landing mini-feed make.
+ * Posts with no text and no picture never reach it. `viewerTopics` (at most 3, same as the Authors page) is the signed-in viewer's own
+ * topics, or omitted for a visitor or someone who skipped that question — they simply get the pinned/program boost, any topic.
+ */
+export async function latestPosts(env: Env, o: { limit?: number; before?: string | null; viewerTopics?: string[] } = {}): Promise<Page> {
   const limit = clampLimit(o.limit);
   const c = o.before ? CURSOR.exec(o.before) : null;
-  const args: unknown[] = [];
-  let cursor = '';
-  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (po.sent_at < ?1 OR (po.sent_at = ?1 AND po.id < ?2))'; }
-  const run = (hidden: string) => env.DB
-    .prepare(
-      `${SELECT}, po.sent_at AS cur
-         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
-        WHERE po.status = 'sent' AND ${LIVE} ${hidden} ${ONE_PER_GROUP} ${cursor}
-        ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
-    )
-    .bind(...args)
-    .all<Row>();
+  const topics = (o.viewerTopics ?? []).slice(0, 3);
+  const score = `po.sent_at + ${recommendedCase(topics)}`;
+
+  const run = (hidden: string) => {
+    const args: unknown[] = [...topics];
+    let cursor = '';
+    if (c) { args.push(Number(c[1]), Number(c[1]), c[2]); cursor = 'AND (f.cur < ? OR (f.cur = ? AND f.id < ?))'; }
+    return env.DB
+      .prepare(
+        `SELECT * FROM (
+           ${SELECT}, ${score} AS cur
+             FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+            WHERE po.status = 'sent' AND ${LIVE} ${hidden} ${ONE_PER_GROUP}
+         ) f WHERE 1 = 1 ${cursor}
+         ORDER BY f.cur DESC, f.id DESC LIMIT ${limit + 1}`,
+      )
+      .bind(...args)
+      .all<Row>();
+  };
+
   let results: Row[];
-  try { results = (await run(`AND ${NOT_HIDDEN}`)).results; } catch (err) { if (!/profile_promos/.test(String(err))) throw err; results = (await run('')).results; }
+  try { results = (await run(`AND ${NOT_HIDDEN}`)).results; } catch (err) {
+    if (!/profile_promos|program_members|user_interests/.test(String(err))) throw err;
+    // one of the boost tables is missing (an older database): fall back to plain recency, nothing boosted.
+    const c2 = o.before ? CURSOR.exec(o.before) : null;
+    const args2: unknown[] = [];
+    let cursor2 = '';
+    if (c2) { args2.push(Number(c2[1]), c2[2]); cursor2 = 'AND (po.sent_at < ?1 OR (po.sent_at = ?1 AND po.id < ?2))'; }
+    const plain = await env.DB
+      .prepare(
+        `${SELECT}, po.sent_at AS cur
+           FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+          WHERE po.status = 'sent' AND ${LIVE} ${ONE_PER_GROUP} ${cursor2}
+          ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
+      )
+      .bind(...args2)
+      .all<Row>();
+    results = plain.results;
+  }
   return paged(results, limit);
 }
 
