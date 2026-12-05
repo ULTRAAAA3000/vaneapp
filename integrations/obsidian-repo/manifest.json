@@ -1,0 +1,10 @@
+{
+  "id": "vane",
+  "name": "Vane",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Post or schedule the open note, or the selected text, to the channels you connected in Vane, such as Telegram, Bluesky, Mastodon, Discord and Slack.",
+  "author": "Vane",
+  "authorUrl": "https://vaneapp.dev",
+  "isDesktopOnly": false
+}

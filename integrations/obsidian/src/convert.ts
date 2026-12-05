@@ -25,8 +25,8 @@ export function noteToPost(markdown: string, options: ConvertOptions = DEFAULT_C
   if (options.plainText) {
     // Code blocks: keep the code, drop the fences. Done first so nothing inside is rewritten as Markdown.
     const code: string[] = [];
-    t = t.replace(/^(```|~~~)[^\n]*\n([\s\S]*?)\n?\1[ \t]*$/gm, (_m, _f, body: string) => { code.push(body); return `\u0000${code.length - 1}\u0000`; });
-    t = t.replace(/`([^`\n]+)`/g, (_m, body: string) => { code.push(body); return `\u0000${code.length - 1}\u0000`; });
+    t = t.replace(/^(```|~~~)[^\n]*\n([\s\S]*?)\n?\1[ \t]*$/gm, (_m, _f, body: string) => { code.push(body); return `\uE000${code.length - 1}\uE000`; });
+    t = t.replace(/`([^`\n]+)`/g, (_m, body: string) => { code.push(body); return `\uE000${code.length - 1}\uE000`; });
 
     t = t
       .replace(/!\[\[[^\]]*\]\]/g, '')                                   // embedded notes and images
@@ -51,7 +51,7 @@ export function noteToPost(markdown: string, options: ConvertOptions = DEFAULT_C
       .replace(/(^|[^\w_])_(?=[^\s_])([^_\n]*[^\s_])_(?![\w_])/gm, '$1$2')   // italics with _
       .replace(/[ \t]+\^[A-Za-z0-9-]+[ \t]*$/gm, '');                    // block ids
 
-    t = t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => code[Number(i)] ?? '');
+    t = t.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => code[Number(i)] ?? '');
   }
 
   return t

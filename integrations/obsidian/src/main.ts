@@ -1,6 +1,6 @@
 /**
  * Vane for Obsidian: post or schedule the open note (or the selected text) to the channels connected in Vane.
- * Commands: "Post note to Vane", "Post selection to Vane", "Reload Vane channels". The text goes through noteToPost() first, so
+ * Commands: "Post note", "Post selection", "Reload channels" (Obsidian shows them as "Vane: …"). The text goes through noteToPost() first, so
  * Markdown does not reach the networks as noise; it can still be edited in the window before sending.
  */
 import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, requestUrl } from 'obsidian';
@@ -28,7 +28,7 @@ const http: Http = async (req) => {
   return { status: res.status, json };
 };
 
-const PLATFORM_NAMES: Record<string, string> = { telegram: 'Telegram', x: 'X', twitter: 'X', linkedin: 'LinkedIn', bluesky: 'Bluesky', mastodon: 'Mastodon', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook' };
+const PLATFORM_NAMES: Record<string, string> = { telegram: 'Telegram', bluesky: 'Bluesky', mastodon: 'Mastodon', discord: 'Discord', slack: 'Slack', devto: 'Dev.to', hashnode: 'Hashnode', linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', youtube: 'YouTube', instagram: 'Instagram', x: 'X', twitter: 'X' };
 const channelLabel = (c: Channel): string => `${PLATFORM_NAMES[c.platform] ?? c.platform}: ${c.name}`;
 
 export default class VanePlugin extends Plugin {
@@ -38,16 +38,16 @@ export default class VanePlugin extends Plugin {
     this.settings = { ...DEFAULTS, ...(await this.loadData() as Partial<VaneSettings> | null) };
 
     this.addRibbonIcon('send', 'Post to Vane', () => this.postFromActiveNote());
-    this.addCommand({ id: 'post-note', name: 'Post note to Vane', callback: () => this.postFromActiveNote() });
+    this.addCommand({ id: 'post-note', name: 'Post note', callback: () => this.postFromActiveNote() });
     this.addCommand({
-      id: 'post-selection', name: 'Post selection to Vane',
+      id: 'post-selection', name: 'Post selection',
       editorCheckCallback: (checking: boolean, editor: Editor) => {
         if (!editor.getSelection()) return false;
         if (!checking) this.open(editor.getSelection());
         return true;
       },
     });
-    this.addCommand({ id: 'reload-channels', name: 'Reload Vane channels', callback: () => { void this.reloadChannels(true); } });
+    this.addCommand({ id: 'reload-channels', name: 'Reload channels', callback: () => { void this.reloadChannels(true); } });
     this.addSettingTab(new VaneSettingTab(this.app, this));
   }
 
@@ -129,7 +129,7 @@ class PostModal extends Modal {
     el.createDiv({ cls: 'vane-label', text: 'Channels' });
     const channels = this.plugin.settings.channels;
     if (!channels.length) {
-      el.createDiv({ cls: 'vane-hint', text: 'No channels yet. Connect one in the Vane dashboard, then run “Reload Vane channels”.' });
+      el.createDiv({ cls: 'vane-hint', text: 'No channels yet. Connect one in the Vane dashboard, then run “Reload channels”.' });
     } else {
       const row = el.createDiv({ cls: 'vane-channels' });
       for (const c of channels) {

@@ -51,7 +51,7 @@
   function go(tab, keep) {
     S.tab = tab; S.posts = null;
     if (!keep) note();
-    try { history.replaceState(null, '', location.pathname + '?page=vane-for-wordpress&tab=' + tab); } catch (e) { /* not worth failing for */ }
+    try { history.replaceState(null, '', location.pathname + '?page=vane-social-scheduler&tab=' + tab); } catch (e) { /* not worth failing for */ }
     if (tab === 'queue' || tab === 'history') {
       api({ path: '/vane/v1/posts?view=' + (tab === 'queue' ? 'upcoming' : 'history') }).then(function (r) { S.posts = r.posts; draw(); }, function (e) { S.posts = []; note('err', fail(e)); draw(); });
     }

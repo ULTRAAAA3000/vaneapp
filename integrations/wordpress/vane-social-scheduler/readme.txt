@@ -1,18 +1,18 @@
-=== Vane for WordPress ===
+=== Vane Social Scheduler ===
 Contributors: vane
 Tags: social media, schedule, cross-post, telegram, bluesky
 Requires at least: 6.0
-Tested up to: 6.8
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A small Vane dashboard inside WordPress: write and schedule social posts, and cross-post every new article to Telegram, Bluesky, Mastodon and more.
+Write and schedule social posts from your admin, and cross-post every new article to Telegram, Bluesky, Mastodon and more with Vane.
 
 == Description ==
 
-Vane for WordPress puts the posting part of [Vane](https://vaneapp.dev) in your admin menu.
+Vane Social Scheduler puts the posting part of [Vane](https://vaneapp.dev) in your admin menu.
 
 **Write and post**
 
@@ -34,7 +34,7 @@ Only Editors and Administrators can post; only Administrators can connect or cha
 
 == Installation ==
 
-1. Plugins → Add New → search "Vane for WordPress" (or Upload Plugin with the zip from vaneapp.dev/wordpress) → Install → Activate.
+1. Plugins → Add New → search "Vane Social Scheduler" (or Upload Plugin with the zip from vaneapp.dev/wordpress) → Install → Activate.
 2. In Vane (post.vaneapp.dev) connect your channels and create a key under API keys. Start with a cpost_test_ key.
 3. In WordPress open the new Vane menu item, paste the key and press Connect.
 4. Write a post on the Write tab, or edit an article and use the Vane Cross-Post panel in the sidebar.
@@ -67,6 +67,10 @@ Service provider: Vane (https://vaneapp.dev). Terms: https://vaneapp.dev/terms. 
 
 == Changelog ==
 
+= 2.1.0 =
+* Renamed to Vane Social Scheduler for the WordPress.org directory; the plugin folder is now vane-social-scheduler
+* Fix: translator notes for the error messages; the API key is no longer loaded on every page request
+
 = 2.0.0 =
 * New: Vane dashboard in the admin menu (write, schedule, queue, history, settings, connect with your key)
 * New: Editors can post, only Administrators can change the key
@@ -77,5 +81,8 @@ First release: editor sidebar and automatic cross-post.
 
 == Upgrade Notice ==
 
+= 2.1.0 =
+The plugin is renamed to Vane Social Scheduler. If you installed the earlier zip (folder vane-for-wordpress), deactivate and delete it, install this version and paste your key again.
+
 = 2.0.0 =
-Adds the Vane dashboard to the admin menu. Your key and settings are kept.
+A Vane dashboard in the admin menu, and Editors can post.
