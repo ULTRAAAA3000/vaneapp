@@ -40,8 +40,8 @@
     if (!d.me) return;
     var sim = document.getElementById('simsec');
     if (!sim) return;
-    var mine = sim.querySelectorAll('.sc[data-h="' + String(d.me).toLowerCase().replace(/[^a-z0-9-]/g, '') + '"]');
-    for (var i = 0; i < mine.length; i++) mine[i].remove();
+    var me = String(d.me).toLowerCase(), cards = sim.querySelectorAll('.sc');   // compared as text, not put into a selector: handles may hold _ and .
+    for (var i = 0; i < cards.length; i++) if (cards[i].getAttribute('data-h') === me) cards[i].remove();
     if (!sim.querySelector('.sc')) sim.hidden = true;
   }
   function say(text) { msg.hidden = !text; msg.textContent = text || ''; }
