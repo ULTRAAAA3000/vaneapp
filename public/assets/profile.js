@@ -416,6 +416,7 @@
       '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button></div></article>';
   }
   async function loadFeed(reset) {
+    if (!reset && !F.next) { $('feedMore').hidden = true; return; }   // nothing more: never ask for the first page again (it would be added a second time)
     if (!S.p || !S.p.handle || F.busy) { if (S.p && !S.p.handle) { $('feed').innerHTML = '<p class="pf-none">Pick a handle first (Edit profile), then you can publish posts to your page.</p>'; $('feedMore').hidden = true; } return; }
     F.busy = true;
     if (reset) { F.next = null; $('feed').innerHTML = '<p class="pf-none">Loading…</p>'; }
@@ -423,7 +424,9 @@
     F.busy = false;
     var box = $('feed');
     if (!r.ok) { box.innerHTML = '<p class="pf-none">' + esc(r.error || 'Could not load the posts.') + '</p>'; $('feedMore').hidden = true; return; }
-    var html = r.data.posts.map(postHtml).join('');
+    var have = {};
+    if (!reset) Array.prototype.forEach.call(box.querySelectorAll('[data-id]'), function (a) { have[a.getAttribute('data-id')] = 1; });
+    var html = r.data.posts.filter(function (p) { return !have[p.id]; }).map(postHtml).join('');   // a post already on the screen is never added again
     if (reset) box.innerHTML = html || '<p class="pf-none">' + (F.tab === 'liked' ? 'Nothing liked yet. Open an author’s page and tap the heart under a post.' : 'No posts yet. In Vane Post, choose <b>@' + esc(S.p.handle) + '</b> among the channels and publish.') + '</p>';
     else box.insertAdjacentHTML('beforeend', html);
     if (reset) Vane.enter(box, 'rise');   // the new list fades up into place
