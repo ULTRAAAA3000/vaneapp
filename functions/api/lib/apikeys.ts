@@ -19,6 +19,7 @@ import {
   INTEGRATION_NAMES, inferIntegration, integrationDisabled, isIntegrationId, isMissingSchema, mcpClientOf, mcpOuterOf, opOf, rememberAuth,
   recordApiUse, rememberMcpKey, type IntegrationId,
 } from './integrations';
+import { withApiExtra } from './apiextra';
 import { apiAllowed, refreshPlanSpecs, resolveSubscription, type Subscription, type SubscriptionRow } from './plans';
 import { moduleOfPath } from './modules';
 import { bump, clientIp, retryAfter } from './throttle';
@@ -211,7 +212,7 @@ export async function requireApiKey(request: Request, env: Env, need: KeyScope):
 
   const now = Math.floor(Date.now() / 1000);
   await refreshPlanSpecs(env);
-  const sub = resolveSubscription(row, now);
+  const sub = await withApiExtra(env, resolveSubscription(row, now), row.user_id, now);
 
   if (row.mode === 'live' && row.scope === 'post' && !apiAllowed(sub)) {
     return {

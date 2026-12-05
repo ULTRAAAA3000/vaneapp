@@ -438,6 +438,8 @@ export interface UsageSummary {
     /** a paid plan that is not active any more: the Free Trial limits apply until a payment renews it */
     lapsed: boolean;
     apiAddon: boolean;
+    /** API posts an admin gave this account on top of the plan (already inside api.limit); 0 = none */
+    apiExtra: number;
     /** unix seconds, null = no expiry */
     currentPeriodEnd: number | null;
   };

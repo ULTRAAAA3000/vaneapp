@@ -304,6 +304,17 @@
     return rows.map(function (r) { return hbar(esc(r[0]), r[1].used, Math.max(r[1].limit, r[1].used, 1), num(r[1].used) + ' of ' + num(r[1].limit)); }).join('') +
       (us.overage.posts ? '<p class="mt-1 text-xs text-amber-300">' + num(us.overage.posts) + ' extra posts · $' + esc(String(us.overage.costUsd)) + '</p>' : '');
   }
+  // The extra API posts of one account: what the plan allows, what is added, until when, and the form to change it.
+  function apiExtraForm(id, d) {
+    var ax = d.apiExtra || { posts: 0 }, u = d.usage;
+    var line = u ? 'This ' + (ax.shared ? 'period' : 'month') + ': <b class="text-white">' + num(u.api.used) + '</b> of <b class="text-white">' + num(u.api.limit) + '</b> used · the plan allows <b class="text-white">' + num(ax.planPosts) + '</b>' + (ax.shared ? ' (dashboard and API together)' : '')
+      + (ax.active ? ' + <b class="text-white">' + num(ax.posts) + '</b> extra ' + (ax.untilAt ? 'until ' + esc(when(ax.untilAt)) : '(no end date)') : ax.expired ? ' · the extra of ' + num(ax.posts) + ' ended ' + esc(when(ax.untilAt)) : '') : '';
+    return '<form id="apiXForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(id) + '"><p class="col-span-2 text-xs text-white/55">' + line + '</p>' +
+      field('xPosts', 'Extra API posts per month', ax.posts ? String(ax.posts) : '', { ph: 'e.g. 500 (empty takes it away)', type: 'number', attrs: 'min="0" step="1"' }) +
+      field('xFor', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
+      field('xNote', 'Note (kept in Activity)', ax.note || '', { ph: 'e.g. agreed with the customer' }) +
+      '<div class="col-span-2 flex items-center justify-between gap-3"><p class="text-xs text-white/40">Added to the plan\'s own API posts, every month, and it opens live API keys even where the plan has none. Never counted as revenue.</p><button class="btn btn-white btn-sm" type="submit">Save</button></div></form>';
+  }
   function openUser(id) {
     openDrawer('<div class="skeleton h-8 w-48"></div><div class="skeleton mt-4 h-64"></div>');
     Promise.all([call('GET', '/api/admin/users?id=' + encodeURIComponent(id)), call('GET', '/api/admin/plans')]).then(function (rs) {
@@ -342,6 +353,7 @@
             '<button class="btn ' + (d.plan.apiAddon ? 'btn-danger' : 'btn-white') + ' btn-sm" type="button" data-api="' + (d.plan.apiAddon ? '0' : '1') + '">' + (d.plan.apiAddon ? 'Switch off' : 'Switch on') + '</button></div>' +
           '<div class="grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-3">' + field('xDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
           '<p class="self-end text-xs text-white/40">Studio and Analytics are given free and never counted as revenue. Combine them with any plan, the API add-on and the AI Pass below.</p></div></div>' +
+        '<h3 class="mt-7 text-sm font-semibold">API posts</h3>' + apiExtraForm(u.id, d) +
         '<h3 class="mt-7 text-sm font-semibold">AI Pass</h3>' +
         '<form id="passForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.aiPass && d.aiPass.active ? tag('active', 'ok') + ' ' + num(d.usage.ai.pass.used) + ' of ' + num(d.usage.ai.pass.credits) + ' credits used this month · ' + (d.aiPass.endsAt ? 'until ' + esc(when(d.aiPass.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
           field('pDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
@@ -386,6 +398,14 @@
       }
       $('passForm').addEventListener('submit', function (e) { e.preventDefault(); pass(true); });
       if ($('passOff')) $('passOff').addEventListener('click', function () { pass(false); });
+      $('apiXForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var n = $('xPosts').value.trim(), days = $('xFor').value.trim();
+        if (n !== '' && (!/^\d+$/.test(n) || Number(n) > 1000000)) { Vane.toast('err', 'Enter a whole number of posts, for example 500, or leave it empty to take the extra away.'); return; }
+        call('POST', '/api/admin/users', { action: 'api_extra', userId: id, posts: n === '' ? 0 : Number(n), days: days ? Number(days) : null, note: $('xNote').value.trim() }).then(function (g) {
+          if (g.ok) { Vane.toast('ok', g.data.apiExtra.posts > 0 ? 'Done. This account now has ' + num(g.data.apiExtra.posts) + ' extra API posts.' : 'The extra API posts are taken away.'); openUser(id); } else Vane.toast('err', g.error);
+        });
+      });
       $('aiForm').addEventListener('submit', function (e) {
         e.preventDefault();
         var n = Number($('aCredits').value);

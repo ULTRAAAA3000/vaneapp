@@ -89,6 +89,8 @@ export interface Subscription {
   /** the plan that applies RIGHT NOW (a lapsed paid plan has already fallen back to 'free') */
   plan: PlanId;
   apiAddon: boolean;
+  /** API posts an admin gave THIS account on top of the plan (a month; once for the Free Trial). Read from user_api_extra by withApiExtra (lib/apiextra.ts); 0 until then. */
+  apiExtra: number;
   overageEnabled: boolean;
   overageCapMicro: number;
   status: SubscriptionStatus;
@@ -100,7 +102,7 @@ export interface Subscription {
 export const DEFAULT_OVERAGE_CAP_MICRO = 20 * USD;
 
 export const FREE_SUBSCRIPTION: Subscription = {
-  plan: 'free', apiAddon: false, overageEnabled: false, overageCapMicro: DEFAULT_OVERAGE_CAP_MICRO, status: 'active', currentPeriodEnd: null, lapsed: false,
+  plan: 'free', apiAddon: false, apiExtra: 0, overageEnabled: false, overageCapMicro: DEFAULT_OVERAGE_CAP_MICRO, status: 'active', currentPeriodEnd: null, lapsed: false,
 };
 
 /** Turns a stored row (or none) into the plan that applies at `now`. */
@@ -114,6 +116,7 @@ export function resolveSubscription(row: SubscriptionRow | null | undefined, now
   return {
     plan: row.plan,
     apiAddon: row.api_addon === 1,
+    apiExtra: 0,
     overageEnabled: row.overage_enabled === 1,
     overageCapMicro: row.overage_cap_micro_usd ?? DEFAULT_OVERAGE_CAP_MICRO,
     status,
@@ -126,12 +129,14 @@ export function resolveSubscription(row: SubscriptionRow | null | undefined, now
 export function limitsFor(sub: Subscription): { ui: number; api: number; shared: number | null } {
   const spec = specOf(sub.plan);
   const addon = sub.plan === 'pro' && sub.apiAddon ? addonPosts : 0;
-  return { ui: spec.ui, api: spec.api + addon, shared: spec.shared };
+  // What an admin gave this account is added to the plan's own API posts; the Free Trial has one total for both, so it grows that.
+  const extra = sub.apiExtra || 0;   // `|| 0`: a subscription built by hand (or by an older caller) may not carry the field
+  return { ui: spec.ui, api: spec.api + addon + extra, shared: spec.shared === null ? null : spec.shared + extra };
 }
 
 /** May this subscription send LIVE API requests? (Test-mode keys are always allowed.) */
 export function apiAllowed(sub: Subscription): boolean {
-  return specOf(sub.plan).apiIncluded || (sub.plan === 'pro' && sub.apiAddon);
+  return specOf(sub.plan).apiIncluded || (sub.plan === 'pro' && sub.apiAddon) || (sub.apiExtra || 0) > 0;
 }
 
 /**
