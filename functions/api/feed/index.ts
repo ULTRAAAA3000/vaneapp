@@ -14,6 +14,7 @@ import { fail, json, methodNotAllowed } from '../lib/http';
 import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, showLiked, type Page } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
+import { getInterests } from '../lib/interests';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
@@ -25,7 +26,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     let page: Page;
-    if (!handle) page = await latestPosts(env, opts);
+    if (!handle) {
+      const viewerTopics = viewer ? (await getInterests(env, viewer)).topics : [];
+      page = await latestPosts(env, { ...opts, viewerTopics });
+    }
     else {
       if (!HANDLE_RE.test(handle)) return fail(404, 'No such profile.');
       const row = await getProfileByHandle(env, handle);
