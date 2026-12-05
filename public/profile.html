@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark">
   <title>Profile — Vane</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0a0a0b" />
@@ -60,10 +61,12 @@
     .pf-mi:hover { background: rgba(255,255,255,.06); }
     .pf-note { margin: 1rem 1rem 0; padding: .8rem 1rem; border-radius: 1rem; background: rgba(255,173,31,.1); color: #ffcc66; font-size: .8125rem; line-height: 1.5; border: 1px solid rgba(255,173,31,.2); }
     .pf-tabs { position: relative; display: flex; margin: 1.2rem 0 0; border-top: 1px solid #2f3336; border-bottom: 1px solid #2f3336; }
-    .pf-tabs button { flex: 1; padding: .85rem 0; background: none; border: 0; color: #71767b; font: inherit; font-weight: 600; font-size: .9375rem; cursor: pointer; position: relative; transition: background-color .2s, color .25s; }
+    html { color-scheme: dark; }
+    .pf-tabs button { -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; user-select: none; outline: none; flex: 1; padding: .85rem 0; background: none; border: 0; color: #71767b; font: inherit; font-weight: 600; font-size: .9375rem; cursor: pointer; position: relative; transition: background-color .2s, color .25s; }
     .pf-tabs button:hover { background: rgba(255,255,255,.03); }
     .pf-tabs button:active { background: rgba(255,255,255,.06); }
-    .pf-tabs button[aria-selected="true"] { color: #e7e9ea; font-weight: 800; }
+    .pf-tabs button[aria-selected="true"] { color: #e7e9ea; -webkit-text-fill-color: #e7e9ea; font-weight: 800; }
+    .pf-tabs button:focus-visible { outline: 2px solid #1d9bf0; outline-offset: -4px; border-radius: .5rem; }
     /* one underline that slides from tab to tab */
     .pf-tabs::after { content: ""; position: absolute; left: 25%; bottom: -1px; width: 3.2rem; height: 4px; margin-left: -1.6rem; border-radius: 2px; background: #1d9bf0; transition: left .45s cubic-bezier(.16,1,.3,1); }
     .pf-tabs[data-tab="liked"]::after { left: 75%; }

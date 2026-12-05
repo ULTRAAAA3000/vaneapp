@@ -127,7 +127,8 @@ console.log('\nThe Follow button: who is looking');
   check('a follower sees following: true and the count', seen.data.self === false && seen.data.following === true && seen.data.followers === 1 && seen.data.hasProfile === true, JSON.stringify(seen.data));
   const other = await get(env, '?handle=anna', 'u3');
   check('someone else sees following: false', other.data.following === false);
-  check('a visitor without a profile is told so', (await get(env, '?handle=anna', 'u5')).data.hasProfile === false);
+  check('a visitor without a profile is told so', (await get(env, '?handle=anna', 'u5')).data.hasProfile === false && (await get(env, '?handle=anna', 'u5')).data.me === null);
+  check('one with a profile gets their own handle, so the cached page can hide them from the Similar authors', seen.data.me === 'ben' && own.data.me === 'anna' && other.data.me === 'cleo', JSON.stringify([seen.data.me, own.data.me, other.data.me]));
   check('a profile that is not live: 404', (await get(env, '?handle=dan', 'u2')).status === 404);
   check('no handle at all: 404', (await get(env, '', 'u2')).status === 404);
 }
@@ -217,10 +218,43 @@ console.log('\nThe public page');
   check('the one script is ours (its link carries a content hash, /assets is cached for a year), and the policy allows only it', /<script src="\/assets\/follow\.js\?v=[0-9a-f]{10}"><\/script>/.test(two) && /script-src 'self'; connect-src 'self'/.test(read('functions/api/lib/publicprofile.ts')) && !/script-src[^;]*unsafe/.test(read('functions/api/lib/publicprofile.ts').split('PAGE_HEADERS')[1].split('};')[0]));
   const want = createHash('sha1').update(readFileSync('public/assets/follow.js')).digest('hex').slice(0, 10);
   check('the link names the current content of follow.js, so a browser that cached an older copy fetches the new one', two.includes(`/assets/follow.js?v=${want}`), `want ${want}`);
+  check('every Similar authors card names its handle, and the invitation and the block can be found by the script', /<div class="sc" data-h="(ben|cleo)">/.test(two) && /id="simsec"/.test(two) && /<section id="cta" class="cta">/.test(two));
   const res = await pub.profilePage(env, 'anna');
   check('a visitor sees only the number of followers, never a list of them', !/<h2>Follow/i.test(two) && !/Following/.test(two.split('<script type')[0].split('<body>')[1] ?? '') && res.status === 200);
   const js = read('public/assets/follow.js');
+  check('it hides the invitation for anyone who has a profile, and removes the viewer from the Similar authors (the block too when nobody is left)', /d\.hasProfile && cta/.test(js) && /getAttribute\('data-h'\) === me/.test(js) && /sim\.hidden = true/.test(js) && /forYou\(r\.data\)/.test(js));
   check('the page script is valid and talks to /api/follows', (() => { try { new vm.Script(js); return true; } catch { return false; } })() && /\/api\/follows\?handle=/.test(js) && /'PUT', '\/api\/follows'/.test(js));
+}
+
+console.log('\nfollow.js, run for real on a page with Similar authors');
+{
+  /** A page with a Similar authors block and the invitation; follow.js runs against it with the answer the API would give. */
+  async function run(answer, handles = ['iteris_code', 'vaneapp_org', 'ben.k']) {
+    const el = (attrs = {}) => ({ hidden: false, textContent: '', innerHTML: '', className: '', attrs, listeners: {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(k, f) { this.listeners[k] = f; }, querySelector() { return { textContent: '' }; } });
+    let cards = handles.map((h) => ({ ...el({ 'data-h': h }), remove() { cards = cards.filter((c) => c !== this); } }));
+    const sim = { ...el(), querySelectorAll: () => [...cards], querySelector: () => cards[0] ?? null };
+    const nodes = { fbtn: el({ 'data-handle': 'anna' }), fol: el(), fmsg: el(), mbtn: el(), cta: el(), simsec: sim };
+    const sandbox = {
+      document: { getElementById: (id) => nodes[id] ?? null },
+      fetch: async (url) => ({ status: 200, json: async () => answer }),
+      console, encodeURIComponent, Promise, setTimeout, JSON,
+    };
+    vm.runInNewContext(read('public/assets/follow.js'), sandbox);
+    await new Promise((r) => setTimeout(r, 20));
+    return { nodes, left: () => cards.map((c) => c.attrs['data-h']), sim };
+  }
+  const base = { ok: true, followers: 1, following: false, self: false };
+  const a = await run({ ...base, hasProfile: true, me: 'vaneapp_org' });
+  check('a handle with an underscore (vaneapp_org) is found among the cards and removed', a.left().join() === 'iteris_code,ben.k', a.left().join());
+  check('so is one with a dot', (await run({ ...base, hasProfile: true, me: 'ben.k' })).left().join() === 'iteris_code,vaneapp_org');
+  check('case does not matter', (await run({ ...base, hasProfile: true, me: 'VaneApp_Org' })).left().join() === 'iteris_code,ben.k');
+  check('somebody with a profile is not invited to create one', a.nodes.cta.hidden === true);
+  const none = await run({ ...base, hasProfile: false, me: null });
+  check('somebody without a profile still sees the invitation and every card', none.nodes.cta.hidden === false && none.left().length === 3);
+  const only = await run({ ...base, hasProfile: true, me: 'vaneapp_org' }, ['vaneapp_org']);
+  check('when you were the only one, the whole block goes', only.sim.hidden === true && only.left().length === 0);
+  const own = await run({ ...base, self: true, hasProfile: true, me: 'iteris_code' });
+  check('on your own page too: no invitation, and you are not in your own similar authors', own.nodes.cta.hidden === true && !own.left().includes('iteris_code'));
 }
 
 console.log('\nThe ⋯ menu on /profile');
