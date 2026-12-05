@@ -126,14 +126,19 @@
     .ms-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 2rem; text-align: center; }
     .ms-empty h2 { margin: 1.25rem 0 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.03em; }
     .ms-empty p { margin: 0 0 .9rem; max-width: 22rem; font-size: .9375rem; line-height: 1.55; color: var(--ms-mute); }
-    .ms-art { position: relative; width: 150px; height: 104px; }
-    .ms-art i { position: absolute; display: block; border-radius: 1.2rem; }
-    .ms-art i::after { content: ''; position: absolute; bottom: -7px; width: 18px; height: 18px; background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-    .ms-art .a { left: 0; top: 0; width: 98px; height: 60px; background: linear-gradient(135deg, hsl(var(--ms-bloom) 75% 58%), hsl(calc(var(--ms-bloom) + 52) 70% 42%)); border-bottom-left-radius: .3rem; }
-    .ms-art .a::after { left: 6px; transform: scaleX(-1); }
-    .ms-art .b { right: 0; bottom: 0; width: 92px; height: 52px; background: #f2f2f3; border-bottom-right-radius: .3rem; box-shadow: 0 14px 30px -10px rgba(0,0,0,.6); }
-    .ms-art .b::after { right: 6px; bottom: -7px; }
-    @media (prefers-reduced-motion: no-preference) { .ms-art .a { animation: ms-float 5s ease-in-out infinite; } .ms-art .b { animation: ms-float 5s ease-in-out -2.4s infinite; } }
+    /* the picture on the empty screen: a conversation waiting to happen (one bubble with text, one with someone typing) */
+    .ms-art { width: 270px; max-width: 76%; height: auto; overflow: visible; }
+    .ms-art .ba, .ms-art .bb, .ms-art .dot, .ms-art .sp { transform-box: fill-box; transform-origin: center; }
+    @media (prefers-reduced-motion: no-preference) {
+      .ms-art .ba { animation: ms-float 6s ease-in-out infinite; }
+      .ms-art .bb { animation: ms-float 6s ease-in-out -3s infinite; }
+      .ms-art .dot { animation: ms-dot 1.4s ease-in-out infinite; }
+      .ms-art .dot:nth-child(2) { animation-delay: .18s; } .ms-art .dot:nth-child(3) { animation-delay: .36s; }
+      .ms-art .sp { animation: ms-twinkle 3.6s ease-in-out infinite; }
+      .ms-art .sp.s2 { animation-delay: -1.2s; } .ms-art .sp.s3 { animation-delay: -2.2s; }
+    }
+    @keyframes ms-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-5px); opacity: 1; } }
+    @keyframes ms-twinkle { 0%, 100% { opacity: .2; transform: scale(.65); } 50% { opacity: .95; transform: scale(1); } }
     @keyframes ms-float { 50% { transform: translateY(-5px); } }
 
     /* a conversation */
@@ -328,7 +333,29 @@
 
     <section id="msMain" class="ms-main">
       <div id="msEmpty" class="ms-empty">
-        <div class="ms-art" aria-hidden="true"><i class="a"></i><i class="b"></i></div>
+        <svg class="ms-art" viewBox="0 0 240 180" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="msArtG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color: hsl(var(--ms-bloom) 85% 64%)"/><stop offset="1" style="stop-color: hsl(calc(var(--ms-bloom) + 55) 75% 46%)"/></linearGradient>
+            <linearGradient id="msArtW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e6ea"/></linearGradient>
+            <filter id="msArtBlur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="8"/></filter>
+            <path id="msArtB" d="M32 14H108Q130 14 130 36V62Q130 84 108 84H46C44 90 36 98 18 102C24 96 32 92 32 84Q10 84 10 62V36Q10 14 32 14Z"/>
+          </defs>
+          <ellipse cx="82" cy="60" rx="62" ry="38" fill="url(#msArtG)" opacity=".4" filter="url(#msArtBlur)"/>
+          <ellipse cx="124" cy="171" rx="72" ry="6" fill="#000" opacity=".55" filter="url(#msArtBlur)"/>
+          <g class="ba"><g transform="translate(14 6)">
+            <use href="#msArtB" fill="url(#msArtG)"/>
+            <rect x="34" y="34" width="68" height="9" rx="4.5" fill="#fff" opacity=".92"/>
+            <rect x="34" y="52" width="46" height="9" rx="4.5" fill="#fff" opacity=".55"/>
+          </g></g>
+          <g class="bb"><g transform="translate(218 64) scale(-.92 .92)">
+            <use href="#msArtB" fill="url(#msArtW)" stroke="#0c0c0f" stroke-width="6" paint-order="stroke" stroke-linejoin="round"/>
+          </g>
+            <circle class="dot" cx="134" cy="109" r="5" fill="#8b9098"/><circle class="dot" cx="153" cy="109" r="5" fill="#8b9098"/><circle class="dot" cx="172" cy="109" r="5" fill="#8b9098"/>
+          </g>
+          <g transform="translate(206 30)"><path class="sp s1" d="M0-7L1.9-1.9 7 0 1.9 1.9 0 7-1.9 1.9-7 0-1.9-1.9Z" fill="#fff"/></g>
+          <g transform="translate(30 140) scale(.7)"><path class="sp s2" d="M0-7L1.9-1.9 7 0 1.9 1.9 0 7-1.9 1.9-7 0-1.9-1.9Z" fill="#fff"/></g>
+          <circle class="sp s3" cx="190" cy="52" r="2.4" fill="#fff"/>
+        </svg>
         <h2>Your conversations</h2>
         <p>Pick a chat on the left. To start a new one, follow an author and press Message on their profile.</p>
         <a class="btn btn-white" href="/authors">Find authors to follow</a>
