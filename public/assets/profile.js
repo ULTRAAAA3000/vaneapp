@@ -179,6 +179,7 @@
     $('eHandle').value = p.handle || '';
     $('eBio').value = p.bio || '';
     $('eShowLiked').checked = p.showLiked !== false;
+    $('eShowReposted').checked = p.showReposted !== false;
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
     renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
@@ -234,6 +235,7 @@
       links: links,
       enabled: $('eEnabled').checked,
       showLiked: $('eShowLiked').checked,
+      showReposted: $('eShowReposted').checked,
     });
     btn.disabled = false; btn.textContent = 'Save';
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }
@@ -400,6 +402,7 @@
   var F = { tab: 'posts', next: null, busy: false };
   var HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
   var BUBBLE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
+  var REPOST = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
   var fmtDate = function (t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
   function linkify(text) {
     return text.split(/(https?:\/\/[^\s<>"']+)/g).map(function (part, i) {
@@ -415,6 +418,7 @@
     return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="' + esc(Vane.profileUrl(p.handle)) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
       '<p class="pf-txt">' + linkify(p.content) + '</p>' + (p.imageUrl ? '<img class="pf-pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" />' : '') +
       '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
+      '<button type="button" class="pf-repost' + (p.reposted ? ' on' : '') + '" data-act="repost" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '">' + REPOST + '<span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       (p.comments > 0 ? '<a href="' + esc(Vane.profileUrl(p.handle)) + '#p-' + esc(p.id) + '" class="pf-comments" target="_blank" rel="noopener" aria-label="' + p.comments + ' comments">' + BUBBLE + '<span class="n">' + p.comments + '</span></a>' : '') +
       '</div></article>';
   }
@@ -430,7 +434,7 @@
     var have = {};
     if (!reset) Array.prototype.forEach.call(box.querySelectorAll('[data-id]'), function (a) { have[a.getAttribute('data-id')] = 1; });
     var html = r.data.posts.filter(function (p) { return !have[p.id]; }).map(postHtml).join('');   // a post already on the screen is never added again
-    if (reset) box.innerHTML = html || '<p class="pf-none">' + (F.tab === 'liked' ? 'Nothing liked yet. Open an author’s page and tap the heart under a post.' : 'No posts yet. In Vane Post, choose <b>@' + esc(S.p.handle) + '</b> among the channels and publish.') + '</p>';
+    if (reset) box.innerHTML = html || '<p class="pf-none">' + (F.tab === 'liked' ? 'Nothing liked yet. Open an author’s page and tap the heart under a post.' : F.tab === 'reposted' ? 'Nothing reposted yet. Open an author’s page and tap repost under a post.' : 'No posts yet. In Vane Post, choose <b>@' + esc(S.p.handle) + '</b> among the channels and publish.') + '</p>';
     else box.insertAdjacentHTML('beforeend', html);
     if (reset) Vane.enter(box, 'rise');   // the new list fades up into place
     F.next = r.data.next; $('feedMore').hidden = !F.next;
@@ -442,13 +446,27 @@
     F.tab = tab;
     $('tabPosts').setAttribute('aria-selected', String(tab === 'posts'));
     $('tabLiked').setAttribute('aria-selected', String(tab === 'liked'));
+    $('tabReposted').setAttribute('aria-selected', String(tab === 'reposted'));
     $('tabPosts').parentNode.setAttribute('data-tab', tab);   // the underline slides over
     loadFeed(true);
   }
   $('tabPosts').addEventListener('click', function () { setTab('posts'); });
   $('tabLiked').addEventListener('click', function () { setTab('liked'); });
+  $('tabReposted').addEventListener('click', function () { setTab('reposted'); });
   $('feedMore').addEventListener('click', function () { loadFeed(false); });
   $('feed').addEventListener('click', async function (e) {
+    var rb = e.target.closest('[data-act="repost"]');
+    if (rb) {
+      var rart = rb.closest('.pf-post'), rwant = rb.getAttribute('aria-pressed') !== 'true';
+      rb.disabled = true;
+      var rr = await Vane.api('POST', '/api/profile/repost', { postId: rart.getAttribute('data-id'), reposted: rwant });
+      rb.disabled = false;
+      if (!rr.ok) { Vane.toast('err', rr.error || 'Could not save the repost.'); return; }
+      rb.classList.toggle('on', rr.data.reposted); rb.setAttribute('aria-pressed', String(rr.data.reposted)); rb.setAttribute('aria-label', rr.data.reposted ? 'Undo repost' : 'Repost');
+      rb.querySelector('.n').textContent = rr.data.count > 0 ? rr.data.count : '';
+      if (F.tab === 'reposted' && !rr.data.reposted) rart.remove();   // taken back: it leaves the Reposted tab
+      return;
+    }
     var b = e.target.closest('[data-act="like"]');
     if (!b) return;
     var art = b.closest('.pf-post'), want = b.getAttribute('aria-pressed') !== 'true';

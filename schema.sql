@@ -1371,12 +1371,24 @@ CREATE TABLE IF NOT EXISTS profile_post_likes (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
 
--- Whether the "Liked" tab of a profile is public. No row = public; the owner always sees their own.
+-- Whether the "Liked" and "Reposted" tabs of a profile are public. No row = both public; the owner always sees their own.
 CREATE TABLE IF NOT EXISTS profile_feed_prefs (
-  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  show_liked  INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
-  updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
+  user_id        TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  show_liked     INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
+  show_reposted  INTEGER NOT NULL DEFAULT 1 CHECK (show_reposted IN (0, 1)),
+  updated_at     INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- ───────────────────────── Profile posts: reposts (migrations/0017-profile-post-reposts.sql) ─────────────────────────
+-- Reposting puts someone else's public post on your own page too, tagged as a repost. Any signed-in account may repost; taking it back
+-- always works. Deleting the post or the account removes its reposts.
+CREATE TABLE IF NOT EXISTS profile_post_reposts (
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (post_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_post_reposts_user ON profile_post_reposts(user_id, created_at DESC);
 
 -- ───────────────────────── Profile posts: comments (migrations/0016-profile-post-comments.sql) ─────────────────────────
 -- A reply to a profile post (the feed and the public vaneapp.dev/@handle page). Any signed-in account may comment, whether or not

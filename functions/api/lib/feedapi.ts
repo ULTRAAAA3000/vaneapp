@@ -27,16 +27,24 @@ export interface PostDto {
   sentAt: number;
   likes: number;
   comments: number;
+  reposts: number;
   /** only present when somebody is signed in */
   liked?: boolean;
+  /** only present when somebody is signed in */
+  reposted?: boolean;
 }
 
-export function toDto(p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null): PostDto {
+export function toDto(
+  p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null,
+  reposts: Record<string, number> | null = null, reposted: Set<string> | null = null,
+): PostDto {
   const dto: PostDto = {
     id: p.id, handle: p.handle, name: p.name, avatarUrl: p.avatarKey ? `${site}/api/media/${p.avatarKey}` : null,
-    content: p.content, imageUrl: p.image, sentAt: p.sentAt, likes: p.likes, comments: comments ? (comments[p.id] ?? 0) : 0,
+    content: p.content, imageUrl: p.image, sentAt: p.sentAt, likes: p.likes,
+    comments: comments ? (comments[p.id] ?? 0) : 0, reposts: reposts ? (reposts[p.id] ?? 0) : 0,
   };
   if (liked) dto.liked = liked.has(p.id);
+  if (reposted) dto.reposted = reposted.has(p.id);
   return dto;
 }
 
