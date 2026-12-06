@@ -34,7 +34,8 @@ export async function validateDevtoKey(input: unknown): Promise<Check> {
     if (r.network) return { ok: false, code: 'network', error: 'Could not reach Dev.to. Try again in a moment.' };
     if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Dev.to asked us to slow down. Try again in a minute.' };
     if (r.status === 401 || r.status === 403) return { ok: false, code: 'bad_key', error: `Dev.to does not accept this key (HTTP ${r.status}). Check that you copied all of it, or generate a new one.` };
-    return { ok: false, code: 'network', error: 'Dev.to did not answer as expected. Try again in a moment.' };
+    const why = shortMessage(r.data, '');
+    return { ok: false, code: 'network', error: `Dev.to did not answer as expected (HTTP ${r.status}${why ? `: ${why}` : ''}). Try again in a moment.` };
   }
   const d = r.data;
   if (!d || typeof d.id !== 'number' || typeof d.username !== 'string') return { ok: false, code: 'bad_key', error: 'Dev.to did not say whose key this is.' };
