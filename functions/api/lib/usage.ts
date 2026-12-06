@@ -10,6 +10,7 @@ import {
   aiMode, aiPassOffer, apiAllowed, limitsFor, microToUsd, overageRates, periodKey, periodResetsAt, refreshPlanSpecs, resolveSubscription, specOf,
   type PlanSpec, type Subscription, type SubscriptionRow,
 } from './plans';
+import { withApiExtra } from './apiextra';
 import { loadAiPass, passPeriod, type AiPassState } from './aipass';
 import { chargeBalance, getBalanceMicro, refundBalance } from './balance';
 
@@ -21,7 +22,7 @@ export async function loadSubscription(env: Env, userId: string, now = nowSecond
     .prepare('SELECT plan, api_addon, status, current_period_end, overage_enabled, overage_cap_micro_usd FROM subscriptions WHERE user_id = ?1')
     .bind(userId)
     .first<SubscriptionRow>();
-  return resolveSubscription(row, now);
+  return withApiExtra(env, resolveSubscription(row, now), userId, now);
 }
 
 interface Counters {
@@ -128,7 +129,7 @@ export async function usageSummary(env: Env, userId: string, sub: Subscription, 
   const canPayExtra = rates !== null && balanceMicro >= rates.post;
   return {
     plan: {
-      id: sub.plan, label: spec.label, status: sub.status, lapsed: sub.lapsed, apiAddon: sub.apiAddon,
+      id: sub.plan, label: spec.label, status: sub.status, lapsed: sub.lapsed, apiAddon: sub.apiAddon, apiExtra: sub.apiExtra || 0,
       currentPeriodEnd: sub.currentPeriodEnd,
     },
     period: { key: period, resetsAt: periodResetsAt(sub.plan, now) },

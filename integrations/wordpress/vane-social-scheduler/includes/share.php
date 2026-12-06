@@ -99,14 +99,14 @@ function vane_wp_on_published($post) {
 /** Sends the post to Vane. Stores the outcome in the post's meta. Returns true or a WP_Error. */
 function vane_wp_share($post) {
     if (get_post_meta($post->ID, '_vane_posted', true) !== '') {
-        return new WP_Error('vane_done', __('This article was already sent to Vane.', 'vane-for-wordpress'));
+        return new WP_Error('vane_done', __('This article was already sent to Vane.', 'vane-social-scheduler'));
     }
 
     $chosen = json_decode((string) get_post_meta($post->ID, '_vane_channels', true), true);
     $ids = is_array($chosen) ? $chosen : (array) get_option('vane_default_channels', array());
     $ids = array_values(array_filter(array_map('strval', $ids)));
     if (!$ids) {
-        return vane_wp_fail($post, new WP_Error('vane_no_channels', __('No channels selected.', 'vane-for-wordpress')));
+        return vane_wp_fail($post, new WP_Error('vane_no_channels', __('No channels selected.', 'vane-social-scheduler')));
     }
 
     $url = get_permalink($post);

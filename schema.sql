@@ -1421,3 +1421,13 @@ CREATE TABLE IF NOT EXISTS activity_prefs (
   visit_gap_days  INTEGER NOT NULL DEFAULT 3 CHECK (visit_gap_days BETWEEN -1 AND 30),
   updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- ───────────────────────── Extra API posts given to one account ─────────────────────────
+-- See lib/apiextra.ts. Added to the plan's own API posts every month; until_at NULL = no end date.
+CREATE TABLE IF NOT EXISTS user_api_extra (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  posts       INTEGER NOT NULL CHECK (posts > 0),
+  until_at    INTEGER,
+  note        TEXT,
+  updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

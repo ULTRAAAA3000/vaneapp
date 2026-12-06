@@ -10,6 +10,8 @@
  *        access  { userId, product: 'studio'|'analytics', enabled, days?, note? }   switch Vane Studio or Vane Analytics Pro on or off alone, next to any plan
  *        earlybird { userId, enabled }               the Beta tester's Early Bird price (a percentage off at checkout, set in /admin → Beta) on or off for one account
  *        api_addon { userId, enabled }               the API add-on on top of an active Pro plan
+ *        api_extra { userId, posts, days?, note? }   extra API posts for ONE account on top of its plan, every month (the Free Trial: once), with live API access
+ *                                                   even where the plan has none; days empty = no end date; posts 0 = take it away again
  *        storage { userId, mb, note? }               the library allowance of one account in MB (mb empty = follow the plan again)
  *        revoke  { userId }                         end their plan now (they fall back to the Free Trial)
  *        disable { userId, reason? }                switch the account off and sign it out everywhere
@@ -22,7 +24,8 @@ import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../li
 import { BETA_PLAN_ID, earlyBirdOf, setEarlyBird } from '../lib/beta';
 import { getPlan, listPlans } from '../lib/catalog';
 import { getSettings } from '../lib/settings';
-import { specOf } from '../lib/plans';
+import { limitsFor, specOf, type Subscription } from '../lib/plans';
+import { activeApiExtra, loadApiExtraRow, MAX_API_EXTRA, NEEDS_API_EXTRA_MIGRATION, setApiExtra } from '../lib/apiextra';
 import { loadSubscription, usageSummary } from '../lib/usage';
 import { loadAiPass } from '../lib/aipass';
 import { libraryUsage, userStorageMb } from '../lib/library';
@@ -56,6 +59,13 @@ async function grantAccess(env: Env, table: string, userId: string, until: numbe
     )
     .bind(userId, until, now)
     .run();
+}
+
+/** What the admin sees about the extra API posts of one account: what is set, whether it counts now, and the plan's own number beside it. */
+async function apiExtraView(env: Env, userId: string, sub: Subscription, now: number) {
+  const row = await loadApiExtraRow(env, userId);
+  const own = limitsFor({ ...sub, apiExtra: 0 });   // the plan's own number (the Free Trial has one total for dashboard and API)
+  return { posts: row?.posts ?? 0, untilAt: row?.untilAt ?? null, note: row?.note ?? null, active: activeApiExtra(row, now) > 0, expired: !!row && activeApiExtra(row, now) === 0, planPosts: own.shared ?? own.api, shared: own.shared !== null };
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -92,6 +102,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       user,
       plan: { id: sub.plan, name: spec.label, apiAddon: sub.apiAddon, overageEnabled: sub.overageEnabled, status: sub.status, lapsed: sub.lapsed, endsAt: sub.currentPeriodEnd, provider: (d[0].results[0] as { provider?: string } | undefined)?.provider ?? null },
       aiPass: await loadAiPass(env, id, now),
+      apiExtra: await apiExtraView(env, id, sub, now),
       earlyBird: { ...(await earlyBirdOf(env, id)), percent: (await getSettings(env)).beta_discount_percent },
       storage: { ...(await libraryUsage(env, id)), ownMb: await userStorageMb(env, id), planMb: typeof spec.storageMb === 'number' ? spec.storageMb : null },
       access: await loadAccess(env, id, now),
@@ -313,6 +324,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     await audit(env, request, b.enabled ? 'user.earlybird_on' : 'user.earlybird_off', user.email);
     return json({ ok: true });
+  }
+
+  if (b.action === 'api_extra') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    const posts = b.posts === undefined || b.posts === null || b.posts === '' ? 0 : Number(b.posts);
+    if (!Number.isInteger(posts) || posts < 0 || posts > MAX_API_EXTRA) return fail(400, `posts must be a whole number from 0 to ${MAX_API_EXTRA.toLocaleString('en-US')} (0 takes the extra away).`);
+    const days = b.days === undefined || b.days === null || b.days === '' ? null : Number(b.days);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return fail(400, 'days must be a whole number from 1 to 3650, or empty for no end date.');
+    const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 200) : null;
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    try {
+      await setApiExtra(env, b.userId, posts, days, note, now);
+    } catch (err) {
+      if (isMissingTable(err)) return fail(503, NEEDS_API_EXTRA_MIGRATION);
+      throw err;
+    }
+    await audit(env, request, posts > 0 ? 'user.api_extra' : 'user.api_extra_off', user.email, { posts, days, note });
+    const sub = await loadSubscription(env, b.userId, now);
+    return json({ ok: true, apiExtra: await apiExtraView(env, b.userId, sub, now), usage: await usageSummary(env, b.userId, sub, now) });
   }
 
   if (b.action === 'api_addon') {

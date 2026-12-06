@@ -17,6 +17,7 @@ export const HASHNODE_TEXT_LIMIT = 10_000;
 const TITLE_MAX = 150;
 const KEY_RE = /^[A-Za-z0-9_-]{16,100}$/;
 const ID_RE = /^[a-f0-9]{24}$/;
+const USER_AGENT = 'Vane/1.0 (+https://vaneapp.dev)';   // servers (and the CDNs in front of them) like to know who is calling
 
 export interface HashnodeCreds { apiKey: string; publicationId: string; host: string; username: string }
 
@@ -39,7 +40,7 @@ export async function validateHashnodeKey(input: unknown, blog?: unknown): Promi
   const apiKey = cleanKey(input);
   if (!KEY_RE.test(apiKey)) return { ok: false, code: 'bad_key', error: 'That does not look like a Hashnode token. Create one at hashnode.com/settings/developer → "Generate new token" and paste it whole.' };
   const r = await callJson<{ data?: { me?: { username?: string; publications?: { edges?: { node?: { id?: string; title?: string; url?: string } }[] } } }; errors?: unknown[] }>(
-    HASHNODE_API, { method: 'POST', headers: { Authorization: apiKey }, json: { query: ME }, timeoutMs: 10_000 });
+    HASHNODE_API, { method: 'POST', headers: { Authorization: apiKey, 'User-Agent': USER_AGENT }, json: { query: ME }, timeoutMs: 10_000 });
   if (!r.ok) {
     if (r.network) return { ok: false, code: 'network', error: 'Could not reach Hashnode. Try again in a moment.' };
     if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Hashnode asked us to slow down. Try again in a minute.' };
@@ -102,7 +103,7 @@ export async function sendHashnodePost(creds: HashnodeCreds, text: string, image
   const input: Record<string, unknown> = { title, contentMarkdown: body, publicationId: creds.publicationId };
   if (imageUrl) input.coverImageOptions = { coverImageURL: imageUrl };
   const r = await callJson<{ data?: { publishPost?: { post?: { id?: string; url?: string } } }; errors?: { message?: string; extensions?: { code?: string } }[] }>(
-    HASHNODE_API, { method: 'POST', headers: { Authorization: creds.apiKey }, json: { query: PUBLISH, variables: { input } }, timeoutMs: 20_000 });
+    HASHNODE_API, { method: 'POST', headers: { Authorization: creds.apiKey, 'User-Agent': USER_AGENT }, json: { query: PUBLISH, variables: { input } }, timeoutMs: 20_000 });
   if (r.ok) {
     const errs = r.data?.errors;
     if (errs?.length) {

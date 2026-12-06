@@ -9,19 +9,19 @@ function vane_wp_cap() {
 }
 
 add_action('admin_menu', function () {
-    add_menu_page('Vane', 'Vane', vane_wp_cap(), 'vane-for-wordpress', 'vane_wp_render_page', 'dashicons-share', 58);
+    add_menu_page('Vane', 'Vane', vane_wp_cap(), 'vane-social-scheduler', 'vane_wp_render_page', 'dashicons-share', 58);
 });
 
 function vane_wp_render_page() {
     if (!current_user_can(vane_wp_cap())) {
         return;
     }
-    echo '<div class="wrap vane-wrap"><div id="vane-app"><p>' . esc_html__('Loading Vane…', 'vane-for-wordpress') . '</p></div>';
-    echo '<noscript><p>' . esc_html__('The Vane dashboard needs JavaScript.', 'vane-for-wordpress') . '</p></noscript></div>';
+    echo '<div class="wrap vane-wrap"><div id="vane-app"><p>' . esc_html__('Loading Vane…', 'vane-social-scheduler') . '</p></div>';
+    echo '<noscript><p>' . esc_html__('The Vane dashboard needs JavaScript.', 'vane-social-scheduler') . '</p></noscript></div>';
 }
 
 add_action('admin_enqueue_scripts', function ($hook) {
-    if ($hook !== 'toplevel_page_vane-for-wordpress' || !current_user_can(vane_wp_cap())) {
+    if ($hook !== 'toplevel_page_vane-social-scheduler' || !current_user_can(vane_wp_cap())) {
         return;
     }
     wp_enqueue_media();
@@ -94,9 +94,9 @@ add_action('rest_api_init', function () {
                     delete_option('vane_api_key');
                     delete_option('vane_default_channels');
                 } elseif (!vane_wp_valid_key($key)) {
-                    return new WP_Error('vane_bad_key', __('That does not look like a Vane API key (cpost_live_… or cpost_test_…).', 'vane-for-wordpress'), array('status' => 400));
+                    return new WP_Error('vane_bad_key', __('That does not look like a Vane API key (cpost_live_… or cpost_test_…).', 'vane-social-scheduler'), array('status' => 400));
                 } else {
-                    update_option('vane_api_key', $key);
+                    update_option('vane_api_key', $key, false);
                     $me = vane_wp_request('GET', '/me');
                     if (is_wp_error($me)) {
                         delete_option('vane_api_key');
@@ -132,7 +132,7 @@ add_action('rest_api_init', function () {
                 $text = is_array($p) && isset($p['content']) ? trim((string) $p['content']) : '';
                 $ids = is_array($p) && isset($p['channelIds']) ? array_values(array_filter(array_map('strval', (array) $p['channelIds']))) : array();
                 if ($text === '' || !$ids) {
-                    return new WP_Error('vane_empty', __('Write something and choose at least one channel.', 'vane-for-wordpress'), array('status' => 400));
+                    return new WP_Error('vane_empty', __('Write something and choose at least one channel.', 'vane-social-scheduler'), array('status' => 400));
                 }
                 $at = is_array($p) && !empty($p['scheduledAt']) ? strtotime((string) $p['scheduledAt']) : false;
                 $when = ($at && $at > time() + 60) ? $at : time() + 60;

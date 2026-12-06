@@ -427,6 +427,7 @@ export function openApiDocument(origin: string): Json {
             status: { type: 'string', enum: ['active', 'past_due', 'canceled'] },
             lapsed: { type: 'boolean', description: 'A paid plan that ended: Free Trial limits apply until it is renewed.' },
             apiAddon: { type: 'boolean' },
+            apiExtra: { type: 'integer', description: 'API posts given to this account on top of the plan; already counted in api.limit.' },
             currentPeriodEnd: { type: ['integer', 'null'] },
           },
         },

@@ -25,7 +25,7 @@ add_action('rest_api_init', function () {
         'callback'            => function ($request) {
             $post = get_post((int) $request['post_id']);
             if (!$post || $post->post_status !== 'publish') {
-                return new WP_Error('vane_not_published', __('Publish the article first.', 'vane-for-wordpress'), array('status' => 400));
+                return new WP_Error('vane_not_published', __('Publish the article first.', 'vane-social-scheduler'), array('status' => 400));
             }
             $res = vane_wp_share($post);
             return is_wp_error($res) ? $res : rest_ensure_response(array('ok' => true, 'groupId' => get_post_meta($post->ID, '_vane_posted', true)));
@@ -50,6 +50,6 @@ add_action('enqueue_block_editor_assets', function () {
         'auto'        => (bool) get_option('vane_auto', true),
         'defaults'    => array_values((array) get_option('vane_default_channels', array())),
         'limits'      => vane_wp_limits(),
-        'settingsUrl' => admin_url('admin.php?page=vane-for-wordpress&tab=settings'),
+        'settingsUrl' => admin_url('admin.php?page=vane-social-scheduler&tab=settings'),
     ));
 });

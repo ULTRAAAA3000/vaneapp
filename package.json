@@ -34,6 +34,7 @@
     "db:migrate:follows": "wrangler d1 execute vane-db --remote --file=./migrations/0011-follows.sql",
     "db:migrate:activity": "wrangler d1 execute vane-db --remote --file=./migrations/0014-activity.sql",
     "db:migrate:activity-alerts": "wrangler d1 execute vane-db --remote --file=./migrations/0015-activity-alerts.sql",
+    "db:migrate:api-extra": "wrangler d1 execute vane-db --remote --file=./migrations/0016-api-extra.sql",
     "db:migrate:messages": "wrangler d1 execute vane-db --remote --file=./migrations/0012-messages.sql",
     "db:migrate:profile-posts": "wrangler d1 execute vane-db --remote --file=./migrations/0013-profile-posts.sql",
     "db:migrate:profile-post-comments": "wrangler d1 execute vane-db --remote --file=./migrations/0016-profile-post-comments.sql",
