@@ -464,7 +464,10 @@
       if (!rr.ok) { Vane.toast('err', rr.error || 'Could not save the repost.'); return; }
       rb.classList.toggle('on', rr.data.reposted); rb.setAttribute('aria-pressed', String(rr.data.reposted)); rb.setAttribute('aria-label', rr.data.reposted ? 'Undo repost' : 'Repost');
       rb.querySelector('.n').textContent = rr.data.count > 0 ? rr.data.count : '';
-      if (F.tab === 'reposted' && !rr.data.reposted) rart.remove();   // taken back: it leaves the Reposted tab
+      if (F.tab === 'reposted' && !rr.data.reposted) {   // taken back: it slides out of the Reposted tab
+        rart.style.transition = 'opacity .25s ease, transform .25s ease'; rart.style.opacity = '0'; rart.style.transform = 'translateX(14px)';
+        setTimeout(function () { rart.remove(); }, 260);
+      }
       return;
     }
     var b = e.target.closest('[data-act="like"]');
