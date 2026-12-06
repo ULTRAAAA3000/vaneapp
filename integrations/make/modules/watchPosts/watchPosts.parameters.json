@@ -1,0 +1,8 @@
+[
+  {
+    "name": "hook",
+    "type": "hook:vane-posts",
+    "label": "Webhook",
+    "required": true
+  }
+]

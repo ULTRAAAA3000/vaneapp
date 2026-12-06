@@ -8,7 +8,10 @@
 2. **Подключение в сценарии нужно создать заново после любых правок поля ключа.** Старое подключение хранит значение под старым именем и продолжает слать пустой ключ. Удали подключение в сценарии (Credentials → удалить) и создай новое.
 3. **Заголовок `Authorization` есть в каждом модуле и RPC** (в репо он прописан в каждой вкладке Communication), поэтому от вкладки Base нужен только `baseUrl`.
 4. **Имя RPC любое, но оно должно совпадать со ссылкой.** Если RPC называется `vaneapp`, то в поле Channels стоит `"options": "rpc://vaneapp"`. В репо RPC называется `listChannels`, ссылка `rpc://listChannels`.
-5. **Поля, которые пользователь заполняет в модуле (текст, время, каналы), лежат в Mappable parameters**, а не в Static parameters. Только из Mappable можно подставлять значения из предыдущих модулей (строка Notion или Google Sheets, результат другого модуля). В Static остаётся пустой список `[]`.
+5. **Названия и описания модулей: sentence case, глагол + предмет** (`Create a post`, `Search posts`, `Watch posts`), описание в третьем лице (`Creates a new post…`). Это проверяет ревью Make; значения уже стоят в `makecomapp.json`.
+6. **Даты** в ответах приходят как unix-секунды, поэтому в Communication они превращаются в настоящие даты: `{{parseDate(body.scheduledAt; "X")}}`, а в Interface поле имеет тип `date`. Если после *Run once* дата выглядит числом, проверь формат `"X"`.
+7. **Обязателен модуль `Make an API call`** (universal), и он работает только с относительным путём под `https://vaneapp.dev/api`.
+8. **Поля, которые пользователь заполняет в модуле (текст, время, каналы), лежат в Mappable parameters**, а не в Static parameters. Только из Mappable можно подставлять значения из предыдущих модулей (строка Notion или Google Sheets, результат другого модуля). В Static остаётся пустой список `[]`.
 
 ## 1. Base
 
@@ -44,7 +47,7 @@
     "type": "password",
     "label": "API key",
     "required": true,
-    "help": "Create it in the Vane dashboard. Starts with cpost_live_ (real posts) or cpost_test_ (nothing is posted or counted)."
+    "help": "Create a key in the [Vane dashboard](https://post.vaneapp.dev/#api) under **API keys** and choose **Make** under *Used with*. Starts with `cpost_live_` (real posts, needs a plan with API access) or `cpost_test_` (nothing is posted or counted)."
   }
 ]
 ```
@@ -86,18 +89,111 @@
     "output": {
       "label": "{{item.name}} ({{item.platform}})",
       "value": "{{item.id}}"
+    },
+    "limit": 100
+  }
+}
+```
+
+*Test RPC* вернёт список вида `{"label": "VaneNews (telegram)", "value": "<id>"}`. На вкладке *Connections* внизу страницы RPC должно быть выбрано подключение Vane.
+
+## 4. Webhook для instant-триггера (Dedicated, Attached)
+
+Имя вебхука: `vane-posts`, тип *Dedicated webhook*, *Attached* (Make сам регистрирует адрес в Vane через `POST /webhooks` и снимает через `DELETE /webhooks/{id}`). К вебхуку привяжи подключение Vane.
+
+*Parameters*:
+
+```json
+[
+  {
+    "name": "event",
+    "type": "select",
+    "label": "Event",
+    "required": true,
+    "default": "post.published",
+    "options": [
+      {
+        "label": "A post is published",
+        "value": "post.published"
+      },
+      {
+        "label": "A post fails after all retries",
+        "value": "post.failed"
+      }
+    ]
+  }
+]
+```
+
+*Communication* (превращает входящий запрос в пакет данных):
+
+```json
+{
+  "output": {
+    "id": "{{body.data.post.id}}",
+    "groupId": "{{body.data.post.groupId}}",
+    "channelId": "{{body.data.post.channelId}}",
+    "channelName": "{{body.data.post.channelName}}",
+    "platform": "{{body.data.post.platform}}",
+    "content": "{{body.data.post.content}}",
+    "mediaUrl": "{{body.data.post.mediaUrl}}",
+    "mediaKind": "{{body.data.post.mediaKind}}",
+    "status": "{{body.data.post.status}}",
+    "scheduledAt": "{{parseDate(body.data.post.scheduledAt; \"X\")}}",
+    "sentAt": "{{if(body.data.post.sentAt; parseDate(body.data.post.sentAt; \"X\"); null)}}",
+    "attempts": "{{body.data.post.attempts}}",
+    "error": "{{body.data.post.error}}",
+    "url": "{{body.data.post.url}}"
+  }
+}
+```
+
+*Attach*:
+
+```json
+{
+  "url": "/webhooks",
+  "method": "POST",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  },
+  "body": {
+    "url": "{{webhook.url}}",
+    "events": [
+      "{{parameters.event}}"
+    ]
+  },
+  "response": {
+    "data": {
+      "externalHookId": "{{body.webhook.id}}"
     }
   }
 }
 ```
 
-*Test RPC* вернёт список вида `{"label": "VaneNews (telegram)", "value": "<id>"}`. На вкладке *Connections* внизу страницы RPC должно быть выбрано подключение VaneApp.
+*Detach*:
 
-## 4. Модули
+```json
+{
+  "url": "/webhooks/{{webhook.externalHookId}}",
+  "method": "DELETE",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  }
+}
+```
 
-Для каждого модуля вкладки: *Communication*, *Static parameters*, *Mappable parameters*, *Interface*.
+## 5. Модули
 
-### Schedule a Post (Action)
+Для каждого модуля вкладки: *Communication*, *Static parameters*, *Mappable parameters*, *Interface* (у instant-триггера ещё *Samples*). Названия и описания (поля *Label* и *Description* в настройках модуля) — как ниже и как в `makecomapp.json`.
+
+### Create a post (Action)
+
+*Описание модуля*: Creates a new post and schedules it on one or more of your channels.
 
 *Communication*:
 
@@ -117,12 +213,22 @@
     "mediaUrl": "{{ifempty(parameters.mediaUrl; null)}}"
   },
   "response": {
-    "output": "{{body}}"
+    "output": {
+      "groupId": "{{body.groupId}}",
+      "scheduledAt": "{{parseDate(body.scheduledAt; \"X\")}}",
+      "test": "{{body.test}}",
+      "overage": "{{body.overage}}",
+      "posts": "{{body.posts}}"
+    }
   }
 }
 ```
 
-*Static parameters*: `[]`
+*Static parameters*:
+
+```json
+[]
+```
 
 *Mappable parameters*:
 
@@ -173,8 +279,8 @@
   },
   {
     "name": "scheduledAt",
-    "type": "number",
-    "label": "Scheduled at (unix seconds)"
+    "type": "date",
+    "label": "Scheduled at"
   },
   {
     "name": "test",
@@ -211,7 +317,9 @@
 ]
 ```
 
-### Get a Post (Action)
+### Get a post (Action)
+
+*Описание модуля*: Returns information about a specific post by its ID.
 
 *Communication*:
 
@@ -225,12 +333,31 @@
     "Accept": "application/json"
   },
   "response": {
-    "output": "{{body.post}}"
+    "output": {
+      "id": "{{body.post.id}}",
+      "groupId": "{{body.post.groupId}}",
+      "channelId": "{{body.post.channelId}}",
+      "channelName": "{{body.post.channelName}}",
+      "platform": "{{body.post.platform}}",
+      "content": "{{body.post.content}}",
+      "mediaUrl": "{{body.post.mediaUrl}}",
+      "mediaKind": "{{body.post.mediaKind}}",
+      "status": "{{body.post.status}}",
+      "scheduledAt": "{{parseDate(body.post.scheduledAt; \"X\")}}",
+      "sentAt": "{{if(body.post.sentAt; parseDate(body.post.sentAt; \"X\"); null)}}",
+      "attempts": "{{body.post.attempts}}",
+      "error": "{{body.post.error}}",
+      "url": "{{body.post.url}}"
+    }
   }
 }
 ```
 
-*Static parameters*: `[]`
+*Static parameters*:
+
+```json
+[]
+```
 
 *Mappable parameters*:
 
@@ -285,29 +412,46 @@
     "label": "Media URL"
   },
   {
+    "name": "mediaKind",
+    "type": "text",
+    "label": "Media type"
+  },
+  {
     "name": "status",
     "type": "text",
     "label": "Status"
   },
   {
     "name": "scheduledAt",
-    "type": "number",
-    "label": "Scheduled at (unix seconds)"
+    "type": "date",
+    "label": "Scheduled at"
   },
   {
     "name": "sentAt",
+    "type": "date",
+    "label": "Sent at"
+  },
+  {
+    "name": "attempts",
     "type": "number",
-    "label": "Sent at (unix seconds)"
+    "label": "Attempts"
   },
   {
     "name": "error",
     "type": "text",
     "label": "Error"
+  },
+  {
+    "name": "url",
+    "type": "text",
+    "label": "Link to the published post"
   }
 ]
 ```
 
-### Cancel a Post (Action)
+### Cancel a post (Action)
+
+*Описание модуля*: Cancels a post that is still scheduled. This action cannot be undone.
 
 *Communication*:
 
@@ -326,7 +470,11 @@
 }
 ```
 
-*Static parameters*: `[]`
+*Static parameters*:
+
+```json
+[]
+```
 
 *Mappable parameters*:
 
@@ -354,7 +502,9 @@
 ]
 ```
 
-### List Posts (Search)
+### Search posts (Search)
+
+*Описание модуля*: Returns a list of posts filtered by upcoming or history.
 
 *Communication*:
 
@@ -373,7 +523,22 @@
   "response": {
     "iterate": "{{body.posts}}",
     "limit": "{{parameters.limit}}",
-    "output": "{{item}}"
+    "output": {
+      "id": "{{item.id}}",
+      "groupId": "{{item.groupId}}",
+      "channelId": "{{item.channelId}}",
+      "channelName": "{{item.channelName}}",
+      "platform": "{{item.platform}}",
+      "content": "{{item.content}}",
+      "mediaUrl": "{{item.mediaUrl}}",
+      "mediaKind": "{{item.mediaKind}}",
+      "status": "{{item.status}}",
+      "scheduledAt": "{{parseDate(item.scheduledAt; \"X\")}}",
+      "sentAt": "{{if(item.sentAt; parseDate(item.sentAt; \"X\"); null)}}",
+      "attempts": "{{item.attempts}}",
+      "error": "{{item.error}}",
+      "url": "{{item.url}}"
+    }
   }
 }
 ```
@@ -408,7 +573,11 @@
 ]
 ```
 
-*Mappable parameters*: `[]`
+*Mappable parameters*:
+
+```json
+[]
+```
 
 *Interface*:
 
@@ -450,29 +619,46 @@
     "label": "Media URL"
   },
   {
+    "name": "mediaKind",
+    "type": "text",
+    "label": "Media type"
+  },
+  {
     "name": "status",
     "type": "text",
     "label": "Status"
   },
   {
     "name": "scheduledAt",
-    "type": "number",
-    "label": "Scheduled at (unix seconds)"
+    "type": "date",
+    "label": "Scheduled at"
   },
   {
     "name": "sentAt",
+    "type": "date",
+    "label": "Sent at"
+  },
+  {
+    "name": "attempts",
     "type": "number",
-    "label": "Sent at (unix seconds)"
+    "label": "Attempts"
   },
   {
     "name": "error",
     "type": "text",
     "label": "Error"
+  },
+  {
+    "name": "url",
+    "type": "text",
+    "label": "Link to the published post"
   }
 ]
 ```
 
-### List Channels (Search)
+### List channels (Search)
+
+*Описание модуля*: Returns a list of your connected channels.
 
 *Communication*:
 
@@ -487,7 +673,14 @@
   },
   "response": {
     "iterate": "{{body.channels}}",
-    "output": "{{item}}"
+    "output": {
+      "id": "{{item.id}}",
+      "platform": "{{item.platform}}",
+      "name": "{{item.name}}",
+      "isActive": "{{item.isActive}}",
+      "createdAt": "{{parseDate(item.createdAt; \"X\")}}"
+    },
+    "limit": "{{parameters.limit}}"
   }
 }
 ```
@@ -495,10 +688,22 @@
 *Static parameters*:
 
 ```json
-[]
+[
+  {
+    "name": "limit",
+    "type": "uinteger",
+    "label": "Limit",
+    "default": 10,
+    "help": "The maximum number of channels returned in one run."
+  }
+]
 ```
 
-*Mappable parameters*: `[]`
+*Mappable parameters*:
+
+```json
+[]
+```
 
 *Interface*:
 
@@ -526,18 +731,295 @@
   },
   {
     "name": "createdAt",
-    "type": "number",
-    "label": "Connected at (unix seconds)"
+    "type": "date",
+    "label": "Connected at"
   }
 ]
 ```
 
-## 5. Проверка в сценарии
+### Make an API call (Universal)
+
+*Описание модуля*: Sends a custom API call to Vane. You can use this to call endpoints that aren't covered by existing modules.
+
+*Communication*:
+
+```json
+{
+  "url": "https://vaneapp.dev/api/{{parameters.url}}",
+  "method": "{{parameters.method}}",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "Accept": "application/json",
+    "{{...}}": "{{toCollection(parameters.headers, 'key', 'value')}}"
+  },
+  "qs": {
+    "{{...}}": "{{toCollection(parameters.qs, 'key', 'value')}}"
+  },
+  "body": "{{parameters.body}}",
+  "type": "text",
+  "response": {
+    "output": {
+      "body": "{{body}}",
+      "headers": "{{headers}}",
+      "statusCode": "{{statusCode}}"
+    }
+  }
+}
+```
+
+*Static parameters*:
+
+```json
+[]
+```
+
+*Mappable parameters*:
+
+```json
+[
+  {
+    "name": "url",
+    "type": "text",
+    "label": "URL",
+    "required": true,
+    "help": "Enter a path relative to `https://vaneapp.dev/api`.\nFor example: `/v1/channels`"
+  },
+  {
+    "name": "method",
+    "type": "select",
+    "label": "Method",
+    "default": "GET",
+    "required": true,
+    "options": [
+      {
+        "label": "GET",
+        "value": "GET"
+      },
+      {
+        "label": "POST",
+        "value": "POST"
+      },
+      {
+        "label": "PUT",
+        "value": "PUT"
+      },
+      {
+        "label": "PATCH",
+        "value": "PATCH"
+      },
+      {
+        "label": "DELETE",
+        "value": "DELETE"
+      }
+    ]
+  },
+  {
+    "name": "headers",
+    "type": "array",
+    "label": "Headers",
+    "spec": [
+      {
+        "name": "key",
+        "type": "text",
+        "label": "Key"
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "label": "Value"
+      }
+    ],
+    "help": "You don't have to add authorization headers; we already did that for you.",
+    "default": [
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ]
+  },
+  {
+    "name": "qs",
+    "type": "array",
+    "label": "Query string",
+    "spec": [
+      {
+        "name": "key",
+        "type": "text",
+        "label": "Key"
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "label": "Value"
+      }
+    ]
+  },
+  {
+    "name": "body",
+    "type": "any",
+    "label": "Body"
+  }
+]
+```
+
+*Interface*:
+
+```json
+[
+  {
+    "name": "body",
+    "type": "any",
+    "label": "Body"
+  },
+  {
+    "name": "headers",
+    "type": "collection",
+    "label": "Headers"
+  },
+  {
+    "name": "statusCode",
+    "type": "number",
+    "label": "Status code"
+  }
+]
+```
+
+### Watch posts (Instant trigger)
+
+*Описание модуля*: Triggers when an event occurs related to a post.
+
+*Communication*:
+
+```json
+{}
+```
+
+*Static parameters*:
+
+```json
+[
+  {
+    "name": "hook",
+    "type": "hook:vane-posts",
+    "label": "Webhook",
+    "required": true
+  }
+]
+```
+
+*Mappable parameters*:
+
+```json
+[]
+```
+
+*Interface*:
+
+```json
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "Post ID"
+  },
+  {
+    "name": "groupId",
+    "type": "text",
+    "label": "Group ID"
+  },
+  {
+    "name": "channelId",
+    "type": "text",
+    "label": "Channel ID"
+  },
+  {
+    "name": "channelName",
+    "type": "text",
+    "label": "Channel name"
+  },
+  {
+    "name": "platform",
+    "type": "text",
+    "label": "Network"
+  },
+  {
+    "name": "content",
+    "type": "text",
+    "label": "Text"
+  },
+  {
+    "name": "mediaUrl",
+    "type": "text",
+    "label": "Media URL"
+  },
+  {
+    "name": "mediaKind",
+    "type": "text",
+    "label": "Media type"
+  },
+  {
+    "name": "status",
+    "type": "text",
+    "label": "Status"
+  },
+  {
+    "name": "scheduledAt",
+    "type": "date",
+    "label": "Scheduled at"
+  },
+  {
+    "name": "sentAt",
+    "type": "date",
+    "label": "Sent at"
+  },
+  {
+    "name": "attempts",
+    "type": "number",
+    "label": "Attempts"
+  },
+  {
+    "name": "error",
+    "type": "text",
+    "label": "Error"
+  },
+  {
+    "name": "url",
+    "type": "text",
+    "label": "Link to the published post"
+  }
+]
+```
+
+*Samples*:
+
+```json
+{
+  "id": "33333333-3333-4333-8333-333333333333",
+  "groupId": "44444444-4444-4444-8444-444444444444",
+  "channelId": "11111111-1111-4111-8111-111111111111",
+  "channelName": "My channel",
+  "platform": "telegram",
+  "content": "Hello from Vane",
+  "mediaUrl": null,
+  "mediaKind": null,
+  "status": "sent",
+  "scheduledAt": "2026-10-20T09:00:00.000Z",
+  "sentAt": "2026-10-20T09:00:10.000Z",
+  "attempts": 1,
+  "error": null,
+  "url": "https://t.me/mychannel/77"
+}
+```
+
+В *Static parameters* тип `hook:vane-posts` — выбор вебхука из шага 4.
+
+## 6. Проверка в сценарии
 
 1. Создай новое подключение: вставь ключ `cpost_test_…` (ничего не публикуется и не списывается). Make проверит его запросом `GET /me`.
-2. В модуле **Schedule a Post** в поле *Channels* переключатель **Map** выключен: открывается выпадающий список каналов по именам. Если вместо него красная ошибка `[401]`, значит подключение в сценарии держит пустой ключ (правила 1 и 2).
+2. В модуле **Create a post** в поле *Channels* переключатель **Map** выключен: открывается выпадающий список каналов по именам. Если вместо него красная ошибка `[401]`, значит подключение в сценарии держит пустой ключ (правила 1 и 2).
 3. *Publish at* должно быть в будущем.
-4. *Run once*. С тестовым ключом ответ содержит `"test": true`; потом замени ключ на `cpost_live_…`.
+4. Для **Watch posts**: нажми *Run once* и в Vane создай тестовый ключ-пост (ключ `cpost_test_…` вебхуки не вызывает, нужен `cpost_live_…`). После публикации поста сценарий получит пакет с датами.
+5. *Run once*. С тестовым ключом ответ содержит `"test": true`; потом замени ключ на `cpost_live_…`.
 
 ## Частые ошибки
 

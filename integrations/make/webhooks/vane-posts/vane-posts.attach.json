@@ -1,0 +1,20 @@
+{
+  "url": "/webhooks",
+  "method": "POST",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  },
+  "body": {
+    "url": "{{webhook.url}}",
+    "events": [
+      "{{parameters.event}}"
+    ]
+  },
+  "response": {
+    "data": {
+      "externalHookId": "{{body.webhook.id}}"
+    }
+  }
+}

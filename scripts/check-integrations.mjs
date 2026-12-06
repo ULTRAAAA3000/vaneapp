@@ -17,6 +17,11 @@ for (const [dir] of dirs) {
   for (const name of readdirSync(base)) {
     const file = join(base, name, `${name}.communication.json`);
     const c = JSON.parse(readFileSync(file, 'utf8'));
+    if (!c.url) continue;                                               // an instant trigger has no request: its webhook delivers the data
+    if (c.url === 'https://vaneapp.dev/api/{{parameters.url}}') {       // "Make an API call": a relative path the user types, it must stay under /api
+      checked++;
+      continue;
+    }
     const url = c.url.replace(/\{\{parameters\.\w+\}\}/g, '{{id}}');
     checked++;
     if (!known.has(`${c.method} ${url}`)) {
@@ -30,8 +35,18 @@ const rpcNames = new Set(readdirSync('integrations/make/rpcs'));
 for (const dir of ['modules', 'rpcs', 'connections']) {
   for (const name of readdirSync(join('integrations/make', dir))) {
     const c = JSON.parse(readFileSync(join('integrations/make', dir, name, `${name}.communication.json`), 'utf8'));
+    if (!c.url) continue;
     checked++;
     if (c.headers?.Authorization !== 'Bearer {{connection.apiKey}}') { bad++; console.error(`FAIL make/${dir}/${name}: no Authorization header with the connection key`); }
+  }
+}
+for (const name of readdirSync('integrations/make/webhooks')) {
+  for (const step of ['attach', 'detach']) {
+    const c = JSON.parse(readFileSync(join('integrations/make/webhooks', name, `${name}.${step}.json`), 'utf8'));
+    const url = c.url.replace(/\{\{webhook\.\w+\}\}/g, '{{id}}');
+    checked++;
+    if (!known.has(`${c.method} ${url}`)) { bad++; console.error(`FAIL make/webhooks/${name} ${step}: ${c.method} ${c.url} is not in public/vane-openapi.json`); }
+    if (c.headers?.Authorization !== 'Bearer {{connection.apiKey}}') { bad++; console.error(`FAIL make/webhooks/${name} ${step}: no Authorization header with the connection key`); }
   }
 }
 for (const name of readdirSync('integrations/make/modules')) {

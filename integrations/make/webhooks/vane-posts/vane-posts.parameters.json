@@ -1,0 +1,19 @@
+[
+  {
+    "name": "event",
+    "type": "select",
+    "label": "Event",
+    "required": true,
+    "default": "post.published",
+    "options": [
+      {
+        "label": "A post is published",
+        "value": "post.published"
+      },
+      {
+        "label": "A post fails after all retries",
+        "value": "post.failed"
+      }
+    ]
+  }
+]

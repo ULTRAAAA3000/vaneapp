@@ -1,16 +1,18 @@
 # Vane for Make
 
-A custom Make app for the Vane public API (`/api/v1`). It signs in with an API key and has five modules:
+A custom Make app for the Vane public API (`/api/v1`). It signs in with an API key and has seven modules:
 
 | Module | Type | Calls |
 |---|---|---|
-| Schedule a Post | Action | `POST /posts` |
-| Get a Post | Action | `GET /posts/:id` |
-| Cancel a Post | Action | `DELETE /posts/:id` |
-| List Posts | Search | `GET /posts?view=` |
-| List Channels | Search | `GET /channels` |
+| Create a post | Action | `POST /posts` |
+| Get a post | Action | `GET /posts/:id` |
+| Cancel a post | Action | `DELETE /posts/:id` |
+| Search posts | Search | `GET /posts?view=` |
+| List channels | Search | `GET /channels` |
+| Make an API call | Universal | any path under `https://vaneapp.dev/api` |
+| Watch posts | Instant trigger | webhook `post.published` / `post.failed` (`POST /webhooks`, removed with `DELETE /webhooks/:id`) |
 
-The *Channels* field of Schedule a Post is a dropdown filled from `GET /channels`, so users pick channels by name instead of pasting ids.
+The *Channels* field of Create a post is a dropdown filled from `GET /channels`, so users pick channels by name instead of pasting ids. Dates come back as real dates (the API sends unix seconds, the modules convert them). Logo: `logo-512.png`.
 
 ## Install
 
@@ -26,4 +28,4 @@ Errors show as `[402] message (quota_exceeded)`, so a scenario can route on the 
 
 The modules mirror `public/vane-openapi.json`. After changing an endpoint run `npm run check:integrations`: it fails when a module calls a path or method the spec does not have.
 
-Triggers (post published / failed) are not here yet: they need webhooks on the Vane side.
+Publishing in Make: see [documentation/ZAPIER_MAKE_PUBLISH.md](../../documentation/ZAPIER_MAKE_PUBLISH.md).

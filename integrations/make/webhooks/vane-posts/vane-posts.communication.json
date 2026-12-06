@@ -1,0 +1,18 @@
+{
+  "output": {
+    "id": "{{body.data.post.id}}",
+    "groupId": "{{body.data.post.groupId}}",
+    "channelId": "{{body.data.post.channelId}}",
+    "channelName": "{{body.data.post.channelName}}",
+    "platform": "{{body.data.post.platform}}",
+    "content": "{{body.data.post.content}}",
+    "mediaUrl": "{{body.data.post.mediaUrl}}",
+    "mediaKind": "{{body.data.post.mediaKind}}",
+    "status": "{{body.data.post.status}}",
+    "scheduledAt": "{{parseDate(body.data.post.scheduledAt; \"X\")}}",
+    "sentAt": "{{if(body.data.post.sentAt; parseDate(body.data.post.sentAt; \"X\"); null)}}",
+    "attempts": "{{body.data.post.attempts}}",
+    "error": "{{body.data.post.error}}",
+    "url": "{{body.data.post.url}}"
+  }
+}
