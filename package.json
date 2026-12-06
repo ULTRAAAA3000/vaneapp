@@ -38,6 +38,7 @@
     "db:migrate:messages": "wrangler d1 execute vane-db --remote --file=./migrations/0012-messages.sql",
     "db:migrate:profile-posts": "wrangler d1 execute vane-db --remote --file=./migrations/0013-profile-posts.sql",
     "db:migrate:profile-post-comments": "wrangler d1 execute vane-db --remote --file=./migrations/0016-profile-post-comments.sql",
+    "db:migrate:profile-post-reposts": "wrangler d1 execute vane-db --remote --file=./migrations/0017-profile-post-reposts.sql",
     "db:migrate:networks": "wrangler d1 execute vane-db --remote --file=./migrations/0001-channel-types.sql",
     "check:integrations": "node scripts/check-integrations.mjs",
     "test:unit": "node scripts/run-tests.mjs",

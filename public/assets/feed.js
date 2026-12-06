@@ -12,6 +12,7 @@
 
   var HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
   var BUBBLE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
+  var REPOST = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
   var DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   var DT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -40,6 +41,7 @@
       '<div class="bar">' +
         '<button type="button" class="like' + (p.liked ? ' on' : '') + '" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
         '<button type="button" class="cbtn" aria-expanded="false" aria-label="Comments">' + BUBBLE + '<span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
+        '<button type="button" class="repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '">' + REPOST + '<span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       '</div>' +
       '<div class="thread" hidden></div>' +
     '</div>';
@@ -184,6 +186,29 @@
     if (send) { sendComment(send.closest('.post'), send.closest('.cform').querySelector('.ctext')); return; }
     var del = e.target.closest && e.target.closest('.cdel');
     if (del) { removeComment(del.closest('.post'), del.closest('.c')); return; }
+    var rb = e.target.closest && e.target.closest('.repost');
+    if (rb) {
+      var rart = rb.closest('.post');
+      var rid = rart.dataset.id;
+      var rwas = rb.classList.contains('on');
+      var rwant = !rwas;
+      rb.classList.toggle('on', rwant);
+      rb.setAttribute('aria-pressed', rwant ? 'true' : 'false');
+      rb.setAttribute('aria-label', rwant ? 'Undo repost' : 'Repost');
+      var rn = rb.querySelector('.n');
+      var rcount = Number(rn.textContent || '0') + (rwant ? 1 : -1);
+      rn.textContent = rcount > 0 ? String(rcount) : '';
+      rb.disabled = true;
+      Vane.api('POST', '/api/profile/repost', { postId: rid, reposted: rwant }, { noRedirect: true }).then(function (r) {
+        rb.disabled = false;
+        if (r.status === 401) { rb.classList.toggle('on', rwas); rn.textContent = rcount - (rwant ? 1 : -1) > 0 ? String(rcount - (rwant ? 1 : -1)) : ''; login(); return; }
+        if (r.ok && r.data) {
+          rb.classList.toggle('on', r.data.reposted);
+          rn.textContent = r.data.count > 0 ? r.data.count : '';
+        }
+      });
+      return;
+    }
     var b = e.target.closest && e.target.closest('.like');
     if (!b) return;
     var art = b.closest('.post');

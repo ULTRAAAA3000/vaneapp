@@ -195,6 +195,33 @@ export async function likedPosts(env: Env, userId: string, o: { limit?: number; 
 }
 
 /**
+ * What one person reposted, newest repost first. Posts whose author is no longer live are left out (a database without
+ * migrations/0017-profile-post-reposts.sql simply has nothing to show).
+ */
+export async function repostedPosts(env: Env, userId: string, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+  const limit = clampLimit(o.limit);
+  const c = o.before ? CURSOR.exec(o.before) : null;
+  const args: unknown[] = [userId];
+  let cursor = '';
+  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (r.created_at < ?2 OR (r.created_at = ?2 AND r.post_id < ?3))'; }
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `${SELECT}, r.created_at AS cur
+         FROM profile_post_reposts r JOIN posts po ON po.id = r.post_id AND po.status = 'sent'
+         JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE r.user_id = ?1 AND ${LIVE} ${hidden} ${ONE_PER_GROUP} ${cursor}
+        ORDER BY r.created_at DESC, r.post_id DESC LIMIT ${limit + 1}`,
+    )
+    .bind(...args)
+    .all<Row>();
+  let results: Row[] = [];
+  try {
+    try { results = (await run(`AND ${NOT_HIDDEN}`)).results; } catch (err) { if (!/profile_promos/.test(String(err))) throw err; results = (await run('')).results; }
+  } catch (err) { if (!isMissing(err)) throw err; }
+  return paged(results, limit);
+}
+
+/**
  * A post of a pinned author (Admin → Profiles), of an author in the promotion program, or (when the viewer picked topics)
  * of an author who shares one, counts as recommended: for ordering only, its clock runs RECOMMENDED_BOOST_SECONDS fast, so it
  * surfaces more often than a same-age post of anyone else without ever jumping ahead of something genuinely newer by more than that.
@@ -288,6 +315,33 @@ export async function likeCounts(env: Env, postIds: string[]): Promise<Record<st
   return out;
 }
 
+export async function repostedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  if (!ids.length) return new Set();
+  try {
+    const { results } = await env.DB
+      .prepare(`SELECT post_id FROM profile_post_reposts WHERE user_id = ?1 AND post_id IN (${ids.map((_, i) => `?${i + 2}`).join(',')})`)
+      .bind(viewerId, ...ids)
+      .all<{ post_id: string }>();
+    return new Set(results.map((r) => r.post_id));
+  } catch (err) { if (!isMissing(err)) throw err; return new Set(); }
+}
+
+/** How many times each post has been reposted. A database without migrations/0017-profile-post-reposts.sql simply shows zero everywhere. */
+export async function repostCounts(env: Env, postIds: string[]): Promise<Record<string, number>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  const out: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
+  if (!ids.length) return out;
+  try {
+    const { results } = await env.DB
+      .prepare(`SELECT post_id, COUNT(*) AS n FROM profile_post_reposts WHERE post_id IN (${ids.map((_, i) => `?${i + 1}`).join(',')}) GROUP BY post_id`)
+      .bind(...ids)
+      .all<{ post_id: string; n: number }>();
+    for (const r of results) out[r.post_id] = r.n;
+  } catch (err) { if (!isMissing(err)) throw err; }
+  return out;
+}
+
 /** How many comments each post has. A database without migrations/0016-profile-post-comments.sql simply shows zero everywhere. */
 export async function commentCounts(env: Env, postIds: string[]): Promise<Record<string, number>> {
   const ids = [...new Set(postIds)].slice(0, 60);
@@ -331,6 +385,25 @@ export async function setLike(env: Env, userId: string, postId: string, liked: b
   return { ok: true, liked, count: n?.n ?? 0 };
 }
 
+export type RepostResult = { ok: true; reposted: boolean; count: number } | { ok: false; status: 404 | 503; error: string };
+
+/** Only a post that is public right now can be reposted; taking a repost back always works. */
+export async function setRepost(env: Env, userId: string, postId: string, reposted: boolean): Promise<RepostResult> {
+  try {
+    if (reposted) {
+      if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+      await env.DB.prepare('INSERT OR IGNORE INTO profile_post_reposts (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
+    } else {
+      await env.DB.prepare('DELETE FROM profile_post_reposts WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
+    }
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM profile_post_reposts WHERE post_id = ?1').bind(postId).first<{ n: number }>();
+    return { ok: true, reposted, count: n?.n ?? 0 };
+  } catch (err) {
+    if (isMissing(err)) return { ok: false, status: 503, error: 'Reposts are not switched on yet.' };
+    throw err;
+  }
+}
+
 // ───────────────────────── "Liked" tab privacy ─────────────────────────
 
 /** No row (or no table yet) = the Liked tab is public. */
@@ -348,6 +421,30 @@ export async function setShowLiked(env: Env, userId: string, value: boolean): Pr
   try {
     await env.DB
       .prepare(`INSERT INTO profile_feed_prefs (user_id, show_liked, updated_at) VALUES (?1, ?2, unixepoch()) ON CONFLICT(user_id) DO UPDATE SET show_liked = ?2, updated_at = unixepoch()`)
+      .bind(userId, value ? 1 : 0)
+      .run();
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+  }
+}
+
+// ───────────────────────── "Reposted" tab privacy ─────────────────────────
+
+/** No row (or no table/column yet) = the Reposted tab is public. */
+export async function showReposted(env: Env, userId: string): Promise<boolean> {
+  try {
+    const r = await env.DB.prepare('SELECT show_reposted FROM profile_feed_prefs WHERE user_id = ?1').bind(userId).first<{ show_reposted: number }>();
+    return r ? r.show_reposted === 1 : true;
+  } catch (err) {
+    if (isMissing(err)) return true;
+    throw err;
+  }
+}
+
+export async function setShowReposted(env: Env, userId: string, value: boolean): Promise<void> {
+  try {
+    await env.DB
+      .prepare(`INSERT INTO profile_feed_prefs (user_id, show_reposted, updated_at) VALUES (?1, ?2, unixepoch()) ON CONFLICT(user_id) DO UPDATE SET show_reposted = ?2, updated_at = unixepoch()`)
       .bind(userId, value ? 1 : 0)
       .run();
   } catch (err) {
