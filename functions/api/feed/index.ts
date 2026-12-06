@@ -12,7 +12,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed } from '../lib/http';
 import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
-import { featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, showLiked, type Page } from '../lib/profileposts';
+import { commentCounts, featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, showLiked, type Page } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
 import { getInterests } from '../lib/interests';
 
@@ -40,11 +40,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         page = await likedPosts(env, row.user_id, opts);
       } else page = await profilePosts(env, row.user_id, opts);
     }
-    const liked = viewer ? await likedByViewer(env, viewer, page.posts.map((p) => p.id)) : null;
+    const ids = page.posts.map((p) => p.id);
+    const [liked, comments] = await Promise.all([
+      viewer ? likedByViewer(env, viewer, ids) : Promise.resolve(null),
+      commentCounts(env, ids),
+    ]);
     const site = siteOrigin(request);
     // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked" and must not be.
     const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
-    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked)), next: page.next }, 200, { 'Cache-Control': cache });
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments)), next: page.next }, 200, { 'Cache-Control': cache });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

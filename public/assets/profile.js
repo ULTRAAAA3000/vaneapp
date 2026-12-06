@@ -399,6 +399,7 @@
   // The same JSON a mini-feed would use: GET /api/feed?handle=…&tab=posts|liked. A like is POST /api/profile/like.
   var F = { tab: 'posts', next: null, busy: false };
   var HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
+  var BUBBLE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
   var fmtDate = function (t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
   function linkify(text) {
     return text.split(/(https?:\/\/[^\s<>"']+)/g).map(function (part, i) {
@@ -413,7 +414,9 @@
     var av = p.avatarUrl ? '<span class="pf-pav" style="background-image:url(' + esc(p.avatarUrl) + ')"></span>' : '<span class="pf-pav">' + esc(who.replace(/^@/, '').charAt(0).toUpperCase()) + '</span>';
     return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="' + esc(Vane.profileUrl(p.handle)) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
       '<p class="pf-txt">' + linkify(p.content) + '</p>' + (p.imageUrl ? '<img class="pf-pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" />' : '') +
-      '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button></div></article>';
+      '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
+      (p.comments > 0 ? '<a href="' + esc(Vane.profileUrl(p.handle)) + '#p-' + esc(p.id) + '" class="pf-comments" target="_blank" rel="noopener" aria-label="' + p.comments + ' comments">' + BUBBLE + '<span class="n">' + p.comments + '</span></a>' : '') +
+      '</div></article>';
   }
   async function loadFeed(reset) {
     if (!reset && !F.next) { $('feedMore').hidden = true; return; }   // nothing more: never ask for the first page again (it would be added a second time)

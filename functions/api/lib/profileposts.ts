@@ -288,21 +288,41 @@ export async function likeCounts(env: Env, postIds: string[]): Promise<Record<st
   return out;
 }
 
+/** How many comments each post has. A database without migrations/0016-profile-post-comments.sql simply shows zero everywhere. */
+export async function commentCounts(env: Env, postIds: string[]): Promise<Record<string, number>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  const out: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
+  if (!ids.length) return out;
+  try {
+    const { results } = await env.DB
+      .prepare(`SELECT post_id, COUNT(*) AS n FROM profile_post_comments WHERE post_id IN (${ids.map((_, i) => `?${i + 1}`).join(',')}) GROUP BY post_id`)
+      .bind(...ids)
+      .all<{ post_id: string; n: number }>();
+    for (const r of results) out[r.post_id] = r.n;
+  } catch (err) { if (!isMissing(err)) throw err; }
+  return out;
+}
+
+/** Whether a post is public right now: sent, its author's channel live, and not hidden by the admin. Used before liking or commenting on it. */
+export async function postIsPublic(env: Env, postId: string): Promise<boolean> {
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `SELECT po.id FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.id = ?1 AND po.status = 'sent' AND ${LIVE} ${hidden}`,
+    )
+    .bind(postId)
+    .first<{ id: string }>();
+  let post: { id: string } | null;
+  try { post = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; post = await run(''); }
+  return !!post;
+}
+
 export type LikeResult = { ok: true; liked: boolean; count: number } | { ok: false; status: 404; error: string };
 
 /** Only a post that is public right now can be liked; taking a like back always works (so nothing stays stuck on a post that went private). */
 export async function setLike(env: Env, userId: string, postId: string, liked: boolean): Promise<LikeResult> {
   if (liked) {
-    const run = (hidden: string) => env.DB
-      .prepare(
-        `SELECT po.id FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
-          WHERE po.id = ?1 AND po.status = 'sent' AND ${LIVE} ${hidden}`,
-      )
-      .bind(postId)
-      .first<{ id: string }>();
-    let post: { id: string } | null;
-    try { post = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; post = await run(''); }
-    if (!post) return { ok: false, status: 404, error: 'This post is not available.' };
+    if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
     await env.DB.prepare('INSERT OR IGNORE INTO profile_post_likes (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
   } else {
     await env.DB.prepare('DELETE FROM profile_post_likes WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
