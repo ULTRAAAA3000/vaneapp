@@ -21,7 +21,7 @@
   },
   {
     "name": "createdAt",
-    "type": "number",
-    "label": "Connected at (unix seconds)"
+    "type": "date",
+    "label": "Connected at"
   }
 ]

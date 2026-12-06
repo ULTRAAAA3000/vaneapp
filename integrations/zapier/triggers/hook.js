@@ -1,4 +1,4 @@
-const { BASE } = require('../lib');
+const { BASE, shapePost } = require('../lib');
 
 /**
  * A REST-hook trigger: Zapier gives a URL (bundle.targetUrl), Vane calls it the moment the event happens.
@@ -25,11 +25,11 @@ module.exports = ({ key, label, description, event, status, sample }) => ({
     },
     perform: async (z, bundle) => {
       const e = bundle.cleanedRequest;
-      return e && e.data && e.data.post ? [e.data.post] : [];
+      return e && e.data && e.data.post ? [shapePost(e.data.post)] : [];
     },
     performList: async (z) => {
       const res = await z.request({ url: `${BASE}/posts`, params: { view: 'history' } });
-      return (res.data.posts || []).filter((p) => p.status === status);
+      return (res.data.posts || []).filter((p) => p.status === status).map(shapePost);
     },
     sample: { ...sample, status },
     outputFields: [
@@ -41,7 +41,12 @@ module.exports = ({ key, label, description, event, status, sample }) => ({
       { key: 'status', label: 'Status' },
       { key: 'error', label: 'Error' },
       { key: 'url', label: 'Link to the post' },
-      { key: 'sentAt', label: 'Sent at (unix seconds)', type: 'integer' },
+      { key: 'scheduledAt', label: 'Scheduled at', type: 'datetime' },
+      { key: 'sentAt', label: 'Sent at', type: 'datetime' },
+      { key: 'attempts', label: 'Number of attempts', type: 'integer' },
+      { key: 'channelId', label: 'Channel ID' },
+      { key: 'mediaUrl', label: 'Image or video link' },
+      { key: 'mediaKind', label: 'Media type' },
     ],
   },
 });

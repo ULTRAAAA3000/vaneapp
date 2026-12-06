@@ -7,6 +7,21 @@
     "Accept": "application/json"
   },
   "response": {
-    "output": "{{body.post}}"
+    "output": {
+      "id": "{{body.post.id}}",
+      "groupId": "{{body.post.groupId}}",
+      "channelId": "{{body.post.channelId}}",
+      "channelName": "{{body.post.channelName}}",
+      "platform": "{{body.post.platform}}",
+      "content": "{{body.post.content}}",
+      "mediaUrl": "{{body.post.mediaUrl}}",
+      "mediaKind": "{{body.post.mediaKind}}",
+      "status": "{{body.post.status}}",
+      "scheduledAt": "{{parseDate(body.post.scheduledAt; \"X\")}}",
+      "sentAt": "{{if(body.post.sentAt; parseDate(body.post.sentAt; \"X\"); null)}}",
+      "attempts": "{{body.post.attempts}}",
+      "error": "{{body.post.error}}",
+      "url": "{{body.post.url}}"
+    }
   }
 }

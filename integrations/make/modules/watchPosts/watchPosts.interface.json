@@ -1,0 +1,72 @@
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "Post ID"
+  },
+  {
+    "name": "groupId",
+    "type": "text",
+    "label": "Group ID"
+  },
+  {
+    "name": "channelId",
+    "type": "text",
+    "label": "Channel ID"
+  },
+  {
+    "name": "channelName",
+    "type": "text",
+    "label": "Channel name"
+  },
+  {
+    "name": "platform",
+    "type": "text",
+    "label": "Network"
+  },
+  {
+    "name": "content",
+    "type": "text",
+    "label": "Text"
+  },
+  {
+    "name": "mediaUrl",
+    "type": "text",
+    "label": "Media URL"
+  },
+  {
+    "name": "mediaKind",
+    "type": "text",
+    "label": "Media type"
+  },
+  {
+    "name": "status",
+    "type": "text",
+    "label": "Status"
+  },
+  {
+    "name": "scheduledAt",
+    "type": "date",
+    "label": "Scheduled at"
+  },
+  {
+    "name": "sentAt",
+    "type": "date",
+    "label": "Sent at"
+  },
+  {
+    "name": "attempts",
+    "type": "number",
+    "label": "Attempts"
+  },
+  {
+    "name": "error",
+    "type": "text",
+    "label": "Error"
+  },
+  {
+    "name": "url",
+    "type": "text",
+    "label": "Link to the published post"
+  }
+]

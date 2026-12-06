@@ -12,6 +12,21 @@
   "response": {
     "iterate": "{{body.posts}}",
     "limit": "{{parameters.limit}}",
-    "output": "{{item}}"
+    "output": {
+      "id": "{{item.id}}",
+      "groupId": "{{item.groupId}}",
+      "channelId": "{{item.channelId}}",
+      "channelName": "{{item.channelName}}",
+      "platform": "{{item.platform}}",
+      "content": "{{item.content}}",
+      "mediaUrl": "{{item.mediaUrl}}",
+      "mediaKind": "{{item.mediaKind}}",
+      "status": "{{item.status}}",
+      "scheduledAt": "{{parseDate(item.scheduledAt; \"X\")}}",
+      "sentAt": "{{if(item.sentAt; parseDate(item.sentAt; \"X\"); null)}}",
+      "attempts": "{{item.attempts}}",
+      "error": "{{item.error}}",
+      "url": "{{item.url}}"
+    }
   }
 }
