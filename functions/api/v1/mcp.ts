@@ -36,14 +36,14 @@ const TOOLS = [
   {
     name: 'vane_list_channels',
     title: 'List my channels',
-    description: 'List the social channels connected to the user\'s Vane account (id, platform, name). Call this first to know where a post can go.',
+    description: 'Lists the social channels connected to the user\'s Vane account: id, platform and name. The ids, names or platform names it returns are what vane_create_post accepts as channels.',
     annotations: { title: 'List my channels', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'vane_list_posts',
     title: 'List my posts',
-    description: 'List the user\'s Vane posts: view "upcoming" (scheduled, soonest first) or "history" (sent, failed or cancelled, newest first). Use it to answer "what is scheduled?" or "did it go out?".',
+    description: 'Lists the user\'s Vane posts. View "upcoming" returns scheduled posts, soonest first; view "history" returns sent, failed and cancelled posts, newest first.',
     annotations: { title: 'List my posts', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -54,8 +54,8 @@ const TOOLS = [
   {
     name: 'vane_create_post',
     title: 'Schedule a post',
-    annotations: { title: 'Schedule a post', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    description: 'Schedule a post with Vane to one or more connected channels. It is published at scheduled_at (or in about two minutes when omitted). Always tell the user what was scheduled and where.',
+    annotations: { title: 'Schedule a post', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Schedules a text post, with an optional image, to one or more of the user\'s connected channels, where it is published to the public. It goes out at scheduled_at, within about a minute when post_now is true, or in about two minutes when no time is given. Returns what was scheduled and to which channels.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -67,7 +67,7 @@ const TOOLS = [
           description: 'Where to post: channel ids, channel names or platform names from vane_list_channels (e.g. "telegram", "bluesky", "mastodon").',
         },
         scheduled_at: { type: 'string', description: 'When to publish: ISO-8601 time WITH timezone, e.g. 2026-10-20T09:00:00Z. Optional.' },
-        post_now: { type: 'boolean', description: 'true = send right away (it goes out within about a minute) instead of waiting for a time. Use it only when the user said to post now. Ignores scheduled_at.' },
+        post_now: { type: 'boolean', description: 'true = send right away (it goes out within about a minute) instead of waiting for a time. Overrides scheduled_at.' },
         media_url: { type: 'string', description: 'Optional https URL of one image to attach.' },
       },
       required: ['text', 'channels'],
@@ -83,13 +83,15 @@ const TOOLS = [
 const PRO_TOOLS = [
   {
     name: 'vane_analyze_performance',
-    description: 'Facts from the user\'s own sent posts and their measured results: by network, best and weakest posts, and patterns by day, time, length and media. Use it before advising what to post or change. It returns numbers and sample sizes; the advice is yours. Never invent numbers it does not give.',
+    title: 'Analyze my post performance',
+    description: 'Returns facts from the user\'s own sent posts and their measured results: by network, best and weakest posts, and patterns by day, time, length and media, with the number of posts each pattern rests on.',
     annotations: { title: 'Analyze my post performance', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 7, maximum: 180, description: 'How many days back. Default 30.' } }, additionalProperties: false },
   },
   {
     name: 'vane_best_times',
-    description: 'The best free time slots for the coming days, from when the user\'s own posts got the most reactions (sensible defaults when there are not enough measured posts yet). Skips times that already have a post. Use it to choose times, then schedule with vane_create_post or vane_create_series.',
+    title: 'Best times to post',
+    description: 'Returns the best free time slots for the coming days, from when the user\'s own posts got the most reactions (sensible defaults when there are not enough measured posts yet). Times that already have a post are skipped.',
     annotations: { title: 'Best times to post', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -102,14 +104,16 @@ const PRO_TOOLS = [
   },
   {
     name: 'vane_get_voice',
-    description: 'The user\'s saved tone of voice (their style notes and example posts, or posts they sent lately). Call it before writing posts for the user so they sound like the user. Style reference only: never copy facts or sentences from the examples.',
+    title: 'My tone of voice',
+    description: 'Returns the user\'s saved tone of voice: their style notes and example posts, or the posts they sent lately when none are saved. The examples show style only.',
     annotations: { title: 'My tone of voice', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'vane_create_series',
-    description: 'Schedules a whole series in ONE call (up to 14 posts, each its own text) on the same channels. You write the posts (use vane_get_voice for the voice); this puts them on the calendar. Times: per post (scheduled_at), or from start every every_hours, or by default on the best free slots (vane_best_times). Show the plan to the user and get a yes first; use dry_run: true to preview without scheduling. A retry never posts twice.',
-    annotations: { title: 'Schedule a series of posts', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    title: 'Schedule a series of posts',
+    description: 'Schedules up to 14 posts in one call, each with its own text, to the same channels, where they are published to the public. Times are set per post (scheduled_at), or from start every every_hours, or by default on the best free slots. dry_run: true returns the plan and schedules nothing. Repeating the same call does not post twice.',
+    annotations: { title: 'Schedule a series of posts', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -285,6 +289,10 @@ function resolveChannels(wanted: string[], chans: Channel[]): { ids: string[]; m
 const SHORT = (t: string, n: number): string => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 
 async function toolListPosts(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.view !== undefined && args.view !== 'upcoming' && args.view !== 'history') {
+    note(request, '', false, 'refused: unknown view');
+    return text('view must be "upcoming" (scheduled posts) or "history" (sent, failed and cancelled posts).', true);
+  }
   const view = args.view === 'history' ? 'history' : 'upcoming';
   const r = await callApi(env, request, listPosts, 'GET', `/api/v1/posts?view=${view}`);
   if (r.status !== 200) { note(request, view, false, refusal(r.status, r.data)); return apiProblem(r.status, r.data); }
@@ -341,7 +349,7 @@ async function toolCreatePost(env: Env, request: Request, args: Record<string, u
 }
 
 const clampInt = (v: unknown, lo: number, hi: number, dflt: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt);
-const PAID_ONLY = 'This tool is part of the paid plans of Vane (Pro, the Suite…). Tell the user it needs a paid plan; the basic tools (list channels, list posts, schedule a post) keep working.';
+const PAID_ONLY = 'This tool is part of the paid plans of Vane (Pro, the Suite…) and is not available on the Free Trial. The basic tools (list channels, list posts, schedule a post) keep working.';
 
 async function userTimeZone(env: Env, userId: string, asked: unknown): Promise<string> {
   const valid = (z: string): boolean => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return true; } catch { return false; } };
@@ -467,7 +475,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: 'vane', version: '1.0.0' },
-        instructions: 'Vane schedules social posts. Use vane_list_channels to see connected channels, then vane_create_post (post_now: true sends it right away, within about a minute). vane_list_posts shows what is scheduled or was sent. Never post unless the user asked for it.' + (paid ? ' This account is on a paid plan, so you also have vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (schedule up to 14 posts in one call, dry_run first).' : ''),
+        instructions: 'Vane schedules and publishes social posts for the signed-in user. vane_list_channels returns the connected channels, vane_create_post schedules a post to them (post_now: true sends it within about a minute) and vane_list_posts returns what is scheduled or was sent. Nothing is posted unless a tool call asks for it.' + (paid ? ' This account is on a paid plan, so vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (up to 14 posts in one call, with a dry_run preview) are available too.' : ''),
       });
     }
     case 'ping': return rpcResult(id, {});
