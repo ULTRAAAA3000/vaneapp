@@ -1,6 +1,7 @@
-/** Shared by the feed routes: who is looking (if anybody), and the JSON shape of a post. */
+/** Shared by the feed routes: who is looking (if anybody), and the JSON shape of a post or a comment. */
 import type { Env } from '../../../types';
 import { requireUser } from './auth';
+import type { Comment } from './comments';
 import { ROOT_DOMAIN, siteOf } from './hosts';
 import type { FeedPost } from './profileposts';
 
@@ -25,15 +26,37 @@ export interface PostDto {
   imageUrl: string | null;
   sentAt: number;
   likes: number;
+  comments: number;
   /** only present when somebody is signed in */
   liked?: boolean;
 }
 
-export function toDto(p: FeedPost, site: string, liked: Set<string> | null): PostDto {
+export function toDto(p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null): PostDto {
   const dto: PostDto = {
     id: p.id, handle: p.handle, name: p.name, avatarUrl: p.avatarKey ? `${site}/api/media/${p.avatarKey}` : null,
-    content: p.content, imageUrl: p.image, sentAt: p.sentAt, likes: p.likes,
+    content: p.content, imageUrl: p.image, sentAt: p.sentAt, likes: p.likes, comments: comments ? (comments[p.id] ?? 0) : 0,
   };
   if (liked) dto.liked = liked.has(p.id);
+  return dto;
+}
+
+export interface CommentDto {
+  id: string;
+  postId: string;
+  handle: string | null;
+  name: string;
+  avatarUrl: string | null;
+  body: string;
+  createdAt: number;
+  /** only present when somebody is signed in: whether they may delete it */
+  mine?: boolean;
+}
+
+export function toCommentDto(c: Comment, site: string, viewer: string | null): CommentDto {
+  const dto: CommentDto = {
+    id: c.id, postId: c.postId, handle: c.handle, name: c.name, avatarUrl: c.avatarKey ? `${site}/api/media/${c.avatarKey}` : null,
+    body: c.body, createdAt: c.createdAt,
+  };
+  if (viewer) dto.mine = c.userId === viewer;
   return dto;
 }

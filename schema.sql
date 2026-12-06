@@ -1378,6 +1378,19 @@ CREATE TABLE IF NOT EXISTS profile_feed_prefs (
   updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- ───────────────────────── Profile posts: comments (migrations/0016-profile-post-comments.sql) ─────────────────────────
+-- A reply to a profile post (the feed and the public vaneapp.dev/@handle page). Any signed-in account may comment, whether or not
+-- they themselves have a public profile. Deleting the post or the account removes its comments.
+CREATE TABLE IF NOT EXISTS profile_post_comments (
+  id          TEXT    PRIMARY KEY,
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body        TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_post_comments_post ON profile_post_comments(post_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_post_comments_user ON profile_post_comments(user_id, created_at DESC);
+
 -- ───────────────────────── Chat: Activity (migrations/0014-activity.sql) ─────────────────────────
 -- One row per pair: `visitor_id` opened the public page of `profile_user_id`. `last_at` is the latest visit (a new one counts only 30 minutes after
 -- the last), `visits` how many separate visits there were. Rows older than 30 days are not shown and are cleared now and then.
