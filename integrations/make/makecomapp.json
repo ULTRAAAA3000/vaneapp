@@ -6,7 +6,7 @@
     "app": {
       "vane": {
         "label": "Vane",
-        "description": "Schedule social posts with Vane",
+        "description": "Vane is a social media scheduler that publishes your posts to Telegram, Bluesky, Mastodon, Discord, Slack and more.",
         "theme": "#0a0a0b",
         "language": "en",
         "countries": [],
@@ -28,29 +28,55 @@
     },
     "module": {
       "createPost": {
-        "label": "Schedule a Post",
+        "label": "Create a post",
         "moduleType": "action",
-        "connection": "vane-key"
+        "connection": "vane-key",
+        "description": "Creates a new post and schedules it on one or more of your channels."
       },
       "getPost": {
-        "label": "Get a Post",
+        "label": "Get a post",
         "moduleType": "action",
-        "connection": "vane-key"
+        "connection": "vane-key",
+        "description": "Returns information about a specific post by its ID."
       },
       "cancelPost": {
-        "label": "Cancel a Post",
+        "label": "Cancel a post",
         "moduleType": "action",
-        "connection": "vane-key"
+        "connection": "vane-key",
+        "description": "Cancels a post that is still scheduled. This action cannot be undone."
       },
       "listPosts": {
-        "label": "List Posts",
+        "label": "Search posts",
         "moduleType": "search",
-        "connection": "vane-key"
+        "connection": "vane-key",
+        "description": "Returns a list of posts filtered by upcoming or history."
       },
       "listChannels": {
-        "label": "List Channels",
+        "label": "List channels",
         "moduleType": "search",
+        "connection": "vane-key",
+        "description": "Returns a list of your connected channels."
+      },
+      "makeApiCall": {
+        "label": "Make an API call",
+        "description": "Sends a custom API call to Vane. You can use this to call endpoints that aren't covered by existing modules.",
+        "moduleType": "universal",
         "connection": "vane-key"
+      },
+      "watchPosts": {
+        "label": "Watch posts",
+        "description": "Triggers when an event occurs related to a post.",
+        "moduleType": "instant_trigger",
+        "connection": "vane-key",
+        "webhook": "vane-posts"
+      }
+    },
+    "webhook": {
+      "vane-posts": {
+        "label": "Post events",
+        "webhookType": "web-dedicated",
+        "connection": "vane-key",
+        "attached": true
       }
     }
   }

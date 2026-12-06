@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "name": "limit",
+    "type": "uinteger",
+    "label": "Limit",
+    "default": 10,
+    "help": "The maximum number of channels returned in one run."
+  }
+]

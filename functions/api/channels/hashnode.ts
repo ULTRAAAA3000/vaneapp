@@ -45,7 +45,9 @@ export async function validateHashnodeKey(input: unknown, blog?: unknown): Promi
     if (r.network) return { ok: false, code: 'network', error: 'Could not reach Hashnode. Try again in a moment.' };
     if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Hashnode asked us to slow down. Try again in a minute.' };
     if (r.status === 401 || r.status === 403) return { ok: false, code: 'bad_key', error: 'Hashnode does not accept this token. Check that you copied all of it, or generate a new one.' };
-    return { ok: false, code: 'network', error: 'Hashnode did not answer as expected. Try again in a moment.' };
+    const first = (r.data as { errors?: unknown[] } | null)?.errors?.[0];
+    const why = shortMessage(first ?? r.data, '');
+    return { ok: false, code: 'network', error: `Hashnode did not answer as expected (HTTP ${r.status}${why ? `: ${why}` : ''}). Try again in a moment.` };
   }
   const me = r.data?.data?.me;
   if (!me || typeof me.username !== 'string') return { ok: false, code: 'bad_key', error: 'Hashnode does not accept this token. Check that you copied all of it, or generate a new one.' };

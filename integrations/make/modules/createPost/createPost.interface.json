@@ -6,8 +6,8 @@
   },
   {
     "name": "scheduledAt",
-    "type": "number",
-    "label": "Scheduled at (unix seconds)"
+    "type": "date",
+    "label": "Scheduled at"
   },
   {
     "name": "test",

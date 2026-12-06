@@ -28,7 +28,7 @@ export async function handleAddBluesky(env: Env, userId: string, name: string, c
   await bump(env, key, 3600);
 
   const check = await validateBlueskyAccount(credentials.identifier, credentials.appPassword);
-  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
 
   const dup = await findDuplicateBlueskyChannel(env.DB, env.ENCRYPTION_KEY, userId, check.did);
   if (dup) return fail(409, `This account is already connected as "${dup}".`);

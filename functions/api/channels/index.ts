@@ -135,7 +135,7 @@ export const handleAddChannel: PagesFunction<Env> = async ({ request, env }) => 
 
     // Ask Telegram: is the token real, does the chat exist, may the bot post there?
     const check = await validateTelegramBot(botToken, chatId);
-    if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+    if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
     chatIdToStore = check.chatId;
     info = { chatType: check.chatType, chatTitle: check.chatTitle, botUsername: check.botUsername };
     blob = { type: 'telegram', mode: 'custom', botToken, chatId: check.chatId };
@@ -154,7 +154,7 @@ export const handleAddChannel: PagesFunction<Env> = async ({ request, env }) => 
 
     // The bot may have been removed since the code was seen: check the rights again.
     const check = await validateTelegramBot(env.SYSTEM_BOT_TOKEN!, v.chat_id);
-    if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+    if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
     chatIdToStore = check.chatId;
     info = { chatType: check.chatType, chatTitle: check.chatTitle, botUsername: check.botUsername };
     blob = { type: 'telegram', mode: 'system', chatId: check.chatId };   // NO token: it comes from the server secret

@@ -13,6 +13,12 @@
     "mediaUrl": "{{ifempty(parameters.mediaUrl; null)}}"
   },
   "response": {
-    "output": "{{body}}"
+    "output": {
+      "groupId": "{{body.groupId}}",
+      "scheduledAt": "{{parseDate(body.scheduledAt; \"X\")}}",
+      "test": "{{body.test}}",
+      "overage": "{{body.overage}}",
+      "posts": "{{body.posts}}"
+    }
   }
 }

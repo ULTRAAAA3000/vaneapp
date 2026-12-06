@@ -171,7 +171,8 @@ WordPress удерживает около 40% рынка веб-сайтов. П
    - Базовый **Make Custom App** по API-ключам `cpost_...`.
 2. **Phase 2:**
    - Выпустить легкий плагин **`Vane for WordPress`** (Gutenberg Sidebar + Publish Trigger).
-   - Собрать CLI-пакет для **Zapier** (Invite-ссылка).
+   - Собрать CLI-пакет для **Zapier** (Invite-ссылка). Готово: приложение и тесты есть, подготовка к публикации в каталоге описана в `ZAPIER_MAKE_PUBLISH.md`.
    - Опубликовать официальный **Claude MCP Server**.
 3. **Phase 3:**
+   - Подготовка к ревью Zapier и Make: `documentation/ZAPIER_MAKE_PUBLISH.md`.
    - Подача на ревью в **WordPress.org Plugin Directory**, **Zapier Marketplace** и **Make Public Apps**.

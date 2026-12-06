@@ -1,0 +1,9 @@
+{
+  "url": "/webhooks/{{webhook.externalHookId}}",
+  "method": "DELETE",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  }
+}

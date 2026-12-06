@@ -35,23 +35,38 @@
     "label": "Media URL"
   },
   {
+    "name": "mediaKind",
+    "type": "text",
+    "label": "Media type"
+  },
+  {
     "name": "status",
     "type": "text",
     "label": "Status"
   },
   {
     "name": "scheduledAt",
-    "type": "number",
-    "label": "Scheduled at (unix seconds)"
+    "type": "date",
+    "label": "Scheduled at"
   },
   {
     "name": "sentAt",
+    "type": "date",
+    "label": "Sent at"
+  },
+  {
+    "name": "attempts",
     "type": "number",
-    "label": "Sent at (unix seconds)"
+    "label": "Attempts"
   },
   {
     "name": "error",
     "type": "text",
     "label": "Error"
+  },
+  {
+    "name": "url",
+    "type": "text",
+    "label": "Link to the published post"
   }
 ]

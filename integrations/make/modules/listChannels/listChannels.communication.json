@@ -8,6 +8,13 @@
   },
   "response": {
     "iterate": "{{body.channels}}",
-    "output": "{{item}}"
+    "output": {
+      "id": "{{item.id}}",
+      "platform": "{{item.platform}}",
+      "name": "{{item.name}}",
+      "isActive": "{{item.isActive}}",
+      "createdAt": "{{parseDate(item.createdAt; \"X\")}}"
+    },
+    "limit": "{{parameters.limit}}"
   }
 }
