@@ -14,6 +14,8 @@
     selectionTouched: false,
     upcoming: [],
     history: [],
+    limit: { upcoming: 200, history: 200 },   // rows asked for per list (one row = one post on one channel); "Show more" raises it
+    total: { upcoming: 0, history: 0 },       // rows that exist: when more than the list holds, the list says it is cut
     tab: 'upcoming',
     armed: {},          // two-step confirm state: key → timeout id
     submitting: false,
@@ -274,10 +276,11 @@
     document.dispatchEvent(new Event('vane:posts-changed'));
   }
   async function loadPosts(view) {
-    var r = await Vane.api('GET', '/api/posts?view=' + view);
+    var r = await Vane.api('GET', '/api/posts?view=' + view + '&limit=' + S.limit[view]);
     if (!r.ok) { Vane.toast('err', r.error); return; }
     S.rev++;
     S[view] = r.data.posts;
+    S.total[view] = typeof r.data.total === 'number' ? r.data.total : r.data.posts.length;
   }
   // changes whenever a post appears, disappears or moves to another state / time
   function postsSig() {
@@ -290,14 +293,17 @@
     if (S.refreshing || S.submitting) return;
     S.refreshing = true;
     var rev = S.rev, before = postsSig();
-    var rs = await Promise.all([Vane.api('GET', '/api/posts?view=upcoming'), Vane.api('GET', '/api/posts?view=history')]);
+    var rs = await Promise.all([Vane.api('GET', '/api/posts?view=upcoming&limit=' + S.limit.upcoming), Vane.api('GET', '/api/posts?view=history&limit=' + S.limit.history)]);
     S.refreshing = false;
     if (!rs[0].ok || !rs[1].ok) return;   // offline or a server hiccup: keep what is on screen, retry next tick
     if (rev !== S.rev) return;            // the user's own action reloaded the lists meanwhile: this answer is stale
     S.rev++;
     S.upcoming = rs[0].data.posts;
     S.history = rs[1].data.posts;
-    if (before !== postsSig()) { renderStats(); renderPosts(); }
+    var totalBefore = S.total.upcoming + ':' + S.total.history;
+    S.total.upcoming = typeof rs[0].data.total === 'number' ? rs[0].data.total : S.upcoming.length;
+    S.total.history = typeof rs[1].data.total === 'number' ? rs[1].data.total : S.history.length;
+    if (before !== postsSig() || totalBefore !== S.total.upcoming + ':' + S.total.history) { renderStats(); renderPosts(); }
   }
 
   // ───────────────────────── render: everything ─────────────────────────
@@ -1432,6 +1438,22 @@
     return g.every(function (p) { return p.status === first; }) ? first : (has('scheduled') ? 'scheduled' : 'sent');
   }
 
+  // When the list holds fewer rows than exist, say where it stops and offer the next page (the cap is 1000 rows).
+  var MORE_STEP = 200, MORE_MAX = 1000;
+  function moreFooter(list) {
+    var tab = S.tab;
+    if (!list.length || list.length >= S.total[tab]) return '';
+    var edge = esc(fmtWhen.format(new Date(list[list.length - 1].scheduledAt * 1000)));
+    var note = tab === 'upcoming'
+      ? 'Showing everything up to ' + edge + '. More posts are scheduled after that.'
+      : 'Showing history back to ' + edge + '. Older posts exist.';
+    var canMore = S.limit[tab] < MORE_MAX;
+    return '<div class="flex flex-col items-center gap-2.5 py-4 text-center">' +
+      '<p class="text-xs text-white/45">' + note + '</p>' +
+      (canMore ? '<button type="button" data-act="more" class="btn btn-ghost btn-sm">Show more</button>' : '') +
+    '</div>';
+  }
+
   function renderPosts() {
     var box = $('posts');
     var list = S.tab === 'upcoming' ? S.upcoming : S.history;
@@ -1503,7 +1525,7 @@
               '</div>'
             : '') +
       '</article>';
-    }).join('');
+    }).join('') + moreFooter(list);
   }
 
   // Reuse: a finished post's text (and the channels it went to, where they still exist) goes back into the editor.
@@ -1554,6 +1576,15 @@
     if (cp) return copyWithToast(S.shares[cp.getAttribute('data-group')] || '', 'Public link');
     var reuse = e.target.closest('[data-act="reuse"]');
     if (reuse) return reusePost(reuse.getAttribute('data-group'));
+    var more = e.target.closest('[data-act="more"]');
+    if (more) {
+      var view = S.tab;
+      S.limit[view] = Math.min(S.limit[view] + MORE_STEP, MORE_MAX);
+      more.disabled = true;
+      await loadPosts(view);
+      renderPosts();
+      return;
+    }
     var btn = e.target.closest('[data-act="cancel"]');
     if (!btn) return;
     var gid = btn.getAttribute('data-group'), key = 'cancel:' + gid;
