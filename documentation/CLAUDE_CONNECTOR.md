@@ -26,43 +26,99 @@ MCP prompts (слэш-команды): post, draft, channels, upcoming, recent. 
 
 ## Публикация в каталоге Claude (Connectors Directory)
 
-Старая форма через support.claude.com больше не используется — подача теперь идёт через портал разработчика.
+Сверено с официальным чек-листом Anthropic (Connector pre-submission checklist и Submit a connector, декабрь 2026). Тест `scripts/connector-review-unit.mjs` проверяет в коде всё, что можно проверить автоматически.
 
-### Где подавать
-**claude.ai/directory/manage** → «Submit new» → «MCP connector».
+### Где подавать и кто может
+**claude.ai/directory/manage** → «Submit new» → «MCP connector» (то же через Admin settings → Directory → Submissions). Любой платный план Claude (Pro, Max, Team, Enterprise; на Team/Enterprise подаёт Owner). С бесплатного аккаунта подать нельзя. Старая форма через support.claude.com и Console не работает.
 
-### Условие для подачи
-Аккаунт, с которого подаёте, должен быть на платном плане Claude — **Pro, Max, Team или Enterprise**. С бесплатного аккаунта подать нельзя. На Pro/Max подаёте от своего аккаунта, роль проверять не нужно.
-
-### Что подготовить заранее
-| Пункт | Значение |
+### Что проверяет ревью (и что у нас)
+| Требование каталога | У Vane |
 |---|---|
-| Название | Vane |
-| URL сервера | `https://vaneapp.dev/api/v1/mcp` |
-| Авторизация | OAuth 2.1 + PKCE, динамическая регистрация клиента |
-| Callback Claude | `https://claude.ai/api/mcp/auth_callback` и `https://claude.com/api/mcp/auth_callback` (регистрируются сами) |
-| Инструменты | у каждого должны быть `title` и `readOnlyHint`/`destructiveHint` — портал сам проверит при синхронизации и подсветит, если чего-то не хватает |
-| Политика конфиденциальности | `https://vaneapp.dev/privacy` |
-| Документация / поддержка | `https://vaneapp.dev/integrations`, почта поддержки из `/about#contact` |
-| Иконка | логотип Vane |
-| Тестовый аккаунт | создать аккаунт с test-ключом и 1–2 подключёнными тестовыми каналами; логин/пароль вводятся в портале и видны только ревьюерам |
-| Примеры промптов | «Show my Vane channels»; «Schedule “Hello” to Telegram tomorrow at 9:00 UTC» |
+| Чтение и запись в разных инструментах, нет «api_request» | Да: `vane_list_*`, `vane_get_voice`, `vane_best_times`, `vane_analyze_performance` только читают; `vane_create_post`, `vane_create_series` только пишут. Ни у кого нет параметров method/path |
+| У каждого инструмента `title` и `readOnlyHint` / `destructiveHint` | Да, у всех семи (у платных `title` теперь и на верхнем уровне). Инструменты записи помечены `destructiveHint: true`: они публикуют на публичные страницы, поэтому Claude всегда спрашивает перед вызовом |
+| Имена до 64 символов | Да (самое длинное `vane_analyze_performance`) |
+| Описания только говорят, что делает инструмент; без «always / never / call this first / tell the user» | Переписаны. Тест ищет такие обороты |
+| Нет вызова внешнего ПО, нет скрытых и закодированных инструкций, нет рекламы | Да |
+| Не «Internal Server Error» без деталей; ошибки подсказывают, что делать | Да: «No such channel: … Connected: …», «text is required.», «channels is required: …», сообщения о квоте и плане |
+| Разумный размер ответов | Списки обрезаются (до 20 групп постов), серия до 14 постов |
+| Не собирать данные переписки, не читать память и файлы Claude | Да: получаем только аргументы вызова |
+| Свой API, домен сервера совпадает с сервисом | `vaneapp.dev/api/v1/mcp` |
+| Не переводит деньги, не генерирует изображения, видео, аудио ИИ | Да (картинка только по ссылке `media_url`) |
+| OAuth 2.0, DCR, PKCE S256, 401 с `WWW-Authenticate: resource_metadata` | Да (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/register`, `/api/oauth/token`) |
+| Публичная документация | `https://vaneapp.dev/claude` (подключение, инструменты, данные, отключение, проблемы) |
+| Политика конфиденциальности с данными, хранением, третьими сторонами, контактом | `https://vaneapp.dev/privacy`, раздел 7 «Claude connector (MCP)» |
+| Тестовый аккаунт «со всеми данными» | Создать вручную (см. ниже) |
 
-Перед отправкой: убедиться, что в `/privacy` описано, что коннектор получает список каналов и создаёт посты, и что токены хранятся в хэше, а ключ — в зашифрованном виде.
+### Тестовый аккаунт для ревьюера (создать до подачи)
+Ревьюеру нужны все семь инструментов, а платные видны только на платном плане, поэтому аккаунт должен быть платным.
+1. Зарегистрировать `reviewer@…` (любая почта, к которой есть доступ), подтвердить почту.
+2. В `/admin → Users` выдать аккаунту план **Pro** без оплаты и **без** API add-on: тогда коннектор получит test-ключ, ничего реально не публикуется, и это безопаснее для ревью, а платные инструменты всё равно видны.
+3. Подключить 2 тестовых канала (например Telegram-канал и Bluesky-аккаунт, созданные специально для ревью).
+4. Запланировать 2–3 поста и отправить хотя бы 5 постов за последние недели, чтобы `vane_analyze_performance`, `vane_best_times` и `vane_list_posts history` возвращали данные.
+5. Логин и пароль вводятся только в шаге «Test & launch» портала.
+6. Не менять пароль и план, пока идёт ревью.
 
-### Шаги в портале (10 штук)
-1. **Connection** — вставить URL сервера (`https://vaneapp.dev/api/v1/mcp`) или выбрать уже добавленный custom connector.
-2. **Tools** — инструменты, промпты и ресурсы подтягиваются с сервера автоматически, сгруппированы по read-only/write. Если что-то без аннотаций — почистить в коде заранее и подать заново.
-3. **Listing** — публичная карточка: название (до 100 симв.), короткое описание (до 200 симв.), полное описание (до 2000 симв.), 1–5 категорий, ссылки на доку и privacy policy, поддержка, иконка, URL-слаг (меняется один раз, дальше навсегда).
-4. **Use cases** — какие сценарии использования, что нужно пользователю для подключения (аккаунт, план), что коннектор делает — читает данные, пишет, или и то и другое.
-5. **Company** — название и сайт компании, контакт для связи по итогам ревью.
-6. **Authentication** — обязателен ли вход и как он происходит (сюда же, если нужно, можно отдать OAuth client id/secret, чтобы его хранил Anthropic).
-7. **Data handling** — чей это API (свой/партнёрский/сторонний), обрабатываются ли медицинские данные или спонсируемый контент.
-8. **Test & launch** — доступ для ревьюера: все ссылки, логины и шаги по порядку, подтверждение, что каждый инструмент опробован вручную (через MCP Inspector или как custom connector в Claude).
-9. **Compliance** — 7 обязательных чекбоксов (политика каталога, использование first-party API, финансовые транзакции, генерация медиа через AI, защита от prompt injection, сбор данных переписки, публичность документации).
-10. **Review and submit** — финальная проверка введённого и отправка.
+### Тексты для портала (копировать как есть)
+**Name (до 100):** Vane
+
+**Short description (до 200):** Schedule and publish posts to Telegram, Bluesky, Mastodon, Threads, X and more from Claude, and read how your posts perform. Uses your own Vane account.
+
+**Description (до 2000):**
+Vane is a multi-channel publishing and scheduling service. This connector lets you work with it from a Claude conversation.
+
+Ask Claude to show the channels you have connected in Vane, schedule a text post (with an optional image link) to one or several of them at the time you give, or right away, and check what is scheduled and what went out, failed or was cancelled.
+
+On a paid Vane plan the connector adds tools that read your own results: facts about which posts did best by network, day, time, length and media, the best free time slots for the coming days, and your saved tone of voice. It can schedule a series of up to 14 posts in one call, with a dry-run preview first.
+
+You sign in with your own Vane account (OAuth 2.0 with PKCE) and press Allow. Vane creates one key called "Claude connector" that you can delete at any time in the dashboard, which ends the connection at once. The connector only posts to channels you have already connected in Vane, and posting tools ask for your confirmation because the posts are public. It cannot read your passwords, billing details or channel credentials, change your plan, or move money, and it does not generate images, video or audio. Vane receives only the arguments of the tool calls; it does not read your Claude conversations, memory or files.
+
+The same plan quota, rate limit and test mode as the Vane API apply. A free Vane account (30 posts) is enough to try it.
+
+**Categories:** Productivity, Marketing, Social media (выбрать 1–5 из имеющихся в портале)
+
+**Documentation URL:** https://vaneapp.dev/claude
+
+**Privacy policy URL:** https://vaneapp.dev/privacy
+
+**Support:** форма на https://vaneapp.dev/about#contact
+
+**Server URL:** https://vaneapp.dev/api/v1/mcp
+
+### Use cases (шаг 4)
+- Schedule a post to several social networks from a conversation.
+- Check what is scheduled and what already went out.
+- (Paid) Learn what works from your own results and plan a week of posts in your voice.
+Нужно: аккаунт Vane (бесплатного хватает) и хотя бы один подключённый канал. Читает и пишет.
+
+### Company (шаг 5)
+AKERR-SHY s.r.o., Solec 10, 294 02 Kněžmost, Czech Republic, https://vaneapp.dev. Контакт для ревью: почта из `/about#contact`.
+
+### Authentication (шаг 6)
+Required. OAuth 2.0, динамическая регистрация клиента (DCR), PKCE S256. Anthropic-held credentials не нужны.
+
+### Data handling (шаг 7)
+Own first-party API. Не обрабатываются медицинские данные. Нет спонсируемого контента.
+
+### Test & launch (шаг 8): готовый текст
+1. Open Claude → Settings → Connectors → Add custom connector, paste `https://vaneapp.dev/api/v1/mcp`, choose Connect.
+2. On the Vane page sign in with the reviewer account (login and password are in the fields above) and press Allow.
+3. Ask: "Show my Vane channels." (vane_list_channels)
+4. Ask: "What do I have scheduled?" and "What went out lately?" (vane_list_posts, upcoming and history)
+5. Ask: "Schedule 'Review test' to Telegram tomorrow at 9:00 UTC." (vane_create_post). Claude asks for confirmation first. The test account uses a test key, so nothing is published.
+6. Ask: "How are my posts doing?" (vane_analyze_performance), "When should I post next?" (vane_best_times), "Show my tone of voice" (vane_get_voice).
+7. Ask: "Plan three posts about our launch, preview first." then confirm (vane_create_series, dry_run then real).
+8. Disconnect: Claude → Settings → Connectors → Vane → Disconnect; or delete the key "Claude connector" in the Vane dashboard → API keys.
+Все семь инструментов вызваны вручную через MCP Inspector и как custom connector перед отправкой (чекбокс в портале).
+
+### Compliance (шаг 9): все семь пунктов можно ставить
+Политика каталога соблюдена; используется только свой API; финансовых транзакций нет; медиа ИИ не генерируется; описания инструментов не содержат инструкций для Claude (проверено тестом); данные переписки не собираются; документация публична.
 
 ### После подачи
-Автоматическая проверка на соответствие политике — по умолчанию публикуется сразу как **Community connector**, без ожидания. Иногда дополнительно берут на ручное ревью (срок не фиксирован). Статус и фидбек ревьюеров — там же, в `claude.ai/directory/manage`. Для эскалаций: `mcp-review@anthropic.com`.
+Автоматическая проверка, по умолчанию публикуется как **Community connector** без ожидания; к Verified могут эскалировать (ревьюер вручную пробует каждый инструмент). Статус и фидбек: `claude.ai/directory/manage`. Эскалации: `mcp-review@anthropic.com`. Держите Pro-аккаунт Claude активным, пока листинг не стабилизируется (в документации явного ответа нет).
 
-Не до конца ясно из документации Anthropic, нужно ли держать платную подписку и после публикации, или можно понизить план сразу после подачи — явного ответа на это нет. Безопаснее держать Pro активным хотя бы первый месяц-два после публикации, пока статус не стабилизируется.
+### Перед отправкой: чек-лист владельца
+- [ ] Миграции применены на проде (`db:migrate:*`), сервер собран и открывается `https://vaneapp.dev/claude`.
+- [ ] Тестовый аккаунт создан по инструкции выше, все 7 инструментов вызваны вручную.
+- [ ] Иконка Vane (квадрат, PNG) загружена в портал.
+- [ ] Email поддержки отвечает; страница `/about#contact` работает.
+- [ ] `npm run test:unit` зелёный (в нём `connector-review-unit.mjs`).

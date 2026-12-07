@@ -43,7 +43,7 @@ const SITE = {
     ['Legal', [['Privacy', '/privacy'], ['Terms', '/terms'], ['Data deletion', '/data-deletion']]],
   ],
 };
-const PAGES_IN_SITEMAP = ['/', '/pricing', '/autoposter', '/networks', ...NETWORK_PAGES.map((n) => `/networks/${n.id}`), '/compare', ...COMPARE_PAGES.map((c) => `/compare/${c.id}`), '/developers', '/integrations', '/wordpress', '/security', '/changelog', '/about', '/partners', '/partners/wysb', '/privacy', '/terms', '/data-deletion'];
+const PAGES_IN_SITEMAP = ['/', '/pricing', '/autoposter', '/networks', ...NETWORK_PAGES.map((n) => `/networks/${n.id}`), '/compare', ...COMPARE_PAGES.map((c) => `/compare/${c.id}`), '/developers', '/integrations', '/wordpress', '/security', '/claude', '/changelog', '/about', '/partners', '/partners/wysb', '/privacy', '/terms', '/data-deletion'];
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 

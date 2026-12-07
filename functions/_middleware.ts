@@ -32,7 +32,7 @@ const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan'
 
 const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/'];
 
-const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments'];
+const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost'];
 
 const startsWithAny = (path: string, prefixes: string[]): boolean => prefixes.some((p) => path === p.replace(/\/$/, '') || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 

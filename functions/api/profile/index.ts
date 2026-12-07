@@ -4,6 +4,7 @@
  * PUT  /api/profile — create or update it. `enabled` is saved as given; the page goes public only while a channel is connected.
  *                      While the profile is live the account also has a 'vane' channel, so a post can be published to the profile (lib/profileposts.ts).
  *                      `showLiked` (boolean) makes the Liked tab public (default) or private.
+ *                      `showReposted` (boolean) makes the Reposted tab public (default) or private.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -11,7 +12,7 @@ import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
 import { platformCatalog, platformOf, suggestLinks } from '../lib/profilelinks';
-import { setShowLiked, showLiked, syncProfileChannel } from '../lib/profileposts';
+import { setShowLiked, setShowReposted, showLiked, showReposted, syncProfileChannel } from '../lib/profileposts';
 import {
   bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, ownedImageKey, parseLinks, type ProfileRow,
 } from '../lib/profiles';
@@ -38,6 +39,7 @@ function view(row: ProfileRow | null, request: Request) {
     links: row ? (JSON.parse(row.links) as { label: string; url: string }[]).map((l) => ({ ...l, network: platformOf(l.url).id })) : [],
     enabled: row?.enabled === 1,
     showLiked: true,
+    showReposted: true,
     publicUrl: row?.enabled === 1 ? `${site}/@${row.handle}` : null,
   };
 }
@@ -48,7 +50,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const row = await getOwnProfile(env, auth.userId);
   const hasChannel = await hasConnectedChannel(env, auth.userId);
   const channels = await env.DB.prepare('SELECT type, name FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\' ORDER BY created_at').bind(auth.userId).all<{ type: string; name: string }>();
-  const profile = { ...view(row, request), showLiked: await showLiked(env, auth.userId) };
+  const profile = { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId) };
   return json({
     ok: true, profile, hasChannel, networks: await connectedNetworks(env, auth.userId),
     platforms: platformCatalog(), suggestions: suggestLinks(channels.results),
@@ -98,9 +100,14 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   // the profile's own channel follows the profile: on while it is live, off otherwise
   await syncProfileChannel(env, auth.userId, handle, enabled);
   if (typeof b.showLiked === 'boolean') await setShowLiked(env, auth.userId, b.showLiked);
+  if (typeof b.showReposted === 'boolean') await setShowReposted(env, auth.userId, b.showReposted);
 
   const row = await getOwnProfile(env, auth.userId);
-  return json({ ok: true, profile: { ...view(row, request), showLiked: await showLiked(env, auth.userId) }, hasChannel: await hasConnectedChannel(env, auth.userId) });
+  return json({
+    ok: true,
+    profile: { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId) },
+    hasChannel: await hasConnectedChannel(env, auth.userId),
+  });
 };
 
 export const onRequest: PagesFunction<Env> = async () => methodNotAllowed('GET, PUT');
