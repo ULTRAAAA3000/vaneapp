@@ -118,6 +118,59 @@ check('a reply without an address fails', (await hn.sendHashnodePost(hc, 'T\nB')
 calls.length = 0;
 check('empty text is refused without a call', (await hn.sendHashnodePost(hc, ' ')).ok === false && calls.length === 0);
 
+console.log('\nhashnode: redirects');
+{
+  const OK_ME = () => reply(200, me([[PUB, 'https://artem.hashnode.dev']]));
+  const redirect = (status, location) => reply(status, null, location === undefined ? {} : { location });
+  const seq = (...steps) => { let i = 0; return (url, init) => (steps[Math.min(i++, steps.length - 1)])(url, init); };
+
+  calls.length = 0;
+  answer = seq(() => redirect(301, 'https://gql.hashnode.com/'), OK_ME);
+  const r1 = await hn.validateHashnodeKey(KEY);
+  check('a 301 to another address on hashnode.com is followed: the blog is found', r1.ok && r1.publication.id === PUB && calls.length === 2, JSON.stringify(r1).slice(0, 120));
+  check('the second call is the same request: POST, same body, same token', calls[1].init.method === 'POST' && calls[1].init.body === calls[0].init.body && calls[1].init.headers.Authorization === KEY && calls[1].url === 'https://gql.hashnode.com/');
+
+  calls.length = 0;
+  answer = seq(() => redirect(307, '/graphql'), OK_ME);
+  const r2 = await hn.validateHashnodeKey(KEY);
+  check('a relative address is worked out from the one called', r2.ok && calls[1].url === 'https://gql.hashnode.com/graphql', calls.map((c) => c.url).join(' → '));
+
+  for (const [name, where] of [
+    ['another site', 'https://evil.example.com/'],
+    ['plain http', 'http://gql.hashnode.com/'],
+    ['a look-alike host', 'https://hashnode.com.evil.com/'],
+    ['a host that only ends the same way', 'https://nothashnode.com/'],
+    ['a user name in the address', 'https://user:pw@gql.hashnode.com/'],
+    ['another port', 'https://gql.hashnode.com:8443/'],
+    ['not an address', 'http://[bad'],
+  ]) {
+    calls.length = 0;
+    answer = () => redirect(301, where);
+    const r = await hn.validateHashnodeKey(KEY);
+    check(`not followed: ${name}; the token goes nowhere else`, !r.ok && r.code === 'network' && /HTTP 301/.test(r.error) && calls.length === 1 && calls.every((c) => c.url.startsWith('https://gql.hashnode.com')), `${r.error} / ${calls.length}`);
+  }
+
+  calls.length = 0;
+  answer = () => redirect(301);
+  const none = await hn.validateHashnodeKey(KEY);
+  check('a redirect with no address is a plain failure, one call', !none.ok && /HTTP 301/.test(none.error) && calls.length === 1);
+
+  calls.length = 0;
+  answer = () => redirect(301, 'https://gql.hashnode.com/again');
+  const loop = await hn.validateHashnodeKey(KEY);
+  check('a redirect that never ends stops after 3 hops', !loop.ok && calls.length === 4 && /HTTP 301/.test(loop.error), String(calls.length));
+
+  calls.length = 0;
+  answer = seq(() => redirect(308, 'https://gql.hashnode.com/'), () => reply(200, { data: { publishPost: { post: { id: 'p9', url: 'https://artem.hashnode.dev/x' } } } }));
+  const sent = await hn.sendHashnodePost(hc, 'Title\nBody');
+  check('publishing follows a redirect too, and sends the article once to each address', sent.ok && sent.id === 'p9' && calls.length === 2 && calls[1].init.body === calls[0].init.body);
+
+  calls.length = 0;
+  answer = () => redirect(301, 'https://evil.example.com/');
+  const bad = await hn.sendHashnodePost(hc, 'Title\nBody');
+  check('publishing does not follow a redirect off hashnode.com and does not retry', bad.ok === false && bad.retryable === false && calls.length === 1);
+}
+
 console.log('\npost links');
 check('slack has no link', link.postUrl('slack', null) === null);
 check('hashnode links to the article', link.postUrl('hashnode', 'https://artem.hashnode.dev/t') === 'https://artem.hashnode.dev/t');
