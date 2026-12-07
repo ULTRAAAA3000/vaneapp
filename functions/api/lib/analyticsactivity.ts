@@ -6,6 +6,7 @@
  */
 import type { Env } from '../../../types';
 import { UUID_RE } from './http';
+import { VANE } from './analyticsquery';
 
 export interface ActivityFilter { userId: string; since: number; until: number; channels: string[] }
 
@@ -20,20 +21,22 @@ function where(f: ActivityFilter): { sql: string; args: unknown[] } {
   return { sql, args };
 }
 
-export interface ActivityTotals { sent: number; failed: number; media: number; avgLen: number | null }
+/** `vane`: how many of the sent posts went to the user's own Vane profile (the rest went out to other networks). */
+export interface ActivityTotals { sent: number; failed: number; vane: number; media: number; avgLen: number | null }
 
 export async function activityTotals(env: Env, f: ActivityFilter): Promise<ActivityTotals> {
   const w = where(f);
   const r = await env.DB
     .prepare(
       `SELECT COALESCE(SUM(p.status = 'sent'), 0) sent, COALESCE(SUM(p.status = 'failed'), 0) failed,
+              COALESCE(SUM(p.status = 'sent' AND c.type = '${VANE}'), 0) vane,
               COALESCE(SUM(p.status = 'sent' AND p.media_keys <> '[]'), 0) media,
               AVG(CASE WHEN p.status = 'sent' THEN length(p.content) END) avgLen
-         FROM posts p WHERE ${w.sql}`,
+         FROM posts p JOIN channels c ON c.id = p.channel_id WHERE ${w.sql}`,
     )
     .bind(...w.args)
     .first<ActivityTotals>();
-  return r ? { ...r, avgLen: r.avgLen === null ? null : Math.round(r.avgLen) } : { sent: 0, failed: 0, media: 0, avgLen: null };
+  return r ? { ...r, avgLen: r.avgLen === null ? null : Math.round(r.avgLen) } : { sent: 0, failed: 0, vane: 0, media: 0, avgLen: null };
 }
 
 /** Posts still waiting to go out on the chosen channels (not limited to the period). */
@@ -46,12 +49,13 @@ export async function activityUpcoming(env: Env, userId: string, channels: strin
   return r?.n ?? 0;
 }
 
-export async function activityDaily(env: Env, f: ActivityFilter): Promise<{ day: string; sent: number; failed: number }[]> {
+/** `vane` is part of `sent` (posts on the user's own Vane profile), so the chart can set it apart from the other networks. */
+export async function activityDaily(env: Env, f: ActivityFilter): Promise<{ day: string; sent: number; failed: number; vane: number }[]> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT date(${TS}, 'unixepoch') day, SUM(p.status = 'sent') sent, SUM(p.status = 'failed') failed FROM posts p WHERE ${w.sql} GROUP BY day ORDER BY day`)
+    .prepare(`SELECT date(${TS}, 'unixepoch') day, SUM(p.status = 'sent') sent, SUM(p.status = 'failed') failed, SUM(p.status = 'sent' AND c.type = '${VANE}') vane FROM posts p JOIN channels c ON c.id = p.channel_id WHERE ${w.sql} GROUP BY day ORDER BY day`)
     .bind(...w.args)
-    .all<{ day: string; sent: number; failed: number }>();
+    .all<{ day: string; sent: number; failed: number; vane: number }>();
   return results;
 }
 

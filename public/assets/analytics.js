@@ -5,6 +5,7 @@
   var fmt = function (n) { return n === null || n === undefined ? '–' : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n); };
   var NS = 'http://www.w3.org/2000/svg';
   var COLORS = ['#7dd3fc', '#86efac', '#fcd34d', '#f9a8d4', '#c4b5fd', '#fdba74'];
+  var VANE_COLOR = '#3b82f6';   // brand blue: activity inside Vane stands out from the other networks wherever it is drawn
   var LABEL = { vane: 'Vane profile', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode', x: 'X', linkedin: 'LinkedIn', threads: 'Threads', discord: 'Discord', reddit: 'Reddit', pinterest: 'Pinterest', facebook: 'Facebook', webhook: 'Webhook' };
   var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
   var STAGES = { 1: '1 hour', 2: '24 hours', 3: '7 days', 4: '30 days' };
@@ -21,7 +22,7 @@
   // ── Free vs Pro table (also shown to visitors who are not signed in)
   var ROWS = [
     ['Results of every post you publish through Vane', true, true],
-    ['Bluesky, Mastodon, Dev.to results · followers on Bluesky, Mastodon, Telegram', true, true],
+    ['Your Vane profile, Bluesky, Mastodon, Dev.to results · followers on Bluesky, Mastodon, Telegram', true, true],
     ['Filter by network, period and sort', true, true],
     ['Reactions per day chart and best posts', true, true],
     ['Comparison with the previous period', true, true],
@@ -247,8 +248,8 @@
     return { text: (pct > 0 ? '+' : '') + pct + '%', cls: (invert ? pct < 0 : pct > 0) ? 'text-emerald-300' : 'text-rose-300' };
   }
   var avgOf = function (t) { return t && t.posts ? Math.round(((t.likes + t.replies + t.reposts) / t.posts) * 10) / 10 : 0; };
-  function colorOfType(type) { var c = S.d.channels.find(function (x) { return x.type === type; }); return c ? colorOf(c.id) : COLORS[Object.keys(LABEL).indexOf(type) % COLORS.length]; }
-  function colorOf(id) { var i = S.d.channels.findIndex(function (c) { return c.id === id; }); return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
+  function colorOfType(type) { if (type === 'vane') return VANE_COLOR; var c = S.d.channels.find(function (x) { return x.type === type; }); return c ? colorOf(c.id) : COLORS[Object.keys(LABEL).indexOf(type) % COLORS.length]; }
+  function colorOf(id) { var ch = S.d.channels.find(function (c) { return c.id === id; }); if (ch && ch.type === 'vane') return VANE_COLOR; var i = S.d.channels.findIndex(function (c) { return c.id === id; }); return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
   function netTag(p) { var t = el('span', 'inline-flex items-center gap-1.5 text-xs text-white/55'); var d = el('span', 'h-2 w-2 rounded-full'); d.style.background = colorOf(p.channel_id); t.appendChild(d); t.appendChild(document.createTextNode((LABEL[p.type] || p.type) + ' · ' + p.channel)); return t; }
   function postRow(p) {
     var r = el('div', 'an-post glass-d flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-3 sm:p-4'); r.style.setProperty('--c', colorOf(p.channel_id));
@@ -260,7 +261,7 @@
     var nums = el('div', 'flex gap-4 text-sm tabular-nums text-white/75');
     [['views', p.views], ['likes', p.likes], ['replies', p.replies], ['reposts', p.reposts]].forEach(function (x) { var c = el('div', 'text-center'); c.appendChild(el('p', 'font-medium', fmt(x[1]))); c.appendChild(el('p', 'text-[10px] uppercase tracking-wide text-white/40', x[0])); nums.appendChild(c); });
     r.appendChild(nums);
-    if (S.d && S.d.pro && p.stage !== null) {
+    if (S.d && S.d.pro && p.stage !== null && p.type !== 'vane') {
       var g = el('button', 'btn btn-ghost btn-sm', 'Growth'); g.type = 'button'; var panel = null;
       g.addEventListener('click', function () {
         if (panel) { panel.remove(); panel = null; g.textContent = 'Growth'; return; }
@@ -291,7 +292,7 @@
   function renderOverview() {
     var d = S.d, root = $('tab-overview'); root.textContent = '';
     if (!d.selected.length) {
-      var none = empty(d.channels.length ? 'None of your networks gives numbers back yet (results: Bluesky, Mastodon, Dev.to). ' : 'Pick at least one network above to see its numbers.');
+      var none = empty(d.channels.length ? 'None of your networks gives numbers back yet (results: Vane profile, Bluesky, Mastodon, Dev.to). ' : 'Pick at least one network above to see its numbers.');
       if (d.channels.length) { var go = el('a', 'text-white underline underline-offset-4', 'See what Vane did for them in Activity →'); go.href = '#activity'; none.appendChild(go); }
       root.appendChild(none); return;
     }
@@ -421,14 +422,19 @@
     var byDay = {}; daily.forEach(function (r) { byDay[r.day] = r; });
     var today = Math.floor(Date.now() / 86400000), step = days > 90 ? 7 : 1, rows = [];
     for (var i = days - 1; i >= 0; i -= step) {
-      var agg = { label: '', sent: 0, failed: 0 };
-      for (var k = 0; k < step && i - k >= 0; k++) { var day = new Date((today - (i - k)) * 86400000).toISOString().slice(0, 10); if (k === 0) agg.label = day; var r = byDay[day]; if (r) { agg.sent += r.sent; agg.failed += r.failed; } }
+      var agg = { label: '', sent: 0, failed: 0, vane: 0, ext: 0 };
+      for (var k = 0; k < step && i - k >= 0; k++) { var day = new Date((today - (i - k)) * 86400000).toISOString().slice(0, 10); if (k === 0) agg.label = day; var r = byDay[day]; if (r) { agg.sent += r.sent; agg.failed += r.failed; agg.vane += r.vane || 0; } }
+      agg.ext = agg.sent - agg.vane;
       rows.push(agg);
     }
     return rows;
   }
-  function activityBars(daily, days) {
-    return stackedBars(actRows(daily, days), [['sent', COLORS[1], 'Published'], ['failed', RED, 'Failed']], 'Posts per day', days > 90);
+  // With the Vane profile among the chosen channels the bar is split: what happened inside Vane (blue, at the bottom), the other networks, failures.
+  function actSeries(split) {
+    return split ? [['vane', VANE_COLOR, 'On Vane'], ['ext', COLORS[1], 'Other networks'], ['failed', RED, 'Failed']] : [['sent', COLORS[1], 'Published'], ['failed', RED, 'Failed']];
+  }
+  function activityBars(daily, days, split) {
+    return stackedBars(actRows(daily, days), actSeries(split), 'Posts per day', days > 90);
   }
   function barRows(title, items, ring) {
     var box = el('div', 'glass-d rounded-2xl p-4 sm:p-5'); box.appendChild(el('p', 'text-sm font-medium', title));
@@ -485,16 +491,17 @@
       root.textContent = '';
       if (!a) { root.appendChild(empty('Could not load the activity. Try again in a moment.')); return; }
       var t = a.totals, pv = a.prev, total = t.sent + t.failed, rate = total ? Math.round(t.sent / total * 100) : null;
-      root.appendChild(el('p', 'text-sm text-white/45', 'What Vane published for you on every network, including the ones that give no numbers back.'));
+      root.appendChild(el('p', 'text-sm text-white/45', 'What Vane published for you on every network, including the ones that give no numbers back, and what happened inside Vane itself (your profile).'));
       var g = el('div', 'grid grid-cols-2 gap-3 lg:grid-cols-4');
       var ar = actRows(a.daily, a.days);
-      g.appendChild(stat('Published', t.sent, null, delta(t.sent, pv.sent), { color: COLORS[1], values: ar.map(function (r) { return r.sent; }) }));
+      var split = a.channels.some(function (c) { return c.type === 'vane' && a.selected.indexOf(c.id) >= 0; });
+      g.appendChild(stat('Published', t.sent, split ? t.vane + ' on Vane · ' + (t.sent - t.vane) + ' on other networks' : null, delta(t.sent, pv.sent), { color: COLORS[1], values: ar.map(function (r) { return r.sent; }) }));
       g.appendChild(stat('Failed', t.failed, rate === null ? null : rate + '% went through', delta(t.failed, pv.failed, true), { color: RED, values: ar.map(function (r) { return r.failed; }) }));
       g.appendChild(stat('In the queue', a.upcoming, 'waiting to go out'));
       g.appendChild(stat('Streak', a.streak.current, 'days in a row · best ' + a.streak.longest + ' · ' + a.streak.activeDays + ' active days'));
       root.appendChild(g);
-      var c = el('div', 'glass-d rounded-2xl p-4 sm:p-5'), h = el('div', 'mb-3 flex flex-wrap items-center justify-between gap-2'); h.appendChild(el('p', 'text-sm font-medium', 'Posts' + (a.days > 90 ? ' per week' : ' per day'))); h.appendChild(legendOf([['Published', COLORS[1]], ['Failed', RED]])); c.appendChild(h);
-      if (total) c.appendChild(activityBars(a.daily, a.days)); else c.appendChild(el('p', 'py-8 text-center text-sm text-white/50', 'Nothing was published on these networks in the last ' + a.days + ' days.'));
+      var c = el('div', 'glass-d rounded-2xl p-4 sm:p-5'), h = el('div', 'mb-3 flex flex-wrap items-center justify-between gap-2'); h.appendChild(el('p', 'text-sm font-medium', 'Posts' + (a.days > 90 ? ' per week' : ' per day'))); h.appendChild(legendOf(actSeries(split).map(function (x) { return [x[2], x[1]]; }))); c.appendChild(h);
+      if (total) c.appendChild(activityBars(a.daily, a.days, split)); else c.appendChild(el('p', 'py-8 text-center text-sm text-white/50', 'Nothing was published on these networks in the last ' + a.days + ' days.'));
       root.appendChild(c);
       if (a.byNetwork.length) root.appendChild(barRows('By network', a.byNetwork.map(function (n) { return { label: LABEL[n.type] || n.type, value: n.sent, text: n.sent + ' published' + (n.failed ? ' · ' + n.failed + ' failed' : ''), color: colorOfType(n.type) }; }), 'published'));
       if (!a.pro) { root.appendChild(lock('When you publish, why posts fail, how punctual Vane is', 'See your posting habits by weekday and hour, the most common reasons posts fail, how close to the scheduled minute they go out, and every channel side by side. Up to 12 months of history.')); return; }
