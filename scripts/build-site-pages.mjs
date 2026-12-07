@@ -72,7 +72,7 @@ const footerHtml = (cols) => `<footer class="border-t border-white/5 px-5 py-12 
       </div>
     </footer>`;
 
-function layout({ slug, title, desc, body, crumbs = [], faq = [], ogTitle, extraLd = [] }) {
+function layout({ slug, title, crumb, desc, body, crumbs = [], faq = [], ogTitle, extraLd = [] }) {
   const path = '/' + slug;
   const url = SITE.origin + path;
   const nav = SITE.nav.map(([label, href]) => {
@@ -109,7 +109,7 @@ function layout({ slug, title, desc, body, crumbs = [], faq = [], ogTitle, extra
     ORGANIZATION,
     { '@type': 'WebSite', '@id': `${SITE.origin}/#site`, url: SITE.origin, name: 'Vane', alternateName: 'Vane autoposter (vaneapp.dev)', publisher: { '@id': `${SITE.origin}/#org` } },
     { '@type': 'WebPage', '@id': `${url}#page`, url, name: `${title} — Vane`, description: desc, isPartOf: { '@id': `${SITE.origin}/#site` }, publisher: { '@id': `${SITE.origin}/#org` } },
-    { '@type': 'BreadcrumbList', itemListElement: [{ name: 'Vane', item: SITE.origin + '/' }, ...crumbs.map(([n, h]) => ({ name: n, item: SITE.origin + h })), { name: title, item: url }].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.item })) },
+    { '@type': 'BreadcrumbList', itemListElement: [{ name: 'Vane', item: SITE.origin + '/' }, ...crumbs.map(([n, h]) => ({ name: n, item: SITE.origin + h })), { name: crumb ?? title, item: url }].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.item })) },
     ...(faq.length ? [{ '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : []),
     ...extraLd,
   ] })}
@@ -342,7 +342,8 @@ for (const n of NETWORK_PAGES) {
         <h2 class="mt-10">More comparisons</h2>
         <p class="copy mt-4">${others.map((o) => `<a href="/compare/${o.id}" class="mb-2 mr-5 inline-block">Vane vs ${esc(o.name)}</a>`).join('')}<a href="/compare" class="inline-block">All comparisons →</a></p>
       </section>`;
-    const meta = { slug: `compare/${c.id}`, title: `Vane vs ${c.name}`, desc: c.lead.slice(0, 300), body, crumbs: [['Compare', '/compare']], faq: c.faq };
+    // The title and the description say "<tool> alternative": it is what people type, and the page used to say only "Vane vs <tool>".
+    const meta = { slug: `compare/${c.id}`, title: `${c.name} alternative: Vane vs ${c.name} compared`, crumb: `Vane vs ${c.name}`, desc: `${c.summary} A ${c.name} alternative, compared line by line: price, networks and limits.`.slice(0, 300), body, crumbs: [['Compare', '/compare']], faq: c.faq };
     const out = join(root, 'public', meta.slug + '.html');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, layout(meta));
@@ -350,7 +351,7 @@ for (const n of NETWORK_PAGES) {
   }
   const index = `      <section class="reveal">
         <p class="eyebrow">Compare · prices checked ${esc(CHECKED)}</p>
-        <h1 class="mt-3 max-w-3xl">Vane against the other social schedulers</h1>
+        <h1 class="mt-3 max-w-3xl">Social scheduler alternatives: Vane against the others</h1>
         <p class="lead mt-5">Most schedulers charge for every channel, account, brand or seat you add. Vane charges one flat price. Pick the tool you use today and see the two side by side.</p>
         <div class="mt-7 flex flex-wrap gap-3">
           <a href="/login?mode=register&amp;product=post" class="btn-grad rounded-full px-6 py-3 text-sm font-medium text-white hover:opacity-90">Start free, no card</a>
@@ -371,7 +372,8 @@ for (const n of NETWORK_PAGES) {
       <section class="reveal mt-14">
         <p class="copy max-w-3xl">Competitor prices come from each tool’s public pricing page, read in ${esc(CHECKED)}, and they change: each page links to its source. Every page also says where the other tool is the better choice.</p>
       </section>`;
-  const meta = { slug: 'compare', title: 'Vane compared with other social media schedulers', desc: `Vane against ${pages.map((c) => c.name).join(', ')}: how each one charges, what it costs at your size and where each is the better choice.`.slice(0, 300), body: index, crumbs: [] };
+  const names = pages.map((c) => c.name);
+  const meta = { slug: 'compare', title: 'Social media scheduler alternatives: Vane compared', desc: `Looking for a ${names.slice(0, -1).join(', ')} or ${names[names.length - 1]} alternative? Vane against each one: how it charges, what it costs at your size and where each is the better choice.`.slice(0, 300), body: index, crumbs: [] };
   mkdirSync(join(root, 'public'), { recursive: true });
   writeFileSync(join(root, 'public', 'compare.html'), layout(meta));
   built.push('/compare');

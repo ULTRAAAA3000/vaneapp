@@ -56,6 +56,7 @@
     "test:integrations": "node scripts/integrations-e2e.mjs",
     "build:obsidian": "node scripts/build-obsidian-plugin.mjs",
     "build:assets": "node scripts/stamp-assets.mjs",
+    "seo:indexnow": "node scripts/indexnow.mjs",
     "build:css": "tailwindcss -c tailwind.config.cjs -i scripts/site.tailwind.css -o public/assets/site.css --minify && tailwindcss -c tailwind.app.config.cjs -i scripts/site.tailwind.css -o public/assets/app.css --minify"
   },
   "devDependencies": {
