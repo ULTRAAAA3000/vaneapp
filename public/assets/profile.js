@@ -417,9 +417,9 @@
     var av = p.avatarUrl ? '<span class="pf-pav" style="background-image:url(' + esc(p.avatarUrl) + ')"></span>' : '<span class="pf-pav">' + esc(who.replace(/^@/, '').charAt(0).toUpperCase()) + '</span>';
     return '<article class="pf-post" data-id="' + esc(p.id) + '">' + av + '<div class="pf-pb"><div class="pf-ph"><a href="' + esc(Vane.profileUrl(p.handle)) + '" target="_blank" rel="noopener"><b>' + esc(who) + '</b> <span class="pf-muted">@' + esc(p.handle) + '</span></a><small>' + esc(fmtDate(p.sentAt)) + '</small></div>' +
       '<p class="pf-txt">' + linkify(p.content) + '</p>' + (p.imageUrl ? '<img class="pf-pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" />' : '') +
-      '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
-      '<button type="button" class="pf-repost' + (p.reposted ? ' on' : '') + '" data-act="repost" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '">' + REPOST + '<span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
-      (p.comments > 0 ? '<a href="' + esc(Vane.profileUrl(p.handle)) + '#p-' + esc(p.id) + '" class="pf-comments" target="_blank" rel="noopener" aria-label="' + p.comments + ' comments">' + BUBBLE + '<span class="n">' + p.comments + '</span></a>' : '') +
+      '<button type="button" class="pf-like' + (p.liked ? ' on' : '') + '" data-act="like" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '"><span class="ic">' + HEART + '</span><span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
+      '<button type="button" class="pf-repost' + (p.reposted ? ' on' : '') + '" data-act="repost" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '"><span class="ic">' + REPOST + '</span><span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
+      (p.comments > 0 ? '<a href="' + esc(Vane.profileUrl(p.handle)) + '#p-' + esc(p.id) + '" class="pf-comments" target="_blank" rel="noopener" aria-label="' + p.comments + ' comments"><span class="ic">' + BUBBLE + '</span><span class="n">' + p.comments + '</span></a>' : '') +
       '</div></article>';
   }
   async function loadFeed(reset) {
