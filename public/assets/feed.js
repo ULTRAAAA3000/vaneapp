@@ -40,9 +40,9 @@
       '</div><p class="txt"></p>' +
       (p.imageUrl ? '<img class="pic" src="' + esc(p.imageUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />' : '') +
       '<div class="bar">' +
-        '<button type="button" class="like' + (p.liked ? ' on' : '') + '" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '">' + HEART + '<span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
-        '<button type="button" class="cbtn" aria-expanded="false" aria-label="Comments">' + BUBBLE + '<span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
-        '<button type="button" class="repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '">' + REPOST + '<span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
+        '<button type="button" class="like' + (p.liked ? ' on' : '') + '" aria-pressed="' + (p.liked ? 'true' : 'false') + '" aria-label="' + (p.liked ? 'Remove your like' : 'Like') + '"><span class="ic">' + HEART + '</span><span class="n">' + (p.likes > 0 ? p.likes : '') + '</span></button>' +
+        '<button type="button" class="cbtn" aria-expanded="false" aria-label="Comments"><span class="ic">' + BUBBLE + '</span><span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
+        '<button type="button" class="repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '"><span class="ic">' + REPOST + '</span><span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       '</div>' +
       '<div class="thread" aria-hidden="true"><div class="tin"></div></div>' +
     '</div>';

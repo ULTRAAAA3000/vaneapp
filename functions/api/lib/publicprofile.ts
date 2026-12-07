@@ -28,10 +28,11 @@ var posts=[].slice.call(document.querySelectorAll('.post[data-id]'));
 if(!posts.length)return;
 var liked={},reposted={};
 function idOf(p){return p.getAttribute('data-id')}
-function paint(p){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on)}
-function paintR(p){var b=p.querySelector('.repost');if(!b)return;var on=!!reposted[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Undo repost':'Repost');b.classList.toggle('on',on)}
-function count(p,n){p.querySelector('.n').textContent=n>0?String(n):''}
-function countR(p,n){var s=p.querySelector('.repost .n');if(s)s.textContent=n>0?String(n):''}
+function play(el,cls){if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
+function paint(p,pop){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on);if(pop&&on)play(b,'pop')}
+function paintR(p,pop){var b=p.querySelector('.repost');if(!b)return;var on=!!reposted[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Undo repost':'Repost');b.classList.toggle('on',on);if(pop&&on)play(b,'pop')}
+function count(p,n){var s=p.querySelector('.n');var was=s.textContent;var now=n>0?String(n):'';if(was!==now)play(s,'bump');s.textContent=now}
+function countR(p,n){var s=p.querySelector('.repost .n');if(!s)return;var was=s.textContent;var now=n>0?String(n):'';if(was!==now)play(s,'bump');s.textContent=now}
 function login(){location.href='/login?next='+encodeURIComponent(location.pathname)}
 fetch('/api/feed/state?ids='+posts.map(idOf).join(','),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
 if(!d||!d.ok)return;(d.liked||[]).forEach(function(i){liked[i]=1});(d.reposted||[]).forEach(function(i){reposted[i]=1});
@@ -40,7 +41,7 @@ document.addEventListener('click',function(e){
 var b=e.target.closest&&e.target.closest('.like');
 if(b){
 var p=b.closest('.post'),id=idOf(p),want=!liked[id];
-liked[id]=want?1:0;paint(p);b.disabled=true;
+liked[id]=want?1:0;paint(p,true);b.disabled=true;
 fetch('/api/profile/like',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:id,liked:want})})
 .then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
 b.disabled=false;
@@ -50,7 +51,7 @@ paint(p)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p)});
 return}
 var rb=e.target.closest&&e.target.closest('.repost');if(!rb)return;
 var rp=rb.closest('.post'),rid=idOf(rp),rwant=!reposted[rid];
-reposted[rid]=rwant?1:0;paintR(rp);rb.disabled=true;
+reposted[rid]=rwant?1:0;paintR(rp,true);rb.disabled=true;
 fetch('/api/profile/repost',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:rid,reposted:rwant})})
 .then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
 rb.disabled=false;
@@ -110,7 +111,7 @@ function renderFeed(f: FeedView, handle: string, site: string): string {
     const who = esc(p.name || `@${p.handle}`);
     const av = p.avatar ? `<img class="av" src="${esc(p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((p.name || p.handle).slice(0, 1).toUpperCase())}</span>`;
     const when = new Date(p.sentAt * 1000);
-    return `<article class="post" id="p-${esc(p.id)}" data-id="${esc(p.id)}">${av}<div class="pb"><div class="ph2"><a class="who2" href="${site}/@${esc(p.handle)}"><b>${who}</b> <small>@${esc(p.handle)}</small></a><a class="when" href="${site}/@${esc(p.handle)}#p-${esc(p.id)}"><time datetime="${when.toISOString()}">${DATE.format(when)}</time></a></div><p class="txt">${linkifyPost(p.content)}</p>${p.image ? `<img class="pic" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}<div class="bar"><button type="button" class="like" aria-pressed="false" aria-label="Like">${HEART}<span class="n">${p.likes > 0 ? p.likes : ''}</span></button><button type="button" class="repost" aria-pressed="false" aria-label="Repost">${REPOST}<span class="n">${p.reposts > 0 ? p.reposts : ''}</span></button></div></div></article>`;
+    return `<article class="post" id="p-${esc(p.id)}" data-id="${esc(p.id)}">${av}<div class="pb"><div class="ph2"><a class="who2" href="${site}/@${esc(p.handle)}"><b>${who}</b> <small>@${esc(p.handle)}</small></a><a class="when" href="${site}/@${esc(p.handle)}#p-${esc(p.id)}"><time datetime="${when.toISOString()}">${DATE.format(when)}</time></a></div><p class="txt">${linkifyPost(p.content)}</p>${p.image ? `<img class="pic" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}<div class="bar"><button type="button" class="like" aria-pressed="false" aria-label="Like"><span class="ic">${HEART}</span><span class="n">${p.likes > 0 ? p.likes : ''}</span></button><button type="button" class="repost" aria-pressed="false" aria-label="Repost"><span class="ic">${REPOST}</span><span class="n">${p.reposts > 0 ? p.reposts : ''}</span></button></div></div></article>`;
   }).join('');
   const empty = f.tab === 'liked' ? 'Nothing liked yet.' : f.tab === 'reposted' ? 'Nothing reposted yet.' : 'No posts yet.';
   const more = f.next ? `<a class="more" href="${base}?tab=${f.tab}&amp;before=${esc(f.next)}">Older posts</a>` : '';
@@ -199,9 +200,15 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .tabs{display:flex;margin-top:1.1rem;border-bottom:1px solid #2f3336}.tabs a{flex:1;text-align:center;padding:.85rem 0;font-weight:600;font-size:.9375rem;color:#71767b;text-decoration:none;position:relative;transition:color .15s,background .15s}.tabs a:hover{background:rgba(255,255,255,.03)}.tabs a[aria-current]{color:#e7e9ea;font-weight:800}.tabs a[aria-current]::after{content:"";position:absolute;left:50%;bottom:-1px;width:3.2rem;height:4px;margin-left:-1.6rem;border-radius:2px;background:#1d9bf0}
 .post{display:flex;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid #2f3336;transition:background .3s;animation:fadeUp .3s ease both}.post:target{background:rgba(29,155,240,.07)}.post .av{width:40px;height:40px}.pb{flex:1;min-width:0}.ph2{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}.who2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;font-size:.9375rem}.who2 b{font-weight:700}.who2 small{color:#71767b;font-size:.875rem}.when{flex:none;font-size:.8125rem;color:#71767b;text-decoration:none}.when:hover{text-decoration:underline}
 .txt{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}.txt a{color:#1d9bf0;text-decoration:none}.txt a:hover{text-decoration:underline}.pic{display:block;max-width:100%;max-height:520px;margin-top:.65rem;border:1px solid #2f3336;border-radius:1rem;object-fit:cover}
-.bar{margin-top:.5rem;display:flex}.like,.repost{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .15s,background .15s}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor;animation:heart .34s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default}.repost:hover,.repost.on{color:#00ba7c;background:rgba(0,186,124,.1)}
+.bar{margin-top:.5rem;display:flex}.like,.repost{position:relative;display:inline-flex;align-items:center;gap:.3rem;min-width:44px;height:34px;padding:0;margin-left:-.35rem;border:0;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .18s ease,transform .15s ease}.like:active,.repost:active{transform:scale(.88)}
+.like .ic,.repost .ic{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;transition:background .2s ease}
+.like svg,.repost svg{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.like:hover svg,.repost:hover svg{transform:scale(1.12)}
+.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880}.like:hover .ic,.like.on .ic{background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor}.like.on.pop svg{animation:heart .4s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default;transform:none}.repost:hover{color:#00ba7c}.repost:hover .ic,.repost.on .ic{background:rgba(0,186,124,.1)}.repost.on.pop svg{animation:repost .45s ease}.n{display:inline-block;transition:transform .2s ease}
+@keyframes countBump{0%{transform:scale(1)}45%{transform:scale(1.35)}100%{transform:scale(1)}}
+.n.bump{animation:countBump .32s ease}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes repost{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sc,.post,.like.on svg,.head>*,#mbtn,.stat b.tick{animation:none}.btn,.like,.tabs a,.sc{transition:none}.btn:active{transform:none}}
 .none{margin:0;padding:2.2rem 1rem;text-align:center;color:#71767b;font-size:.9375rem}.more{display:block;padding:1rem;text-align:center;color:#1d9bf0;text-decoration:none;font-weight:600}.more:hover{background:rgba(255,255,255,.03)}
 .post .av.ph{font-size:1rem}

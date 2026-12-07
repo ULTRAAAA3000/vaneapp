@@ -30,14 +30,15 @@
     .txt{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}
     .pic{display:block;max-width:100%;max-height:520px;margin-top:.65rem;border:1px solid #2f3336;border-radius:1rem;object-fit:cover}
     .bar{margin-top:.5rem}
-    .like,.cbtn,.repost{position:relative;display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .2s,background .2s,transform .18s cubic-bezier(.34,1.56,.64,1);-webkit-tap-highlight-color:transparent}
+    .like,.cbtn,.repost{position:relative;display:inline-flex;align-items:center;gap:.3rem;min-width:44px;height:34px;padding:0;margin-left:-.35rem;border:0;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .2s,transform .18s cubic-bezier(.34,1.56,.64,1);-webkit-tap-highlight-color:transparent}
     .like:active,.cbtn:active,.repost:active{transform:scale(.92)}
+    .ic{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;transition:background .2s ease}
     .like svg,.cbtn svg,.repost svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;transition:transform .3s cubic-bezier(.34,1.56,.64,1),fill .2s}
-    .like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor}.like.on.pop svg{animation:heart .34s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default}
-    .cbtn:hover,.cbtn.on{color:#1d9bf0;background:rgba(29,155,240,.1)}.cbtn.on svg{fill:rgba(29,155,240,.18)}.cbtn.on.pop svg{animation:bubble .42s cubic-bezier(.34,1.56,.64,1)}
-    .repost:hover,.repost.on{color:#00ba7c;background:rgba(0,186,124,.1)}.repost:hover svg{transform:rotate(-12deg)}.repost.on{font-weight:600}
+    .like:hover{color:#f91880}.like:hover .ic{background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on .ic{background:rgba(249,24,128,.1)}.like.on svg{fill:currentColor}.like.on.pop svg{animation:heart .34s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default}
+    .cbtn:hover{color:#1d9bf0}.cbtn:hover .ic,.cbtn.on .ic{background:rgba(29,155,240,.1)}.cbtn.on{color:#1d9bf0}.cbtn.on svg{fill:rgba(29,155,240,.18)}.cbtn.on.pop svg{animation:bubble .42s cubic-bezier(.34,1.56,.64,1)}
+    .repost:hover{color:#00ba7c}.repost:hover .ic,.repost.on .ic{background:rgba(0,186,124,.1)}.repost.on{color:#00ba7c;font-weight:600}.repost:hover svg{transform:rotate(-12deg)}
     .repost.burst svg{animation:spin .6s cubic-bezier(.34,1.3,.64,1)}
-    .repost.burst::after{content:"";position:absolute;left:.6rem;top:50%;width:17px;height:17px;margin:-8.5px 0 0;border:2px solid #00ba7c;border-radius:50%;pointer-events:none;animation:ring .55s ease-out forwards}
+    .repost.burst .ic::after{content:"";position:absolute;inset:0;border:2px solid #00ba7c;border-radius:50%;pointer-events:none;animation:ring .55s ease-out forwards}
     .n{display:inline-block;min-width:.6em;font-variant-numeric:tabular-nums}.n.roll-up{animation:rollUp .32s cubic-bezier(.16,1,.3,1)}.n.roll-down{animation:rollDown .32s cubic-bezier(.16,1,.3,1)}
     @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     @keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
@@ -110,6 +111,6 @@
   </div>
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
-  <script src="/assets/feed.js?v=5bf5b86acb"></script>
+  <script src="/assets/feed.js?v=612c4c6b40"></script>
 </body>
 </html>
