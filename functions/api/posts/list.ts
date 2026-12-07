@@ -2,6 +2,8 @@
  * GET /api/posts?view=upcoming|history     (default: upcoming)
  *   upcoming → scheduled + processing, soonest first
  *   history  → sent + failed + cancelled, newest first
+ *   finished → sent + failed only, newest first by the time it went out (the dashboard's results cards: cancelled posts, including the ones
+ *              scheduled for later, must not push the delivered ones out of the page). Dashboard only: /api/v1 does not offer it.
  *   &limit=N → how many rows to return (a row is one post on one channel): 200 by default, at most 1000
  * The answer carries `total`: how many rows match, so a client can tell when the list is cut and ask for more.
  */
@@ -71,14 +73,16 @@ const PAGE_ROWS = 200;
 const MAX_ROWS = 1000;
 
 /** The list for one user. Shared by the dashboard route and `GET /api/v1/posts`. */
-export async function listPostsForUser(env: Env, userId: string, view: string, limit?: number): Promise<Response> {
-  if (view !== 'upcoming' && view !== 'history') return fail(400, 'view must be "upcoming" or "history"');
+export async function listPostsForUser(env: Env, userId: string, view: string, limit?: number, dashboard = false): Promise<Response> {
+  if (view !== 'upcoming' && view !== 'history' && !(dashboard && view === 'finished')) return fail(400, 'view must be "upcoming" or "history"');
   const rows = Number.isFinite(limit) && (limit as number) >= 1 ? Math.min(Math.floor(limit as number), MAX_ROWS) : PAGE_ROWS;
 
   const [statuses, order] =
     view === 'upcoming'
       ? ["'scheduled','processing'", 'p.scheduled_at ASC']
-      : ["'sent','failed','cancelled'", 'p.scheduled_at DESC'];
+      : view === 'finished'
+        ? ["'sent','failed'", 'COALESCE(p.sent_at, p.scheduled_at) DESC']
+        : ["'sent','failed','cancelled'", 'p.scheduled_at DESC'];
 
   // `statuses` and `order` are fixed literals chosen above, never request input.
   const { results } = await env.DB
@@ -112,5 +116,5 @@ export const handleListPosts: PagesFunction<Env> = async ({ request, env }) => {
   if (!auth.ok) return auth.response;
   const q = new URL(request.url).searchParams;
   const limit = q.get('limit');
-  return listPostsForUser(env, auth.userId, q.get('view') ?? 'upcoming', limit === null ? undefined : Number(limit));
+  return listPostsForUser(env, auth.userId, q.get('view') ?? 'upcoming', limit === null ? undefined : Number(limit), true);
 };
