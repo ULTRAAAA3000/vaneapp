@@ -14,8 +14,9 @@
     selectionTouched: false,
     upcoming: [],
     history: [],
-    limit: { upcoming: 200, history: 200 },   // rows asked for per list (one row = one post on one channel); "Show more" raises it
-    total: { upcoming: 0, history: 0 },       // rows that exist: when more than the list holds, the list says it is cut
+    finished: [],     // sent + failed only: what the results cards count (the history list also holds cancelled posts that can fill its 200 rows)
+    limit: { upcoming: 200, history: 200, finished: 200 },   // rows asked for per list (one row = one post on one channel); "Show more" raises it
+    total: { upcoming: 0, history: 0, finished: 0 },       // rows that exist: when more than the list holds, the list says it is cut
     tab: 'upcoming',
     armed: {},          // two-step confirm state: key → timeout id
     submitting: false,
@@ -246,7 +247,7 @@
 
     initQuick();
     var restored = restoreDraft();
-    await Promise.all([loadChannels(), loadPosts('upcoming'), loadPosts('history'), loadApi()]);
+    await Promise.all([loadChannels(), loadPosts('upcoming'), loadPosts('history'), loadPosts('finished'), loadApi()]);
     setTab('upcoming');
     renderAll();
     if (restored) Vane.toast('info', 'Your unsent draft is back.');
@@ -284,7 +285,7 @@
   }
   // changes whenever a post appears, disappears or moves to another state / time
   function postsSig() {
-    return [S.upcoming, S.history].map(function (list) {
+    return [S.upcoming, S.history, S.finished].map(function (list) {
       return list.map(function (p) { return p.id + ':' + p.status + ':' + p.attempts + ':' + p.scheduledAt; }).join('|');
     }).join('#');
   }
@@ -293,13 +294,14 @@
     if (S.refreshing || S.submitting) return;
     S.refreshing = true;
     var rev = S.rev, before = postsSig();
-    var rs = await Promise.all([Vane.api('GET', '/api/posts?view=upcoming&limit=' + S.limit.upcoming), Vane.api('GET', '/api/posts?view=history&limit=' + S.limit.history)]);
+    var rs = await Promise.all([Vane.api('GET', '/api/posts?view=upcoming&limit=' + S.limit.upcoming), Vane.api('GET', '/api/posts?view=history&limit=' + S.limit.history), Vane.api('GET', '/api/posts?view=finished&limit=' + S.limit.finished)]);
     S.refreshing = false;
-    if (!rs[0].ok || !rs[1].ok) return;   // offline or a server hiccup: keep what is on screen, retry next tick
+    if (!rs[0].ok || !rs[1].ok || !rs[2].ok) return;   // offline or a server hiccup: keep what is on screen, retry next tick
     if (rev !== S.rev) return;            // the user's own action reloaded the lists meanwhile: this answer is stale
     S.rev++;
     S.upcoming = rs[0].data.posts;
     S.history = rs[1].data.posts;
+    S.finished = rs[2].data.posts;
     var totalBefore = S.total.upcoming + ':' + S.total.history;
     S.total.upcoming = typeof rs[0].data.total === 'number' ? rs[0].data.total : S.upcoming.length;
     S.total.history = typeof rs[1].data.total === 'number' ? rs[1].data.total : S.history.length;
@@ -333,12 +335,12 @@
     }
     // everything below is derived from the same two lists: hashtag memory and the Insights card
     if (tags) tags.setPosts(S.history.concat(S.upcoming));
-    var ins = Vane.renderInsights($('insights'), S.history, S.upcoming, {
+    var ins = Vane.renderInsights($('insights'), S.finished, S.upcoming, {
       limit: 200,                                   // the server returns at most 200 posts per list
       netIcon: netIcon,
       onTag: function (t) { tags.insert(t); }
     });
-    Vane.renderLiveCard($('liveCard'), S.history, { limit: 200 });
+    Vane.renderLiveCard($('liveCard'), S.finished, { limit: 200 });
     var pill = $('streakPill');
     pill.textContent = '🔥 ' + ins.streak + ' days in a row';
     pill.classList.toggle('hidden', ins.streak < 2);
@@ -430,7 +432,7 @@
       var n = d.data.deletedScheduledPosts || 0;
       Vane.toast('ok', n ? 'Channel removed. ' + n + ' scheduled post' + (n > 1 ? 's were' : ' was') + ' cancelled.' : 'Channel removed.');
       S.selected.delete(id);
-      await Promise.all([loadChannels(), loadPosts('upcoming'), loadPosts('history')]);
+      await Promise.all([loadChannels(), loadPosts('upcoming'), loadPosts('history'), loadPosts('finished')]);
       renderAll();
     }
   });
@@ -1617,7 +1619,7 @@
     var results = await Promise.all(targets.map(function (p) { return Vane.api('DELETE', '/api/posts/' + encodeURIComponent(p.id)); }));
     var failed = results.filter(function (r) { return !r.ok; });
     if (failed.length) Vane.toast('err', failed[0].error); else Vane.toast('ok', 'Post cancelled.');
-    await Promise.all([loadPosts('upcoming'), loadPosts('history')]);
+    await Promise.all([loadPosts('upcoming'), loadPosts('history'), loadPosts('finished')]);
     renderAll();
   });
 
