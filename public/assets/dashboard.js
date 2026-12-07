@@ -485,7 +485,7 @@
   // The server does the proving (see functions/api/lib/tglink.ts); this panel only polls /api/channels/quick/detected.
   var Q_IDLE_MS = 10 * 60 * 1000;     // stop polling after ten quiet minutes; "Check again" starts it once more
   var Q = qBlank();
-  function qBlank() { return { linked: false, account: '', linkedAt: 0, relinkFrom: 0, url: '', urlExp: 0, linkRetryAt: 0, linking: false, addUrl: '', channels: [], timer: null, polling: false, until: 0, paused: false, busy: '' }; }
+  function qBlank() { return { linked: false, account: '', linkedAt: 0, relinkFrom: 0, url: '', urlExp: 0, linkRetryAt: 0, linking: false, addUrl: '', channels: [], timer: null, polling: false, until: 0, paused: false, busy: '', failed: 0, pollErr: false }; }
 
   function qStop() { clearInterval(Q.timer); Q.timer = null; }
   function qPause() { qStop(); }
@@ -536,7 +536,16 @@
     Q.polling = true;
     var r = await Vane.api('GET', '/api/channels/quick/detected');
     Q.polling = false;
-    if (!r.ok) { if (r.status === 503) qStop(); return; }               // 503: not available here; anything else: the next poll tries again
+    if (!r.ok) {
+      // 503: not available here, stop asking; anything else: the next poll tries again. Either way the person who waits is told why nothing happens,
+      // and the step 1 link is still fetched (it does not depend on this answer), so "Open Telegram" never stays grey with no explanation
+      if (r.status === 503) qStop();
+      if (r.status === 503 || ++Q.failed >= 2) { Q.pollErr = true; showErr($('qErr'), null, r.error); }
+      if (!Q.linked) qEnsureLink(false);
+      return;
+    }
+    Q.failed = 0;
+    if (Q.pollErr) { Q.pollErr = false; hideErr($('qErr')); }
     var d = r.data, was = Q.linked, had = Q.channels.length;
     // after "Use a different account" the old link still exists until the new Start arrives: only a newer link counts
     var fresh = !Q.relinkFrom || (d.account && d.account.linkedAt > Q.relinkFrom);
