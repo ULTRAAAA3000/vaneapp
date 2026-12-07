@@ -116,10 +116,16 @@ npx wrangler pages secret put GSC_SITE_URL        --project-name=vaneapp   # sc-
 | | Quick Connect | Custom bot |
 |---|---|---|
 | Whose bot | shared `@VanePublishBot` | the user's own (from @BotFather) |
-| User does | add the bot as admin, enter `@channel`, post a one-time code in it | create a bot, paste its token |
+| User does | press **Start** in the bot once, then pick the channel in Telegram's own list (the bot joins as admin); nothing is typed or posted | create a bot, paste its token |
 | Stored per channel | only the chat id (encrypted); **no token** | token + chat id (AES-256-GCM) |
 
-**Why the one-time code?** The shared bot is an admin in many channels, so "the bot can post there" says nothing about who owns the channel. Only an admin can post the code, and the bot sees it through the webhook, so ownership is proven before the channel is connected.
+**How Quick Connect proves the channel is yours.** The shared bot is an admin in many channels, so "the bot can post there" says nothing about who owns the channel. Instead:
+
+1. The dashboard shows a `t.me/<bot>?start=<one-time code>` link. Pressing **Start** sends `/start <code>` to the webhook, which ties that Telegram account to the Vane account (`telegram_accounts`).
+2. *Choose a channel* opens `t.me/<bot>?startchannel&admin=post_messages`: Telegram's own channel picker with the bot added as an administrator who may post.
+3. Telegram sends the bot a `my_chat_member` update that says **who** added it. If that person is the linked account **and** an administrator of the chat (checked with `getChatMember`), the chat is stored as verified for that Vane user and appears in the dashboard (`GET /api/channels/quick/detected`). *Connect* then creates the channel, after checking the bot's rights once more.
+
+Code: `functions/api/lib/tglink.ts`, `functions/api/telegram/webhook.ts`, `functions/api/channels/quicklink.ts`. The older proof (the user posts `VANE-XXXXXXXX` in the channel) is still accepted by the webhook. **After updating, run `npm run db:migrate:telegram-link` and `npm run telegram:webhook set` again**: Telegram only sends the update types listed at `setWebhook`, and `my_chat_member` is new. `npm run telegram:webhook info` shows `allowed_updates` and the last delivery error, which is the first thing to look at when the bot "does not see" anything.
 
 ## Bluesky connection
 

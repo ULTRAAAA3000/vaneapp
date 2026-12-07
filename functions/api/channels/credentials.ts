@@ -74,3 +74,17 @@ export async function findDuplicateTelegramChannel(
   }
   return null;
 }
+
+/** The chats this user already has connected (either method), as one set: for listing channels that are still free to connect. */
+export async function connectedTelegramChatIds(db: D1Database, encryptionKey: string | undefined, userId: string): Promise<Set<string>> {
+  const { results } = await db
+    .prepare(`SELECT credentials FROM channels WHERE user_id = ?1 AND type = 'telegram' LIMIT 200`)
+    .bind(userId)
+    .all<{ credentials: string }>();
+  const out = new Set<string>();
+  for (const row of results) {
+    const id = await readTelegramChatId(row.credentials, encryptionKey);
+    if (id) out.add(id);
+  }
+  return out;
+}

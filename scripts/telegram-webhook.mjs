@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Registers (or inspects / removes) the webhook of the shared Vane bot, so Quick Connect can see the
- * one-time code a user posts in their channel.
+ * Registers (or inspects / removes) the webhook of the shared Vane bot, so Quick Connect can see that a person pressed Start in the
+ * bot (`message`) and that the bot was added to their channel (`my_chat_member`); `channel_post` keeps the older one-time-code proof working.
+ * Run `set` again after an update: Telegram only sends the update types listed here.
  *
  *   SYSTEM_BOT_TOKEN=123:ABC TELEGRAM_WEBHOOK_SECRET=<same secret as on Pages> \
  *   APP_URL=https://vaneapp.dev  node scripts/telegram-webhook.mjs set
@@ -43,7 +44,7 @@ try {
     await call('setWebhook', {
       url: `${appUrl}/api/telegram/webhook`,
       secret_token: secret,
-      allowed_updates: ['channel_post', 'message'],
+      allowed_updates: ['message', 'my_chat_member', 'channel_post'],
       drop_pending_updates: true,
     });
     console.log(`Webhook set: ${appUrl}/api/telegram/webhook`);
