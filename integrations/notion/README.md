@@ -32,3 +32,13 @@ A database with `Post text` (text), `Channels` (multi-select), `Publish at` (dat
 ## Disconnect
 
 Revoke the key "Notion connector" in the Vane dashboard (API keys), or remove the connection in Notion.
+
+## For the Notion Marketplace listing
+
+Everything about submitting Vane to Notion's catalog (where, the texts to paste, the test script for the reviewer, the answers about security and data) is in [`documentation/NOTION_LISTING.md`](../../documentation/NOTION_LISTING.md). This folder holds the files for the form:
+
+- `icon-512.png`, `icon-1024.png`: the Vane app tile as a square icon;
+- `screenshots/01-notion-setup-page.png`: the Notion card on https://vaneapp.dev/integrations;
+- `screenshots/02-sign-in-and-allow.png`: the page a Notion user sees when connecting, "Connect Notion to Vane".
+
+The whole connection (discovery, registration, sign-in, tokens, MCP tools, refresh, revoking) is checked by `scripts/notion-preflight-unit.mjs`.
