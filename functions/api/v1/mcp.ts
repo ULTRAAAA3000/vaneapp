@@ -6,6 +6,7 @@
  * Tools (AUTOMATION_INTEGRATIONS.md §5):
  *   vane_list_channels   my connected channels
  *   vane_create_post     text, channels, scheduled_at (+ optional media_url)
+ *   vane_cancel_post     a scheduled post, on some or all of its channels (a preview until confirm: true)
  *
  * It adds no logic of its own: every tool call is run through the very same handlers as the public REST API
  * (/api/v1/channels and /api/v1/posts), so the key check, the rate limit, the plan quota, the 402 and
@@ -14,10 +15,11 @@
 import { forcedKeyOf, forceKeyId, requireApiKey } from '../lib/apikeys';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
-import { json, isRecord, methodNotAllowed } from '../lib/http';
+import { json, isRecord, methodNotAllowed, UUID_RE } from '../lib/http';
 import { sha256Hex } from '../lib/session';
 import { onRequestGet as listChannels } from './channels/index';
 import { onRequestGet as listPosts, onRequestPost as createPost } from './posts/index';
+import { onRequestDelete as cancelPost } from './posts/[id]';
 import { authOf, markMcpClient, markMcpInternal, recordMcpCall, rememberAuth } from '../lib/integrations';
 import { mcpLine, plural, recordAgentEvent, refusal, utc } from '../lib/agentlog';
 import { suggestSlots, voiceBlock } from '../lib/aiplus';
@@ -71,6 +73,26 @@ const TOOLS = [
         media_url: { type: 'string', description: 'Optional https URL of one image to attach.' },
       },
       required: ['text', 'channels'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'vane_cancel_post',
+    title: 'Cancel a scheduled post',
+    annotations: { title: 'Cancel a scheduled post', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    description: 'Cancels a scheduled post on some or all of the channels it was scheduled to, so it still goes out on the others. The post is named by the group id that vane_list_posts shows. Without confirm: true it only previews what would be cancelled and what would stay. Only a post that is still scheduled can be cancelled: one that was already sent is not removed from its network.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        group_id: { type: 'string', description: 'The group id of the post, from vane_list_posts (upcoming).' },
+        channels: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Where to cancel it: channel ids, channel names or platform names (e.g. "devto"). Omitted: every channel the post is still scheduled to.',
+        },
+        confirm: { type: 'boolean', description: 'true = cancel now. false or omitted = preview only, nothing changes.' },
+      },
+      required: ['group_id'],
       additionalProperties: false,
     },
   },
@@ -236,7 +258,7 @@ async function logTool(env: Env, request: Request, tool: string, r: ToolResult):
 }
 
 /** Runs a REST handler in-process, with the caller's own Authorization header. */
-async function callApi(env: Env, request: Request, handler: PagesFunction<Env>, method: 'GET' | 'POST', path: string, body?: unknown, extra: HeadersInit = {}): Promise<{ status: number; data: any }> {
+async function callApi(env: Env, request: Request, handler: PagesFunction<Env, any>, method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, extra: HeadersInit = {}, params: Record<string, string> = {}): Promise<{ status: number; data: any }> {
   const headers = new Headers(extra);
   const auth = request.headers.get('authorization');
   if (auth) headers.set('authorization', auth);
@@ -246,7 +268,7 @@ async function callApi(env: Env, request: Request, handler: PagesFunction<Env>, 
   // Tells the key check this is Claude's MCP call (attributed to it, and counted once as the tool call, not once per inner request).
   markMcpInternal(inner, request);
   if (forced) forceKeyId(inner, forced);
-  const res = await handler({ request: inner, env, params: {}, data: {}, waitUntil: () => {}, next: async () => new Response(null, { status: 404 }), functionPath: path } as unknown as Ctx);
+  const res = await handler({ request: inner, env, params, data: {}, waitUntil: () => {}, next: async () => new Response(null, { status: 404 }), functionPath: path } as unknown as Ctx);
   let data: any = null;
   try { data = await res.json(); } catch { /* not JSON */ }
   return { status: res.status, data };
@@ -304,7 +326,7 @@ async function toolListPosts(env: Env, request: Request, args: Record<string, un
   for (const p of posts) groups.set(p.groupId, [...(groups.get(p.groupId) ?? []), p]);
   const lines = [...groups.values()].slice(0, 20).map((g) => {
     const where = g.map((p) => `${p.channelName} (${p.platform}${view === 'history' ? ', ' + p.status + (p.error ? ': ' + SHORT(p.error, 120) : '') + (p.url ? ', ' + p.url : '') : ''})`).join('; ');
-    return `- ${new Date(g[0].scheduledAt * 1000).toISOString()} · ${where} · "${SHORT(g[0].content.replace(/\s+/g, ' '), 140)}"`;
+    return `- ${new Date(g[0].scheduledAt * 1000).toISOString()} · ${where} · "${SHORT(g[0].content.replace(/\s+/g, ' '), 140)}"${view === 'upcoming' ? ` · group=${g[0].groupId}` : ''}`;
   });
   return text(lines.join('\n') + (groups.size > 20 ? `\n… and ${groups.size - 20} more.` : ''));
 }
@@ -346,6 +368,67 @@ async function toolCreatePost(env: Env, request: Request, args: Record<string, u
   const names = chans.filter((c) => ids.includes(c.id)).map((c) => `${c.name} (${c.platform})`).join(', ');
   const when = new Date(r.data.scheduledAt * 1000).toISOString();
   return text(`${r.data.test ? 'TEST MODE (nothing was saved or posted): ' : ''}${postNow ? 'Sending now (it goes out within about a minute)' : `Scheduled for ${when}`} on ${names}. Group id: ${r.data.groupId}.`);
+}
+
+/**
+ * Cancels a scheduled post on some of its channels (or all of them). The posts of one group are separate rows, one per channel, so the
+ * REST cancel (DELETE /api/v1/posts/:id) is run once for each row asked for and the rest of the group is left alone. Nothing changes
+ * until confirm is true: the first call answers with what would be cancelled and what would stay.
+ */
+async function toolCancelPost(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {
+  const groupId = typeof args.group_id === 'string' ? args.group_id.trim() : '';
+  if (!UUID_RE.test(groupId)) { note(request, '', false, 'refused: group_id is required'); return text('group_id is required: the group id of a scheduled post, as vane_list_posts (upcoming) shows it.', true); }
+  if (args.channels !== undefined && (!Array.isArray(args.channels) || args.channels.some((c) => typeof c !== 'string'))) { note(request, '', false, 'refused: channels is not a list'); return text('channels must be a list of channel ids, names or platform names.', true); }
+  const wanted = (Array.isArray(args.channels) ? (args.channels as string[]) : []).filter((c) => c.trim());
+  const confirm = args.confirm === true;
+
+  const list = await callApi(env, request, listPosts, 'GET', '/api/v1/posts?view=upcoming');
+  if (list.status !== 200) { note(request, '', false, refusal(list.status, list.data)); return apiProblem(list.status, list.data); }
+  type Row = { id: string; groupId: string; channelId: string; channelName: string; platform: string; status: string };
+  const group: Row[] = (list.data.posts ?? []).filter((p: Row) => p.groupId === groupId);
+  const open = group.filter((p) => p.status === 'scheduled');
+  const label = (p: Row): string => `${p.channelName} (${p.platform})`;
+  if (!open.length) {
+    note(request, '', false, group.length ? 'refused: already being sent' : 'refused: no scheduled post');
+    return text(group.length
+      ? 'That post is already being sent, so it can no longer be cancelled.'
+      : 'No scheduled post has that group id. It may already be sent, failed or cancelled (vane_list_posts with view "history" shows those).', true);
+  }
+
+  let targets = open;
+  if (wanted.length) {
+    const chans: Channel[] = [...new Map(open.map((p) => [p.channelId, { id: p.channelId, platform: p.platform, name: p.channelName, isActive: true }])).values()];
+    const { ids, missing } = resolveChannels(wanted, chans);
+    if (missing.length) {
+      note(request, plural(wanted.length, 'channel'), false, `refused: ${plural(missing.length, 'channel')} not in the post`);
+      return text(`This post is not scheduled on: ${missing.join(', ')}. It is scheduled on: ${open.map(label).join(', ')}.`, true);
+    }
+    targets = open.filter((p) => ids.includes(p.channelId));
+  }
+  const staying = group.filter((p) => !targets.includes(p));
+  const stays = staying.length ? `It stays scheduled on ${staying.map(label).join(', ')}.` : '';
+  const counts = `${targets.length} of ${plural(group.length, 'channel')}`;
+
+  if (!confirm) {
+    note(request, counts, true, 'preview, nothing cancelled');
+    return text(`Preview, nothing was cancelled. Cancelling would remove the post from ${targets.map(label).join(', ')}. ${stays} Send the same call with confirm: true to cancel.`.replace(/\s{2,}/g, ' '));
+  }
+
+  const done: Row[] = [];
+  const failed: string[] = [];
+  let simulated = false;
+  for (const p of targets) {
+    const r = await callApi(env, request, cancelPost, 'DELETE', `/api/v1/posts/${p.id}`, undefined, {}, { id: p.id });
+    if (r.status === 200) { done.push(p); if (r.data?.test) simulated = true; }
+    else failed.push(`${label(p)}: ${r.data?.error ?? 'unexpected answer (' + r.status + ')'}`);
+  }
+  note(request, counts, !failed.length, `${simulated ? 'TEST MODE, nothing cancelled · ' : ''}cancelled on ${done.length} of ${targets.length}${failed.length ? `, ${failed.length} could not be` : ''}`);
+  const parts = [
+    done.length ? `${simulated ? 'TEST MODE (nothing was changed): would have cancelled' : 'Cancelled'} on ${done.map(label).join(', ')}.` : '',
+    failed.length ? `Could not cancel on ${failed.join('; ')}.` : '',
+    stays,
+  ].filter(Boolean);
+  return text(parts.join(' '), !done.length);
 }
 
 const clampInt = (v: unknown, lo: number, hi: number, dflt: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt);
@@ -475,7 +558,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: 'vane', version: '1.0.0' },
-        instructions: 'Vane schedules and publishes social posts for the signed-in user. vane_list_channels returns the connected channels, vane_create_post schedules a post to them (post_now: true sends it within about a minute) and vane_list_posts returns what is scheduled or was sent. Nothing is posted unless a tool call asks for it.' + (paid ? ' This account is on a paid plan, so vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (up to 14 posts in one call, with a dry_run preview) are available too.' : ''),
+        instructions: 'Vane schedules and publishes social posts for the signed-in user. vane_list_channels returns the connected channels, vane_create_post schedules a post to them (post_now: true sends it within about a minute) vane_list_posts returns what is scheduled or was sent and vane_cancel_post cancels a scheduled post on some or all of its channels (a preview until confirm: true). Nothing is posted or cancelled unless a tool call asks for it.' + (paid ? ' This account is on a paid plan, so vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (up to 14 posts in one call, with a dry_run preview) are available too.' : ''),
       });
     }
     case 'ping': return rpcResult(id, {});
@@ -498,6 +581,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_list_channels') return finish('vane_list_channels', await toolListChannels(env, request));
       if (p.name === 'vane_list_posts') return finish('vane_list_posts', await toolListPosts(env, request, args));
       if (p.name === 'vane_create_post') return finish('vane_create_post', await toolCreatePost(env, request, args));
+      if (p.name === 'vane_cancel_post') return finish('vane_cancel_post', await toolCancelPost(env, request, args));
       if (typeof p.name === 'string' && PRO_TOOL_NAMES.has(p.name)) {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish(p.name, text(PAID_ONLY, true)); }
         if (p.name === 'vane_analyze_performance') return finish(p.name, await toolAnalyze(env, request, args));

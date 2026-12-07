@@ -63,15 +63,15 @@ const tools = async (u) => (await rpc(u, 'tools/list')).body.result.tools;
 const call = async (u, name, args = {}) => (await rpc(u, 'tools/call', { name, arguments: args })).body;
 const txt = (b) => (b.result?.content ?? []).map((c) => c.text).join('\n');
 
-const WRITE = new Set(['vane_create_post', 'vane_create_series']);
+const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series']);
 const all = await tools('paid');
 
 console.log('\nTool design (review-criteria: "Design tools that pass review")');
 {
-  check('all seven tools are listed for a paid account, three for the Free Trial', all.length === 7 && (await tools('free')).length === 3);
+  check('all eight tools are listed for a paid account, four for the Free Trial', all.length === 8 && (await tools('free')).length === 4);
   check('every tool has a title, at the top level and in its annotations', all.every((t) => typeof t.title === 'string' && t.title.length > 2 && t.annotations?.title === t.title), all.filter((t) => !t.title).map((t) => t.name).join());
   check('every read tool says readOnlyHint: true and no write tool does', all.every((t) => (WRITE.has(t.name) ? t.annotations.readOnlyHint === false : t.annotations.readOnlyHint === true)));
-  check('every tool that writes (and publishes) says destructiveHint: true, so Claude always asks first', all.filter((t) => WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === true) && all.filter((t) => !WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === false));
+  check('every tool that writes (publishes or cancels) says destructiveHint: true, so Claude always asks first', all.filter((t) => WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === true) && all.filter((t) => !WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === false));
   check('reads and writes are separate tools (no tool both reads and writes, no catch-all request tool)', all.every((t) => !/api_request|^request$|^fetch$/.test(t.name)) && !all.some((t) => Object.keys(t.inputSchema.properties ?? {}).some((p) => ['method', 'path', 'endpoint', 'query', 'url', 'body'].includes(p))));
   check('names are 64 characters or fewer and plain', all.every((t) => t.name.length <= 64 && /^[a-z][a-z0-9_]*$/.test(t.name)), all.map((t) => t.name.length).join());
   check('every input schema is a closed object', all.every((t) => t.inputSchema.type === 'object' && t.inputSchema.additionalProperties === false));

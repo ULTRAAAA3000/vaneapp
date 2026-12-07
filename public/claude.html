@@ -113,6 +113,7 @@
             <tr><td>vane_list_channels</td><td>Lists your connected channels: id, platform and name.</td><td>Read only</td></tr>
             <tr><td>vane_list_posts</td><td>Lists scheduled posts (soonest first) or your history of sent, failed and cancelled posts (newest first).</td><td>Read only</td></tr>
             <tr><td>vane_create_post</td><td>Schedules a text post, with an optional image, to one or more channels: at a time you give, within about a minute (<code>post_now</code>), or in about two minutes by default.</td><td>Writes, publishes publicly</td></tr>
+            <tr><td>vane_cancel_post</td><td>Cancels a scheduled post on some or all of its channels, so it still goes out on the others (for example keep it on Telegram, cancel it on Dev.to). Without <code>confirm: true</code> it only shows what would be cancelled and what would stay. A post that was already sent is not removed from its network.</td><td>Writes, cancels</td></tr>
             <tr><td>vane_analyze_performance</td><td>Returns facts from your own sent posts and their measured results, with the number of posts behind each pattern. Paid plans.</td><td>Read only</td></tr>
             <tr><td>vane_best_times</td><td>Returns the best free time slots for the coming days from when your posts got the most reactions. Paid plans.</td><td>Read only</td></tr>
             <tr><td>vane_get_voice</td><td>Returns your saved tone of voice: style notes and example posts. Paid plans.</td><td>Read only</td></tr>

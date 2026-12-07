@@ -73,11 +73,11 @@ console.log('\nwho sees which tools');
 {
   const free = (await rpc('free', 'tools/list')).result.tools.map((t) => t.name);
   const paid = (await rpc('paid', 'tools/list')).result.tools.map((t) => t.name);
-  check('the Free Trial sees the three basic tools only', free.join() === 'vane_list_channels,vane_list_posts,vane_create_post');
-  check('a paid plan also sees the four advanced ones', paid.length === 7 && ['vane_analyze_performance', 'vane_best_times', 'vane_get_voice', 'vane_create_series'].every((t) => paid.includes(t)));
-  check('every advanced tool has a title, a schema and read-only hints where they apply', (await rpc('paid', 'tools/list')).result.tools.filter((t) => t.name !== 'vane_create_series' && t.name.startsWith('vane_') && !['vane_create_post'].includes(t.name)).every((t) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object'));
+  check('the Free Trial sees the four basic tools only', free.join() === 'vane_list_channels,vane_list_posts,vane_create_post,vane_cancel_post');
+  check('a paid plan also sees the four advanced ones', paid.length === 8 && ['vane_analyze_performance', 'vane_best_times', 'vane_get_voice', 'vane_create_series'].every((t) => paid.includes(t)));
+  check('every advanced tool has a title, a schema and read-only hints where they apply', (await rpc('paid', 'tools/list')).result.tools.filter((t) => t.name !== 'vane_create_series' && t.name.startsWith('vane_') && !['vane_create_post', 'vane_cancel_post'].includes(t.name)).every((t) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object'));
   const dev = (await rpc('devapi', 'tools/list')).result.tools.map((t) => t.name);
-  check('the Developer API plan (no dashboard) keeps the basic tools', dev.length === 3);
+  check('the Developer API plan (no dashboard) keeps the basic tools', dev.length === 4);
   const r = await call('free', 'vane_best_times');
   check('calling a paid tool by name on the Free Trial is refused, in words the assistant can pass on', r.isError === true && /paid plans/i.test(txt(r)));
   const prompts = (r2) => r2.result.prompts.map((p) => p.name);

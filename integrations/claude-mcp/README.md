@@ -2,7 +2,7 @@
 
 Lets Claude see your Vane channels and schedule posts for you: "post this to Telegram and Bluesky tomorrow at 9:00".
 
-Tools: `vane_list_channels` (read only), `vane_list_posts` (read only, `view`: upcoming or history), `vane_create_post` (`text`, `channels`, `scheduled_at`, optional `media_url`).
+Tools: `vane_list_channels` (read only), `vane_list_posts` (read only, `view`: upcoming or history), `vane_create_post` (`text`, `channels`, `scheduled_at`, optional `media_url`), `vane_cancel_post` (`group_id`, optional `channels`, `confirm`: cancels a scheduled post on some or all of its channels; a preview until `confirm: true`).
 
 Ready-made commands (MCP prompts): `post`, `draft`, `channels`, `upcoming`, `recent`. In Claude press + and choose Vane. For commands that pop up when you type `/`, install the plugin in `integrations/claude-plugin` (commands `/vane:post`, `/vane:draft`, `/vane:channels`, `/vane:upcoming`, `/vane:recent`). `draft` has Claude write the text and schedules only after you approve; it does not use Vane AI credits.
 Posts go through the normal Vane API, so your plan quota applies.
