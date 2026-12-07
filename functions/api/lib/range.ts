@@ -5,6 +5,12 @@ export function daysParam(url: URL, def = 30): number {
   return [1, 7, 14, 30, 90, 180].includes(n) ? n : def;
 }
 
+/** How long after signing up a step of the funnel still counts (days). */
+export function windowParam(url: URL, def = 7): number {
+  const n = Number(url.searchParams.get('window'));
+  return [1, 3, 7, 14, 30].includes(n) ? n : def;
+}
+
 /** ['2026-10-10', …, today] — so charts get a point for days with no data. */
 export function dayLabels(days: number): string[] {
   const out: string[] = [];

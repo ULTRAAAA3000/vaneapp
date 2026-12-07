@@ -3,7 +3,8 @@
  *   { t: 'view', id, sid, vid, path, ref?, utm? }   a page was opened
  *   { t: 'ping', id, vid }                          still here (every ~20 s while the tab is visible, and on leave)
  *
- * Time on page = last ping − first view. Bots, blocked addresses and floods are dropped silently.
+ * Time on page = last ping − first view. Bots (Cloudflare's own probes and browsers included, see lib/trafficfilter.ts), blocked addresses
+ * and floods are dropped silently.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../types';
@@ -11,6 +12,7 @@ import { clientOf, guard, ipHash } from './lib/guard';
 import { crossOriginViolation, isRecord, readJson } from './lib/http';
 import { getSettings } from './lib/settings';
 import { readSessionToken, userIdFromSession } from './lib/session';
+import { isNonHuman } from './lib/trafficfilter';
 
 const done = (): Response => new Response(null, { status: 204 });
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
@@ -50,7 +52,7 @@ function refHost(raw: unknown, ownHost: string): string | null {
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (crossOriginViolation(request)) return done();
   const client = clientOf(request);
-  if (BOT_RE.test(client.ua) || !client.ua || tooMany(client.ip)) return done();
+  if (BOT_RE.test(client.ua) || !client.ua || isNonHuman(client) || tooMany(client.ip)) return done();
   if (!(await getSettings(env)).track_visits) return done();
   if (await guard(env, request, 'track')) return done();
 

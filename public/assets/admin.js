@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -223,16 +223,22 @@
 
   // ── Overview
   VIEWS.overview = function (seq) {
-    call('GET', '/api/admin/overview?days=' + S.days).then(function (r) {
+    call('GET', '/api/admin/overview?days=' + S.days + '&window=' + S.win).then(function (r) {
       if (!alive(seq)) return;
       if (!r.ok) return show(seq, errorBox(r.error));
       var d = r.data, t = d.traffic, u = d.users, rv = d.revenue, c = d.content, sec = d.security.last24h;
       var sent = (c.posts.sent || 0), totalPosts = Object.keys(c.posts).reduce(function (a, k) { return a + c.posts[k]; }, 0);
       var top = d.funnel[0].count || 0;
+      var signed = (d.funnel[2] || {}).count || 0;
       var funnel = d.funnel.map(function (s, i) {
         var prev = i ? d.funnel[i - 1].count : s.count;
-        return hbar(esc(s.label), s.count, top, num(s.count) + (i ? ' · ' + (prev ? pct((s.count / prev) * 100) : '0%') + ' of previous' : ''), i === d.funnel.length - 1 ? '#34d399' : undefined);
+        var right = num(s.count);
+        if (i) right += ' · ' + (prev ? pct((s.count / prev) * 100) : '0%') + ' of previous';
+        if (i > 2) right += ' · ' + (signed ? pct((s.count / signed) * 100) : '0%') + ' of sign-ups' + (s.dropped ? ' · −' + num(s.dropped) : '') + (s.avgHours !== null ? ' · ~' + dur(s.avgHours * 3600) : '');
+        return hbar(esc(s.label), s.count, top, right, i === d.funnel.length - 1 ? '#34d399' : undefined);
       }).join('');
+      var funnelNote = '<p class="mt-3 text-xs text-white/40">Visitors and sign-in views come from the page-view tracker (bots and traffic from Cloudflare itself are left out); the later steps follow the accounts that signed up in this period and count only when the step happened within ' + d.funnelWindowDays + ' d of the sign-up. Each step counts only the accounts that passed the one before. <b class="font-medium text-white/60">−N</b> is how many stopped there, <b class="font-medium text-white/60">~</b> the average time from the sign-up.' +
+        (d.funnelOpen ? ' ' + num(d.funnelOpen) + ' of the sign-ups are still inside their ' + d.funnelWindowDays + '-day window and may yet convert.' : '') + '</p>';
       var html = title('Overview', 'Last ' + d.days + ' days', rangeChips([7, 30, 90], d.days, 'range')) +
         '<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' +
           stat('Users', num(u.total), '+' + num(u.last24h) + ' today · +' + num(u.last7d) + ' this week') +
@@ -249,7 +255,7 @@
           card('Sign-ups per day', bars(d.series.labels, [{ name: 'Sign-ups', color: 'rgba(167,243,208,.9)', values: d.series.signups }])) +
         '</div>' +
         '<div class="mt-4 grid gap-4 lg:grid-cols-5">' +
-          card('Conversion funnel', funnel + '<p class="mt-3 text-xs text-white/40">Visitors and sign-in views come from the page-view tracker; the later steps count users who signed up in this period.</p>', '', 'lg:col-span-3') +
+          card('Conversion funnel', funnel + funnelNote, '<span class="text-xs text-white/40">window</span>' + rangeChips([1, 3, 7, 14, 30], d.funnelWindowDays, 'fwin'), 'lg:col-span-3') +
           card('Where sign-ups come from', table(
             [{ h: 'Source', r: function (x) { return esc(x.source); } }, { h: 'Visitors', cls: 'text-right', r: function (x) { return num(x.visitors); } }, { h: 'Sign-ups', cls: 'text-right', r: function (x) { return num(x.signups); } },
              { h: 'Conv.', cls: 'text-right', r: function (x) { return x.visitors ? pct((x.signups / x.visitors) * 100) : '—'; } }], d.sources, { empty: 'No visits recorded yet.' }), '', 'lg:col-span-2') +
@@ -574,7 +580,7 @@
           '<p class="mt-2 text-xs text-white/40">Button: ' + esc(l.ctaLabel) + ' · order ' + esc(l.sort) + '</p>' +
           '<div class="mt-auto pt-4"><button class="btn btn-ghost btn-sm w-full" type="button" data-act="soc-edit" data-id="' + esc(l.id) + '">Edit</button></div></article>';
       }).join('');
-      show(seq, title('Social links', 'The \"Follow\" section of the landing page. You change the words, the links and the order; the design stays as it is. Public changes appear within a minute.',
+      show(seq, title('Social links', 'The "Follow" section of the landing page. You change the words, the links and the order; the design stays as it is. Public changes appear within a minute.',
         '<button class="btn btn-white btn-sm" type="button" data-act="soc-new"' + (d.links.length >= d.max ? ' disabled' : '') + '>+ Add link</button>') +
         card('Words above the cards',
           '<form id="socSectionForm" novalidate><div class="grid gap-4 sm:grid-cols-2">' +
@@ -649,7 +655,7 @@
       var totalDev = d.devices.reduce(function (a, x) { return a + x.visitors; }, 0) || 1;
       var maxBucket = Math.max.apply(null, d.durationBuckets.map(function (b) { return b.sessions; }).concat([1]));
       var HOURS = Array.from({ length: 24 }, function (_, h) { return (h < 10 ? '0' : '') + h + ':00'; });
-      show(seq, title('Traffic', 'How long people stay and where they go. Times are measured by a heartbeat from the page, bots and blocked addresses are ignored.', rangeChips([7, 14, 30, 90], d.days, 'range')) +
+      show(seq, title('Traffic', 'How long people stay and where they go. Times are measured by a heartbeat from the page; bots, traffic from Cloudflare itself and blocked addresses are ignored.', rangeChips([7, 14, 30, 90], d.days, 'range')) +
         '<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' + stat('Sessions', num(s.sessions)) + stat('Avg time on site', dur(s.avgSessionSeconds), 'per session') + stat('Pages per session', String(s.avgPagesPerSession || 0)) +
           stat('On the site now', num(d.live.length), 'last 2 minutes') + '</div>' +
         '<div class="mt-4 grid gap-4 lg:grid-cols-2">' +
@@ -1497,6 +1503,7 @@
     if (!el) { if (e.target.id === 'drawerBackdrop') closeDrawer(); if (e.target.id === 'modalBackdrop') closeModal(); return; }
     var a = el.dataset.act;
     if (a === 'range') { S.days = Number(el.dataset.days); route(); }
+    else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
     else if (a === 'user') openUser(el.dataset.id);
