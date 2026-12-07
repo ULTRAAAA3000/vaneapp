@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <style>
     *{box-sizing:border-box}html{color-scheme:dark}
-    body{margin:0;min-height:100vh;background:#000 radial-gradient(1100px 650px at 12% -8%,rgba(29,155,240,.10),transparent 60%),radial-gradient(900px 600px at 88% 0%,rgba(0,186,124,.07),transparent 55%),radial-gradient(700px 500px at 50% 100%,rgba(249,24,128,.05),transparent 60%);background-attachment:fixed;color:#e7e9ea;font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
+    body{margin:0;min-height:100vh;background-color:#050506;background-image:radial-gradient(900px 460px at 50% -6%,rgba(255,255,255,.055),transparent 60%),radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.6px);background-size:auto,24px 24px;background-position:center top,0 0;background-repeat:no-repeat,repeat;background-attachment:fixed,fixed;color:#e7e9ea;font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
     a{color:inherit}
     .col{max-width:600px;min-height:100vh;margin:0 auto;background:#0a0a0b;border-left:1px solid #2f3336;border-right:1px solid #2f3336}
     .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.9rem;padding:.65rem 1rem;background:rgba(10,10,11,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -40,7 +40,7 @@
     .repost:hover{color:#00ba7c}.repost:hover .ic,.repost.on .ic{background:rgba(0,186,124,.1)}.repost.on{color:#00ba7c;font-weight:600}.repost:hover svg{transform:rotate(-12deg)}
     .repost.burst svg{animation:spin .6s cubic-bezier(.34,1.3,.64,1)}
     .repost.burst .ic::after{content:"";position:absolute;inset:0;border:2px solid #00ba7c;border-radius:50%;pointer-events:none;animation:ring .55s ease-out forwards}
-    .n{display:inline-block;min-width:1em;font-variant-numeric:tabular-nums}.n.roll-up{animation:rollUp .32s cubic-bezier(.16,1,.3,1)}.n.roll-down{animation:rollDown .32s cubic-bezier(.16,1,.3,1)}
+    .n{display:inline-block;min-width:1em;font-variant-numeric:tabular-nums}.n:empty{display:none}.n.roll-up{animation:rollUp .32s cubic-bezier(.16,1,.3,1)}.n.roll-down{animation:rollDown .32s cubic-bezier(.16,1,.3,1)}
     @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     @keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
     @keyframes bubble{0%{transform:scale(1)}35%{transform:scale(1.28) rotate(-8deg)}70%{transform:scale(.94) rotate(3deg)}100%{transform:scale(1)}}
