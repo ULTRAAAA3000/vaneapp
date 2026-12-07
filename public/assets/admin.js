@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -223,16 +223,22 @@
 
   // ── Overview
   VIEWS.overview = function (seq) {
-    call('GET', '/api/admin/overview?days=' + S.days).then(function (r) {
+    call('GET', '/api/admin/overview?days=' + S.days + '&window=' + S.win).then(function (r) {
       if (!alive(seq)) return;
       if (!r.ok) return show(seq, errorBox(r.error));
       var d = r.data, t = d.traffic, u = d.users, rv = d.revenue, c = d.content, sec = d.security.last24h;
       var sent = (c.posts.sent || 0), totalPosts = Object.keys(c.posts).reduce(function (a, k) { return a + c.posts[k]; }, 0);
       var top = d.funnel[0].count || 0;
+      var signed = (d.funnel[2] || {}).count || 0;
       var funnel = d.funnel.map(function (s, i) {
         var prev = i ? d.funnel[i - 1].count : s.count;
-        return hbar(esc(s.label), s.count, top, num(s.count) + (i ? ' · ' + (prev ? pct((s.count / prev) * 100) : '0%') + ' of previous' : ''), i === d.funnel.length - 1 ? '#34d399' : undefined);
+        var right = num(s.count);
+        if (i) right += ' · ' + (prev ? pct((s.count / prev) * 100) : '0%') + ' of previous';
+        if (i > 2) right += ' · ' + (signed ? pct((s.count / signed) * 100) : '0%') + ' of sign-ups' + (s.dropped ? ' · −' + num(s.dropped) : '') + (s.avgHours !== null ? ' · ~' + dur(s.avgHours * 3600) : '');
+        return hbar(esc(s.label), s.count, top, right, i === d.funnel.length - 1 ? '#34d399' : undefined);
       }).join('');
+      var funnelNote = '<p class="mt-3 text-xs text-white/40">Visitors and sign-in views come from the page-view tracker (bots and traffic from Cloudflare itself are left out); the later steps follow the accounts that signed up in this period and count only when the step happened within ' + d.funnelWindowDays + ' d of the sign-up. Each step counts only the accounts that passed the one before. <b class="font-medium text-white/60">−N</b> is how many stopped there, <b class="font-medium text-white/60">~</b> the average time from the sign-up.' +
+        (d.funnelOpen ? ' ' + num(d.funnelOpen) + ' of the sign-ups are still inside their ' + d.funnelWindowDays + '-day window and may yet convert.' : '') + '</p>';
       var html = title('Overview', 'Last ' + d.days + ' days', rangeChips([7, 30, 90], d.days, 'range')) +
         '<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' +
           stat('Users', num(u.total), '+' + num(u.last24h) + ' today · +' + num(u.last7d) + ' this week') +
@@ -249,7 +255,7 @@
           card('Sign-ups per day', bars(d.series.labels, [{ name: 'Sign-ups', color: 'rgba(167,243,208,.9)', values: d.series.signups }])) +
         '</div>' +
         '<div class="mt-4 grid gap-4 lg:grid-cols-5">' +
-          card('Conversion funnel', funnel + '<p class="mt-3 text-xs text-white/40">Visitors and sign-in views come from the page-view tracker; the later steps count users who signed up in this period.</p>', '', 'lg:col-span-3') +
+          card('Conversion funnel', funnel + funnelNote, '<span class="text-xs text-white/40">window</span>' + rangeChips([1, 3, 7, 14, 30], d.funnelWindowDays, 'fwin'), 'lg:col-span-3') +
           card('Where sign-ups come from', table(
             [{ h: 'Source', r: function (x) { return esc(x.source); } }, { h: 'Visitors', cls: 'text-right', r: function (x) { return num(x.visitors); } }, { h: 'Sign-ups', cls: 'text-right', r: function (x) { return num(x.signups); } },
              { h: 'Conv.', cls: 'text-right', r: function (x) { return x.visitors ? pct((x.signups / x.visitors) * 100) : '—'; } }], d.sources, { empty: 'No visits recorded yet.' }), '', 'lg:col-span-2') +
@@ -305,6 +311,17 @@
       (us.overage.posts ? '<p class="mt-1 text-xs text-amber-300">' + num(us.overage.posts) + ' extra posts · $' + esc(String(us.overage.costUsd)) + '</p>' : '');
   }
   // The extra API posts of one account: what the plan allows, what is added, until when, and the form to change it.
+  /* What the person picked on the question after sign-up. "Reset" makes the dashboard ask them again on their next visit. */
+  function interestsBox(u, i) {
+    i = i || {};
+    var state = !i.asked ? '<span class="text-white/55">Not asked yet. They get the question on their next visit.</span>'
+      : i.skipped ? '<span class="text-white/55">Skipped the question.</span>'
+      : i.topics.map(function (t) { return tag(t.label); }).join(' ');
+    return '<div class="glass-d mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm"><div class="flex flex-wrap gap-2">' + state + '</div>' +
+      (i.asked ? '<button class="btn btn-white btn-sm" type="button" data-act="reset-interests" data-id="' + esc(u.id) + '" data-email="' + esc(u.email) + '">Reset interests…</button>' : '') + '</div>' +
+      '<p class="mt-2 text-xs text-white/40">Clears their choice. On their next visit to the dashboard they see the topic question again; what they pick then replaces it and the author suggestions follow.</p>';
+  }
+
   function apiExtraForm(id, d) {
     var ax = d.apiExtra || { posts: 0 }, u = d.usage;
     var line = u ? 'This ' + (ax.shared ? 'period' : 'month') + ': <b class="text-white">' + num(u.api.used) + '</b> of <b class="text-white">' + num(u.api.limit) + '</b> used · the plan allows <b class="text-white">' + num(ax.planPosts) + '</b>' + (ax.shared ? ' (dashboard and API together)' : '')
@@ -370,6 +387,7 @@
         '<form id="balForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-xs text-white/55">Prepaid balance (pays for extra use beyond the plan): <b class="text-white">$' + (d.usage ? (Math.round(d.usage.balanceUsd * 1000) / 1000) : 0) + '</b>' + (d.plan.overageEnabled ? ' · paying for extra use is <b class="text-white">on</b>' : ' · paying for extra use is off') + '</p>' +
           field('bAmount', 'Add (USD)', '', { ph: 'e.g. 10 (negative takes away)', type: 'number', attrs: 'step="0.01"' }) + field('bNote', 'Note (kept in Activity)', '', { ph: 'e.g. refund of order' }) +
           '<div class="col-span-2 flex items-center justify-between gap-3"><p class="text-xs text-white/40">Never goes below zero. Each change is in the user\'s history and in Activity.</p><button class="btn btn-white btn-sm" type="submit">Change balance</button></div></form>' +
+        '<h3 class="mt-7 text-sm font-semibold">Interests</h3>' + interestsBox(u, d.interests) +
         '<h3 class="mt-7 text-sm font-semibold">Where they came from</h3><p class="mt-2 text-sm text-white/70">' + (a ? esc((a.ref_host || 'direct') + (a.utm_source ? ' · utm ' + a.utm_source : '') + ' · landed on ' + (a.landing_path || '?')) + ' · ' + flag(a.country) + ' ' + esc(a.country || '??') : 'Unknown.') + '</p>' +
         '<h3 class="mt-7 text-sm font-semibold">Channels (' + d.channels.length + ')</h3><div class="mt-2 flex flex-wrap gap-2">' + (d.channels.length ? d.channels.map(function (c) { return tag(c.type + ' · ' + c.name, c.is_active ? '' : 'warn'); }).join('') : '<span class="text-sm text-white/40">No channels.</span>') + '</div>' +
         '<h3 class="mt-7 text-sm font-semibold">Pages they open</h3>' + (d.pages.length ? d.pages.map(function (p) { return hbar(esc(p.path), p.views, d.pages[0].views, num(p.views) + ' views · ' + dur(p.avg_time) + ' avg'); }).join('') : '<p class="mt-2 text-sm text-white/40">No tracked visits.</p>') +
@@ -574,7 +592,7 @@
           '<p class="mt-2 text-xs text-white/40">Button: ' + esc(l.ctaLabel) + ' · order ' + esc(l.sort) + '</p>' +
           '<div class="mt-auto pt-4"><button class="btn btn-ghost btn-sm w-full" type="button" data-act="soc-edit" data-id="' + esc(l.id) + '">Edit</button></div></article>';
       }).join('');
-      show(seq, title('Social links', 'The \"Follow\" section of the landing page. You change the words, the links and the order; the design stays as it is. Public changes appear within a minute.',
+      show(seq, title('Social links', 'The "Follow" section of the landing page. You change the words, the links and the order; the design stays as it is. Public changes appear within a minute.',
         '<button class="btn btn-white btn-sm" type="button" data-act="soc-new"' + (d.links.length >= d.max ? ' disabled' : '') + '>+ Add link</button>') +
         card('Words above the cards',
           '<form id="socSectionForm" novalidate><div class="grid gap-4 sm:grid-cols-2">' +
@@ -649,7 +667,7 @@
       var totalDev = d.devices.reduce(function (a, x) { return a + x.visitors; }, 0) || 1;
       var maxBucket = Math.max.apply(null, d.durationBuckets.map(function (b) { return b.sessions; }).concat([1]));
       var HOURS = Array.from({ length: 24 }, function (_, h) { return (h < 10 ? '0' : '') + h + ':00'; });
-      show(seq, title('Traffic', 'How long people stay and where they go. Times are measured by a heartbeat from the page, bots and blocked addresses are ignored.', rangeChips([7, 14, 30, 90], d.days, 'range')) +
+      show(seq, title('Traffic', 'How long people stay and where they go. Times are measured by a heartbeat from the page; bots, traffic from Cloudflare itself and blocked addresses are ignored.', rangeChips([7, 14, 30, 90], d.days, 'range')) +
         '<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' + stat('Sessions', num(s.sessions)) + stat('Avg time on site', dur(s.avgSessionSeconds), 'per session') + stat('Pages per session', String(s.avgPagesPerSession || 0)) +
           stat('On the site now', num(d.live.length), 'last 2 minutes') + '</div>' +
         '<div class="mt-4 grid gap-4 lg:grid-cols-2">' +
@@ -1497,6 +1515,7 @@
     if (!el) { if (e.target.id === 'drawerBackdrop') closeDrawer(); if (e.target.id === 'modalBackdrop') closeModal(); return; }
     var a = el.dataset.act;
     if (a === 'range') { S.days = Number(el.dataset.days); route(); }
+    else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
     else if (a === 'user') openUser(el.dataset.id);
@@ -1631,6 +1650,9 @@
       });
     }
     else if (a === 'enable') call('POST', '/api/admin/users', { action: 'enable', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Account enabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
+    else if (a === 'reset-interests') confirmBox('Reset the interests of <b>' + esc(el.dataset.email) + '</b>? They will be asked again on their next visit.', 'Reset', function () {
+      call('POST', '/api/admin/users', { action: 'reset_interests', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Interests reset. They will be asked again.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });
+    });
     else if (a === 'block-open') openBlock(el.dataset.kind, el.dataset.value);
     else if (a === 'unblock') confirmBox('Remove the block on <b>' + esc(el.dataset.label) + '</b>?', 'Remove block', function () {
       call('DELETE', '/api/admin/security/blocks?id=' + el.dataset.id).then(function (r) { if (r.ok) { Vane.toast('ok', 'Block removed.'); if ($('blocksBox')) loadBlocks(S.seq); } else Vane.toast('err', r.error); });

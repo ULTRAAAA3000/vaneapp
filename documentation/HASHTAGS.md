@@ -53,7 +53,7 @@
 
 ## Миграция и дозаполнение (один раз)
 
-1. `npm run db:migrate:hashtags` (миграция `0017-hashtags.sql`, идемпотентна, таблицы `post_hashtags` и `hashtag_blocks`).
+1. `npm run db:migrate:hashtags` (миграция `0019-hashtags.sql`, идемпотентна, таблицы `post_hashtags` и `hashtag_blocks`).
 2. Посты, написанные **до** миграции, в индексе ещё не лежат. Дозаполнить, войдя в `/admin` и повторяя в консоли браузера (в той же вкладке), пока `next` не станет `null`:
 
 ```js

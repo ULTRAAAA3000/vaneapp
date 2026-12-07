@@ -4,6 +4,6 @@
     "type": "password",
     "label": "API key",
     "required": true,
-    "help": "Create it in the Vane dashboard. Starts with cpost_live_ (real posts) or cpost_test_ (nothing is posted or counted)."
+    "help": "Create a key in the [Vane dashboard](https://post.vaneapp.dev/#api) under **API keys** and choose **Make** under *Used with*. Starts with `cpost_live_` (real posts, needs a plan with API access) or `cpost_test_` (nothing is posted or counted)."
   }
 ]

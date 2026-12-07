@@ -8,7 +8,7 @@ import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { followerCount } from './follows';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 import { getPromo } from './profilepromo';
-import { featureMissing, likedPosts, profilePosts, showLiked, type FeedPost } from './profileposts';
+import { featureMissing, likedPosts, profilePosts, repostCounts, repostedPosts, showLiked, showReposted, type FeedPost } from './profileposts';
 import { tagUrl, tokenize } from './hashtags';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -27,24 +27,38 @@ const PAGE_HEADERS: Record<string, string> = {
 export const FEED_SCRIPT = `(function(){
 var posts=[].slice.call(document.querySelectorAll('.post[data-id]'));
 if(!posts.length)return;
-var liked={};
+var liked={},reposted={};
 function idOf(p){return p.getAttribute('data-id')}
-function paint(p){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on)}
-function count(p,n){p.querySelector('.n').textContent=n>0?String(n):''}
+function play(el,cls){if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
+function paint(p,pop){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on);if(pop&&on)play(b,'pop')}
+function paintR(p,pop){var b=p.querySelector('.repost');if(!b)return;var on=!!reposted[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Undo repost':'Repost');b.classList.toggle('on',on);if(pop&&on)play(b,'pop')}
+function count(p,n){var s=p.querySelector('.n');var was=s.textContent;var now=n>0?String(n):'';if(was!==now)play(s,'bump');s.textContent=now}
+function countR(p,n){var s=p.querySelector('.repost .n');if(!s)return;var was=s.textContent;var now=n>0?String(n):'';if(was!==now)play(s,'bump');s.textContent=now}
 function login(){location.href='/login?next='+encodeURIComponent(location.pathname)}
 fetch('/api/feed/state?ids='+posts.map(idOf).join(','),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
-if(!d||!d.ok)return;(d.liked||[]).forEach(function(i){liked[i]=1});
-posts.forEach(function(p){if(d.counts&&d.counts[idOf(p)]!==undefined)count(p,d.counts[idOf(p)]);paint(p)})}).catch(function(){});
+if(!d||!d.ok)return;(d.liked||[]).forEach(function(i){liked[i]=1});(d.reposted||[]).forEach(function(i){reposted[i]=1});
+posts.forEach(function(p){if(d.counts&&d.counts[idOf(p)]!==undefined)count(p,d.counts[idOf(p)]);if(d.repostCounts&&d.repostCounts[idOf(p)]!==undefined)countR(p,d.repostCounts[idOf(p)]);paint(p);paintR(p)})}).catch(function(){});
 document.addEventListener('click',function(e){
-var b=e.target.closest&&e.target.closest('.like');if(!b)return;
+var b=e.target.closest&&e.target.closest('.like');
+if(b){
 var p=b.closest('.post'),id=idOf(p),want=!liked[id];
-liked[id]=want?1:0;paint(p);b.disabled=true;
+liked[id]=want?1:0;paint(p,true);b.disabled=true;
 fetch('/api/profile/like',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:id,liked:want})})
 .then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
 b.disabled=false;
 if(x.s===401){liked[id]=want?0:1;paint(p);login();return}
 if(x.j&&x.j.ok){liked[id]=x.j.liked?1:0;count(p,x.j.count)}else liked[id]=want?0:1;
-paint(p)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p)})})})();`;
+paint(p)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p)});
+return}
+var rb=e.target.closest&&e.target.closest('.repost');if(!rb)return;
+var rp=rb.closest('.post'),rid=idOf(rp),rwant=!reposted[rid];
+reposted[rid]=rwant?1:0;paintR(rp,true);rb.disabled=true;
+fetch('/api/profile/repost',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:rid,reposted:rwant})})
+.then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
+rb.disabled=false;
+if(x.s===401){reposted[rid]=rwant?0:1;paintR(rp);login();return}
+if(x.j&&x.j.ok){reposted[rid]=x.j.reposted?1:0;countR(rp,x.j.count)}else reposted[rid]=rwant?0:1;
+paintR(rp)}).catch(function(){rb.disabled=false;reposted[rid]=rwant?0:1;paintR(rp)})})})();`;
 
 let scriptHashCache: Promise<string> | null = null;
 /** 'sha256-…' of FEED_SCRIPT, for the Content-Security-Policy. */
@@ -75,34 +89,39 @@ export function linkifyPost(text: string): string {
 }
 
 export interface FeedView {
-  tab: 'posts' | 'liked';
-  posts: { id: string; handle: string; name: string; avatar: string | null; content: string; image: string | null; sentAt: number; likes: number }[];
+  tab: 'posts' | 'liked' | 'reposted';
+  posts: { id: string; handle: string; name: string; avatar: string | null; content: string; image: string | null; sentAt: number; likes: number; reposts: number }[];
   /** cursor of the next page, or null */
   next: string | null;
   /** this is a later page (it has a cursor): pages after the first are not indexed */
   paged: boolean;
   /** the Liked tab is offered (the person keeps it public) */
   likedTab: boolean;
+  /** the Reposted tab is offered (the person keeps it public) */
+  repostedTab: boolean;
   /** the CSP hash of FEED_SCRIPT; the script is included only when there are posts */
   scriptHash: string;
 }
 
 const HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
+const REPOST = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
 
 function renderFeed(f: FeedView, handle: string, site: string): string {
   const base = `${site}/@${esc(handle)}`;
-  const tabs = f.likedTab
-    ? `<nav class="tabs" aria-label="Profile sections"><a href="${base}"${f.tab === 'posts' ? ' aria-current="page"' : ''}>Posts</a><a href="${base}?tab=liked"${f.tab === 'liked' ? ' aria-current="page"' : ''}>Liked</a></nav>`
-    : `<nav class="tabs" aria-label="Profile sections"><a href="${base}" aria-current="page">Posts</a></nav>`;
+  const tabLinks = [`<a href="${base}"${f.tab === 'posts' ? ' aria-current="page"' : ''}>Posts</a>`];
+  if (f.likedTab) tabLinks.push(`<a href="${base}?tab=liked"${f.tab === 'liked' ? ' aria-current="page"' : ''}>Liked</a>`);
+  if (f.repostedTab) tabLinks.push(`<a href="${base}?tab=reposted"${f.tab === 'reposted' ? ' aria-current="page"' : ''}>Reposted</a>`);
+  const tabs = `<nav class="tabs" aria-label="Profile sections">${tabLinks.join('')}</nav>`;
   const items = f.posts.map((p) => {
     const who = esc(p.name || `@${p.handle}`);
     const av = p.avatar ? `<img class="av" src="${esc(p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((p.name || p.handle).slice(0, 1).toUpperCase())}</span>`;
     const when = new Date(p.sentAt * 1000);
-    return `<article class="post" id="p-${esc(p.id)}" data-id="${esc(p.id)}">${av}<div class="pb"><div class="ph2"><a class="who2" href="${site}/@${esc(p.handle)}"><b>${who}</b> <small>@${esc(p.handle)}</small></a><a class="when" href="${site}/@${esc(p.handle)}#p-${esc(p.id)}"><time datetime="${when.toISOString()}">${DATE.format(when)}</time></a></div><p class="txt">${linkifyPost(p.content)}</p>${p.image ? `<img class="pic" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}<div class="bar"><button type="button" class="like" aria-pressed="false" aria-label="Like">${HEART}<span class="n">${p.likes > 0 ? p.likes : ''}</span></button></div></div></article>`;
+    return `<article class="post" id="p-${esc(p.id)}" data-id="${esc(p.id)}">${av}<div class="pb"><div class="ph2"><a class="who2" href="${site}/@${esc(p.handle)}"><b>${who}</b> <small>@${esc(p.handle)}</small></a><a class="when" href="${site}/@${esc(p.handle)}#p-${esc(p.id)}"><time datetime="${when.toISOString()}">${DATE.format(when)}</time></a></div><p class="txt">${linkifyPost(p.content)}</p>${p.image ? `<img class="pic" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}<div class="bar"><button type="button" class="like" aria-pressed="false" aria-label="Like"><span class="ic">${HEART}</span><span class="n">${p.likes > 0 ? p.likes : ''}</span></button><button type="button" class="repost" aria-pressed="false" aria-label="Repost"><span class="ic">${REPOST}</span><span class="n">${p.reposts > 0 ? p.reposts : ''}</span></button></div></div></article>`;
   }).join('');
-  const empty = f.tab === 'liked' ? 'Nothing liked yet.' : 'No posts yet.';
+  const empty = f.tab === 'liked' ? 'Nothing liked yet.' : f.tab === 'reposted' ? 'Nothing reposted yet.' : 'No posts yet.';
   const more = f.next ? `<a class="more" href="${base}?tab=${f.tab}&amp;before=${esc(f.next)}">Older posts</a>` : '';
-  return `${tabs}<section class="feed" aria-label="${f.tab === 'liked' ? 'Liked posts' : 'Posts'}">${items || `<p class="none">${empty}</p>`}${more}</section>${f.posts.length ? `<script>${FEED_SCRIPT}</script>` : ''}`;
+  const label = f.tab === 'liked' ? 'Liked posts' : f.tab === 'reposted' ? 'Reposted posts' : 'Posts';
+  return `${tabs}<section class="feed" aria-label="${label}">${items || `<p class="none">${empty}</p>`}${more}</section>${f.posts.length ? `<script>${FEED_SCRIPT}</script>` : ''}`;
 }
 
 
@@ -138,7 +157,7 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
 <meta name="description" content="${esc(desc)}" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#0a0a0b" />
-${o.feed?.tab === 'liked' || o.feed?.paged ? '<meta name="robots" content="noindex, follow" />\n' : ''}<link rel="canonical" href="${esc(address)}" />
+${o.feed?.tab !== 'posts' || o.feed?.paged ? '<meta name="robots" content="noindex, follow" />\n' : ''}<link rel="canonical" href="${esc(address)}" />
 <link rel="icon" href="${esc(o.site)}/favicon.svg" type="image/svg+xml" />
 <meta property="og:type" content="profile" />
 <meta property="og:site_name" content="Vane" />
@@ -150,9 +169,9 @@ ${o.feed?.tab === 'liked' || o.feed?.paged ? '<meta name="robots" content="noind
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}
-body{margin:0;min-height:100vh;background:#000;color:#e7e9ea;font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;background-color:#050608;background-image:radial-gradient(1000px 620px at 50% -12%,rgba(29,155,240,.22),transparent 62%),radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.6px);background-size:auto,26px 26px;background-position:center top,0 0;background-repeat:no-repeat,repeat;background-attachment:fixed,fixed;color:#e7e9ea;font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
 a{color:inherit}
-.col{max-width:600px;min-height:100vh;margin:0 auto;background:#0a0a0b;border-left:1px solid #2f3336;border-right:1px solid #2f3336}
+.col{max-width:600px;min-height:100vh;margin:0 auto;background:rgba(10,10,11,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-left:1px solid #2f3336;border-right:1px solid #2f3336}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1.1rem;padding:.5rem 1rem;background:rgba(10,10,11,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .back{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;color:#e7e9ea;text-decoration:none}.back:hover{background:rgba(255,255,255,.1)}
 .top b{display:block;font-size:1.0625rem;line-height:1.2;font-weight:700}.top small{display:block;font-size:.8125rem;color:#71767b}
@@ -186,9 +205,15 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .tabs{display:flex;margin-top:1.1rem;border-bottom:1px solid #2f3336}.tabs a{flex:1;text-align:center;padding:.85rem 0;font-weight:600;font-size:.9375rem;color:#71767b;text-decoration:none;position:relative;transition:color .15s,background .15s}.tabs a:hover{background:rgba(255,255,255,.03)}.tabs a[aria-current]{color:#e7e9ea;font-weight:800}.tabs a[aria-current]::after{content:"";position:absolute;left:50%;bottom:-1px;width:3.2rem;height:4px;margin-left:-1.6rem;border-radius:2px;background:#1d9bf0}
 .post{display:flex;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid #2f3336;transition:background .3s;animation:fadeUp .3s ease both}.post:target{background:rgba(29,155,240,.07)}.post .av{width:40px;height:40px}.pb{flex:1;min-width:0}.ph2{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}.who2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;font-size:.9375rem}.who2 b{font-weight:700}.who2 small{color:#71767b;font-size:.875rem}.when{flex:none;font-size:.8125rem;color:#71767b;text-decoration:none}.when:hover{text-decoration:underline}
 .txt{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}.txt a{color:#1d9bf0;text-decoration:none}.txt a:hover{text-decoration:underline}.pic{display:block;max-width:100%;max-height:520px;margin-top:.65rem;border:1px solid #2f3336;border-radius:1rem;object-fit:cover}
-.bar{margin-top:.5rem}.like{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .15s,background .15s}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor;animation:heart .34s ease}.like:disabled{opacity:.6;cursor:default}
+.bar{margin-top:.5rem;display:flex;align-items:center;gap:.5rem}.like,.repost{position:relative;display:inline-flex;align-items:center;gap:.18rem;min-width:34px;height:34px;padding:0;border:0;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .18s ease,transform .15s ease}.like{margin-left:-.35rem}.like:active,.repost:active{transform:scale(.88)}
+.like .ic,.repost .ic{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;transition:background .2s ease}
+.like svg,.repost svg{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.like:hover svg,.repost:hover svg{transform:scale(1.12)}
+.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880}.like:hover .ic,.like.on .ic{background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor}.like.on.pop svg{animation:heart .4s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default;transform:none}.repost:hover{color:#00ba7c}.repost:hover .ic,.repost.on .ic{background:rgba(0,186,124,.1)}.repost.on.pop svg{animation:repost .45s ease}.n{display:inline-block;min-width:1em;font-variant-numeric:tabular-nums;transition:transform .2s ease}.n:empty{display:none}
+@keyframes countBump{0%{transform:scale(1)}45%{transform:scale(1.35)}100%{transform:scale(1)}}
+.n.bump{animation:countBump .32s ease}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes repost{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sc,.post,.like.on svg,.head>*,#mbtn,.stat b.tick{animation:none}.btn,.like,.tabs a,.sc{transition:none}.btn:active{transform:none}}
 .none{margin:0;padding:2.2rem 1rem;text-align:center;color:#71767b;font-size:.9375rem}.more{display:block;padding:1rem;text-align:center;color:#1d9bf0;text-decoration:none;font-weight:600}.more:hover{background:rgba(255,255,255,.03)}
 .post .av.ph{font-size:1rem}
@@ -247,12 +272,17 @@ export async function profilePage(env: Env, rawHandle: string, search = ''): Pro
   let feed: FeedView | undefined;
   try {
     const likedTab = await showLiked(env, row.user_id);
-    const tab = q.get('tab') === 'liked' && likedTab ? 'liked' : 'posts';
+    const repostedTab = await showReposted(env, row.user_id);
+    const wantTab = q.get('tab');
+    const tab = wantTab === 'liked' && likedTab ? 'liked' : wantTab === 'reposted' && repostedTab ? 'reposted' : 'posts';
     const opts = { limit: 20, before: q.get('before') };
-    const page = tab === 'liked' ? await likedPosts(env, row.user_id, opts) : await profilePosts(env, row.user_id, opts);
+    const page = tab === 'liked' ? await likedPosts(env, row.user_id, opts)
+      : tab === 'reposted' ? await repostedPosts(env, row.user_id, opts)
+      : await profilePosts(env, row.user_id, opts);
+    const counts = await repostCounts(env, page.posts.map((p) => p.id));
     feed = {
-      tab, likedTab, next: page.next, paged: !!q.get('before'), scriptHash: await feedScriptHash(),
-      posts: page.posts.map((p: FeedPost) => ({ id: p.id, handle: p.handle, name: p.name, avatar: mediaUrl(p.avatarKey), content: p.content, image: p.image, sentAt: p.sentAt, likes: p.likes })),
+      tab, likedTab, repostedTab, next: page.next, paged: !!q.get('before'), scriptHash: await feedScriptHash(),
+      posts: page.posts.map((p: FeedPost) => ({ id: p.id, handle: p.handle, name: p.name, avatar: mediaUrl(p.avatarKey), content: p.content, image: p.image, sentAt: p.sentAt, likes: p.likes, reposts: counts[p.id] ?? 0 })),
     };
   } catch (err) {
     if (!featureMissing(err)) throw err;

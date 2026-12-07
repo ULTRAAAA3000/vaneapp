@@ -11,6 +11,7 @@
     "output": {
       "label": "{{item.name}} ({{item.platform}})",
       "value": "{{item.id}}"
-    }
+    },
+    "limit": 100
   }
 }

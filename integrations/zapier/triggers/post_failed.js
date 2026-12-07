@@ -2,8 +2,8 @@ const hook = require('./hook');
 
 module.exports = hook({
   key: 'post_failed',
-  label: 'Post Failed',
-  description: 'Triggers right when a post could not be published after all retries.',
+  label: 'New Failed Post',
+  description: 'Triggers when a post could not be published after all retries.',
   event: 'post.failed',
   status: 'failed',
   sample: {
@@ -15,7 +15,7 @@ module.exports = hook({
     content: 'Hello from Vane',
     mediaUrl: null,
     mediaKind: null,
-    scheduledAt: 1790000000,
+    scheduledAt: '2026-10-20T09:00:00.000Z',
     attempts: 5,
     error: 'The bot was removed from this chat or blocked.',
     sentAt: null,

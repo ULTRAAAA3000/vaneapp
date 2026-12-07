@@ -6,17 +6,49 @@
  *   sendHashnodePost(creds, text, image)    publishPost (published at once)
  *   loadHashnodeCreds(encrypted, key)
  *
- * The token is stored encrypted and only ever sent to gql.hashnode.com. One channel = one blog: someone with several blogs names the
+ * The token is stored encrypted and only ever sent to gql.hashnode.com (and, if that answers with a redirect, to the https address on
+ * hashnode.com it points to; see callHashnode). One channel = one blog: someone with several blogs names the
  * one they want (its address, like myblog.hashnode.dev) and connects the others as further channels.
  */
 import { decryptToken } from '../lib/crypto';
-import { callJson, shortMessage } from '../lib/httpcall';
+import { type CallErr, type CallInit, type CallOk, callJson, shortMessage } from '../lib/httpcall';
 
 export const HASHNODE_API = 'https://gql.hashnode.com';
+const MAX_HOPS = 3;
+
+/** An address the token may be sent to: https, a host of hashnode.com, nothing smuggled into the address before the host. */
+function hashnodeTarget(location: string | null, from: string): string | null {
+  if (!location) return null;
+  try {
+    const u = new URL(location, from);
+    const ok = u.protocol === 'https:' && (u.hostname === 'hashnode.com' || u.hostname.endsWith('.hashnode.com')) && !u.username && !u.password && !u.port;
+    return ok ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * callJson to the Hashnode API that also follows a redirect. callJson never does (so a token cannot be sent on to some other site), but
+ * Hashnode answered a plain POST with 301 and the connection failed. Here the same request (same method, body and headers) is repeated at the
+ * new address, up to MAX_HOPS times, only while that address is an https address on hashnode.com. Anything else is reported as the 3xx it is.
+ */
+export async function callHashnode<T>(init: CallInit): Promise<CallOk<T> | CallErr> {
+  let url = HASHNODE_API;
+  let r = await callJson<T>(url, init);
+  for (let hop = 0; hop < MAX_HOPS && !r.ok && r.status >= 300 && r.status < 400; hop++) {
+    const next = hashnodeTarget(r.headers?.get('location') ?? null, url);
+    if (!next) break;
+    url = next;
+    r = await callJson<T>(url, init);
+  }
+  return r;
+}
 export const HASHNODE_TEXT_LIMIT = 10_000;
 const TITLE_MAX = 150;
 const KEY_RE = /^[A-Za-z0-9_-]{16,100}$/;
 const ID_RE = /^[a-f0-9]{24}$/;
+const USER_AGENT = 'Vane/1.0 (+https://vaneapp.dev)';   // servers (and the CDNs in front of them) like to know who is calling
 
 export interface HashnodeCreds { apiKey: string; publicationId: string; host: string; username: string }
 
@@ -38,13 +70,16 @@ const ME = 'query { me { username publications(first: 20) { edges { node { id ti
 export async function validateHashnodeKey(input: unknown, blog?: unknown): Promise<Check> {
   const apiKey = cleanKey(input);
   if (!KEY_RE.test(apiKey)) return { ok: false, code: 'bad_key', error: 'That does not look like a Hashnode token. Create one at hashnode.com/settings/developer → "Generate new token" and paste it whole.' };
-  const r = await callJson<{ data?: { me?: { username?: string; publications?: { edges?: { node?: { id?: string; title?: string; url?: string } }[] } } }; errors?: unknown[] }>(
-    HASHNODE_API, { method: 'POST', headers: { Authorization: apiKey }, json: { query: ME }, timeoutMs: 10_000 });
+  const r = await callHashnode<{ data?: { me?: { username?: string; publications?: { edges?: { node?: { id?: string; title?: string; url?: string } }[] } } }; errors?: unknown[] }>(
+    { method: 'POST', headers: { Authorization: apiKey, 'User-Agent': USER_AGENT }, json: { query: ME }, timeoutMs: 10_000 });
   if (!r.ok) {
     if (r.network) return { ok: false, code: 'network', error: 'Could not reach Hashnode. Try again in a moment.' };
     if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Hashnode asked us to slow down. Try again in a minute.' };
     if (r.status === 401 || r.status === 403) return { ok: false, code: 'bad_key', error: 'Hashnode does not accept this token. Check that you copied all of it, or generate a new one.' };
-    return { ok: false, code: 'network', error: 'Hashnode did not answer as expected. Try again in a moment.' };
+    if (r.status >= 300 && r.status < 400) return { ok: false, code: 'network', error: `Hashnode answered with an address change that Vane does not follow (HTTP ${r.status}). Please write to support.` };
+    const first = (r.data as { errors?: unknown[] } | null)?.errors?.[0];
+    const why = shortMessage(first ?? r.data, '');
+    return { ok: false, code: 'network', error: `Hashnode did not answer as expected (HTTP ${r.status}${why ? `: ${why}` : ''}). Try again in a moment.` };
   }
   const me = r.data?.data?.me;
   if (!me || typeof me.username !== 'string') return { ok: false, code: 'bad_key', error: 'Hashnode does not accept this token. Check that you copied all of it, or generate a new one.' };
@@ -101,8 +136,8 @@ export async function sendHashnodePost(creds: HashnodeCreds, text: string, image
   if (!title) return { ok: false, error: 'A Hashnode post needs text: its first line becomes the title.', retryable: false };
   const input: Record<string, unknown> = { title, contentMarkdown: body, publicationId: creds.publicationId };
   if (imageUrl) input.coverImageOptions = { coverImageURL: imageUrl };
-  const r = await callJson<{ data?: { publishPost?: { post?: { id?: string; url?: string } } }; errors?: { message?: string; extensions?: { code?: string } }[] }>(
-    HASHNODE_API, { method: 'POST', headers: { Authorization: creds.apiKey }, json: { query: PUBLISH, variables: { input } }, timeoutMs: 20_000 });
+  const r = await callHashnode<{ data?: { publishPost?: { post?: { id?: string; url?: string } } }; errors?: { message?: string; extensions?: { code?: string } }[] }>(
+    { method: 'POST', headers: { Authorization: creds.apiKey, 'User-Agent': USER_AGENT }, json: { query: PUBLISH, variables: { input } }, timeoutMs: 20_000 });
   if (r.ok) {
     const errs = r.data?.errors;
     if (errs?.length) {

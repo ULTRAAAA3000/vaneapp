@@ -51,11 +51,12 @@ async function gate(env: Env, userId: string, kind: string, credentials: unknown
   return credentials;
 }
 
+// 424, not 502: the edge replaces a 502/504 body with its own error page, and the person would never see the real reason.
 export async function handleAddDiscord(env: Env, userId: string, name: string, credentials: unknown): Promise<Response> {
   const creds = await gate(env, userId, 'discord', credentials, '{ webhookUrl }');
   if (creds instanceof Response) return creds;
   const check = await validateDiscordWebhook(creds.webhookUrl);
-  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
 
   const { results } = await env.DB.prepare(`SELECT name, credentials FROM channels WHERE user_id = ?1 AND type = 'discord' LIMIT 200`).bind(userId).all<{ name: string; credentials: string }>();
   for (const row of results) {
@@ -73,7 +74,7 @@ export async function handleAddDevto(env: Env, userId: string, name: string, cre
   const creds = await gate(env, userId, 'devto', credentials, '{ apiKey }');
   if (creds instanceof Response) return creds;
   const check = await validateDevtoKey(creds.apiKey);
-  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
 
   const { results } = await env.DB.prepare(`SELECT name, credentials FROM channels WHERE user_id = ?1 AND type = 'devto' LIMIT 200`).bind(userId).all<{ name: string; credentials: string }>();
   for (const row of results) {
@@ -91,7 +92,7 @@ export async function handleAddSlack(env: Env, userId: string, name: string, cre
   const creds = await gate(env, userId, 'slack', credentials, '{ webhookUrl }');
   if (creds instanceof Response) return creds;
   const check = await validateSlackWebhook(creds.webhookUrl);
-  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
 
   const { results } = await env.DB.prepare(`SELECT name, credentials FROM channels WHERE user_id = ?1 AND type = 'slack' LIMIT 200`).bind(userId).all<{ name: string; credentials: string }>();
   for (const row of results) {
@@ -109,7 +110,7 @@ export async function handleAddHashnode(env: Env, userId: string, name: string, 
   const creds = await gate(env, userId, 'hashnode', credentials, '{ apiKey, blog? }');
   if (creds instanceof Response) return creds;
   const check = await validateHashnodeKey(creds.apiKey, creds.blog);
-  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' || check.code === 'rate_limited' ? 424 : 400, check.error);
 
   const { results } = await env.DB.prepare(`SELECT name, credentials FROM channels WHERE user_id = ?1 AND type = 'hashnode' LIMIT 200`).bind(userId).all<{ name: string; credentials: string }>();
   for (const row of results) {
@@ -127,7 +128,7 @@ export async function handleAddWebhook(env: Env, userId: string, name: string, c
   const creds = await gate(env, userId, 'webhook', credentials, '{ url }');
   if (creds instanceof Response) return creds;
   const check = await validateWebhookEndpoint(creds.url, name);
-  if (!check.ok) return fail(check.code === 'network' ? 502 : 400, check.error);
+  if (!check.ok) return fail(check.code === 'network' ? 424 : 400, check.error);
 
   const { results } = await env.DB.prepare(`SELECT name, credentials FROM channels WHERE user_id = ?1 AND type = 'webhook' LIMIT 200`).bind(userId).all<{ name: string; credentials: string }>();
   for (const row of results) {

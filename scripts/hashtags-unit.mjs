@@ -380,7 +380,7 @@ console.log('\nThe composer');
 
 console.log('\nThe tables');
 {
-  const mig = read('migrations/0017-hashtags.sql');
+  const mig = read('migrations/0019-hashtags.sql');
   const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); db.exec(read('schema.sql'));
   let twice = true; try { db.exec(mig); db.exec(mig); } catch { twice = false; }
   check('the migration runs on the current schema, twice', twice);
@@ -388,7 +388,7 @@ console.log('\nThe tables');
   let alone = true; try { old.exec(mig); } catch { alone = false; }
   const cols = (d, t) => d.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name).join();
   check('and on a database that only has posts; schema.sql makes the same tables', alone && ['post_hashtags', 'hashtag_blocks'].every((t) => cols(db, t) === cols(old, t)));
-  check('the check script, the npm script and the docs know it', /post_hashtags/.test(read('scripts/db-check.sql')) && /db:migrate:hashtags.*0017-hashtags\.sql/.test(read('package.json')) && read('documentation/HASHTAGS.md').includes('db:migrate:hashtags'));
+  check('the check script, the npm script and the docs know it', /post_hashtags/.test(read('scripts/db-check.sql')) && /db:migrate:hashtags.*0019-hashtags\.sql/.test(read('package.json')) && read('documentation/HASHTAGS.md').includes('db:migrate:hashtags'));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

@@ -13,7 +13,7 @@ const addKey = (request, z, bundle) => {
 /** Turns an API error into a Zapier error whose text is the one Vane sent: "[402] message (quota_exceeded)". */
 const handleErrors = (response, z) => {
   if (response.status === 401) {
-    throw new z.errors.RefreshAuthError('Vane rejected the API key. Create a new key in the Vane dashboard and reconnect.');
+    throw new z.errors.ExpiredAuthError('Vane rejected the API key. Create a new key in the Vane dashboard and reconnect.');
   }
   if (response.status >= 400) {
     const body = response.data && typeof response.data === 'object' ? response.data : {};
@@ -79,6 +79,15 @@ const resolveTime = (d, now = Date.now()) => {
   return t.toISOString();
 };
 
+/** Unix seconds (or null) to an ISO 8601 time with an offset, which is what Zapier asks of every date in a trigger or action result. */
+const isoFromUnix = (s) => (s === null || s === undefined || s === '' ? null : new Date(Number(s) * 1000).toISOString());
+
+/** The post as the Zap sees it. The webhook body and the history list both go through here, so their fields match exactly. */
+const shapePost = (p) => ({
+  id: p.id, groupId: p.groupId, channelId: p.channelId, channelName: p.channelName, platform: p.platform, content: p.content,
+  mediaUrl: p.mediaUrl || null, mediaKind: p.mediaKind || null, status: p.status, scheduledAt: isoFromUnix(p.scheduledAt), sentAt: isoFromUnix(p.sentAt), attempts: p.attempts === undefined ? null : p.attempts, error: p.error || null, url: p.url || null,
+});
+
 const idempotencyKey = (obj) => `zap-${createHash('sha256').update(JSON.stringify(obj)).digest('hex').slice(0, 40)}`;
 
-module.exports = { BASE, addKey, handleErrors, parseTime, resolveTime, idempotencyKey };
+module.exports = { BASE, addKey, handleErrors, parseTime, resolveTime, idempotencyKey, isoFromUnix, shapePost };

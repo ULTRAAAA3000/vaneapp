@@ -133,6 +133,27 @@ CREATE TABLE IF NOT EXISTS telegram_verifications (
 CREATE INDEX IF NOT EXISTS idx_tgv_user ON telegram_verifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_tgv_lookup ON telegram_verifications(chat_id, code);
 
+-- Quick Connect without a code in the channel (migrations/0018-telegram-link.sql)
+-- Quick Connect without posting a code in the channel.
+-- telegram_link_codes: a one-time payload for t.me/<bot>?start=<code> (15 minutes). Pressing Start in the bot ties
+--   that Telegram account to the Vane account (telegram_accounts).
+-- telegram_accounts: which Telegram account belongs to which Vane account. When that account adds the shared bot to a
+--   channel as an administrator, Telegram itself tells the bot who added it (my_chat_member), so the channel is proven
+--   to be theirs without any message in the channel. The proof is stored as a verified telegram_verifications row.
+CREATE TABLE IF NOT EXISTS telegram_link_codes (
+  code        TEXT    PRIMARY KEY,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tglc_user ON telegram_link_codes(user_id);
+
+CREATE TABLE IF NOT EXISTS telegram_accounts (
+  user_id      TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  tg_user_id   TEXT    NOT NULL UNIQUE,                    -- Telegram's numeric user id (can exceed 2^31, kept as text)
+  tg_username  TEXT,
+  linked_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- ───────────────────────── Email verification (6-digit codes) ─────────────────────────
 -- A code is needed (a) to finish signing up and (b) to sign in after more than 3 days away.
 -- It is enforced only when RESEND_API_KEY + EMAIL_FROM are set (see README), and it lives in NEW
@@ -1371,12 +1392,37 @@ CREATE TABLE IF NOT EXISTS profile_post_likes (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
 
--- Whether the "Liked" tab of a profile is public. No row = public; the owner always sees their own.
+-- Whether the "Liked" and "Reposted" tabs of a profile are public. No row = both public; the owner always sees their own.
 CREATE TABLE IF NOT EXISTS profile_feed_prefs (
-  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  show_liked  INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
-  updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
+  user_id        TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  show_liked     INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
+  show_reposted  INTEGER NOT NULL DEFAULT 1 CHECK (show_reposted IN (0, 1)),
+  updated_at     INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- ───────────────────────── Profile posts: reposts (migrations/0017-profile-post-reposts.sql) ─────────────────────────
+-- Reposting puts someone else's public post on your own page too, tagged as a repost. Any signed-in account may repost; taking it back
+-- always works. Deleting the post or the account removes its reposts.
+CREATE TABLE IF NOT EXISTS profile_post_reposts (
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (post_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_post_reposts_user ON profile_post_reposts(user_id, created_at DESC);
+
+-- ───────────────────────── Profile posts: comments (migrations/0016-profile-post-comments.sql) ─────────────────────────
+-- A reply to a profile post (the feed and the public vaneapp.dev/@handle page). Any signed-in account may comment, whether or not
+-- they themselves have a public profile. Deleting the post or the account removes its comments.
+CREATE TABLE IF NOT EXISTS profile_post_comments (
+  id          TEXT    PRIMARY KEY,
+  post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body        TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_post_comments_post ON profile_post_comments(post_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_post_comments_user ON profile_post_comments(user_id, created_at DESC);
 
 -- ───────────────────────── Chat: Activity (migrations/0014-activity.sql) ─────────────────────────
 -- One row per pair: `visitor_id` opened the public page of `profile_user_id`. `last_at` is the latest visit (a new one counts only 30 minutes after
@@ -1419,7 +1465,7 @@ CREATE TABLE IF NOT EXISTS user_api_extra (
   updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
--- ───────────────────────── Hashtags (migrations/0017-hashtags.sql) ─────────────────────────
+-- ───────────────────────── Hashtags (migrations/0019-hashtags.sql) ─────────────────────────
 -- One row per (post, tag), only for posts on the author's own page (the 'vane' channel). `tag` is the normalised form (NFKC, lower case, no '#').
 -- `at` is when the post goes live (its scheduled time): the order of a tag's page and the window of "trending". Whether the post is public
 -- (sent, its author live and not hidden) is decided when it is read, never stored here. Removing a post removes its rows.

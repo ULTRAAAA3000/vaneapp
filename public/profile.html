@@ -71,8 +71,9 @@
     .pf-tabs button[aria-selected="true"] { color: #e7e9ea; -webkit-text-fill-color: #e7e9ea; font-weight: 800; }
     .pf-tabs button:focus-visible { outline: 2px solid #1d9bf0; outline-offset: -4px; border-radius: .5rem; }
     /* one underline that slides from tab to tab */
-    .pf-tabs::after { content: ""; position: absolute; left: 25%; bottom: -1px; width: 3.2rem; height: 4px; margin-left: -1.6rem; border-radius: 2px; background: #1d9bf0; transition: left .45s cubic-bezier(.16,1,.3,1); }
-    .pf-tabs[data-tab="liked"]::after { left: 75%; }
+    .pf-tabs::after { content: ""; position: absolute; left: 16.666%; bottom: -1px; width: 3.2rem; height: 4px; margin-left: -1.6rem; border-radius: 2px; background: #1d9bf0; transition: left .45s cubic-bezier(.16,1,.3,1); }
+    .pf-tabs[data-tab="liked"]::after { left: 50%; }
+    .pf-tabs[data-tab="reposted"]::after { left: 83.333%; }
     @media (prefers-reduced-motion: reduce) { .pf-tabs::after, .pf-tabs button { transition: none; } }
     .pf-post { display: flex; gap: .75rem; padding: .9rem 1rem; border-bottom: 1px solid #2f3336; }
     .pf-pav { flex: none; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #1e3a5f, #4c1d95) center / cover no-repeat; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #8b98a5; }
@@ -82,10 +83,25 @@
     .pf-ph small { color: #71767b; font-size: .8125rem; flex: none; }
     .pf-txt { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9375rem; }
     .pf-pic { display: block; max-width: 100%; max-height: 420px; margin-top: .65rem; border: 1px solid #2f3336; border-radius: 1rem; object-fit: cover; }
-    .pf-like { display: inline-flex; align-items: center; gap: .4rem; height: 34px; min-width: 44px; padding: 0 .6rem; margin: .4rem 0 0 -.6rem; border: 0; border-radius: 999px; background: none; color: #71767b; font: inherit; font-size: .8125rem; cursor: pointer; }
-    .pf-like svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-    .pf-like:hover { color: #f91880; background: rgba(249,24,128,.1); }
+    .pf-like, .pf-repost, .pf-comments { position: relative; display: inline-flex; align-items: center; gap: .18rem; height: 34px; min-width: 34px; padding: 0; margin: .4rem 0 0; border: 0; background: none; color: #71767b; font: inherit; font-size: .8125rem; text-decoration: none; cursor: pointer; }
+    .pf-like { margin-left: -.35rem; }
+    .pf-repost, .pf-comments { margin-left: .5rem; }
+    .pf-like .n, .pf-repost .n, .pf-comments .n { display: inline-block; min-width: 1em; font-variant-numeric: tabular-nums; }
+    .pf-like .n:empty, .pf-repost .n:empty, .pf-comments .n:empty { display: none; }
+    .pf-like .ic, .pf-repost .ic, .pf-comments .ic { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 50%; transition: background .2s ease; }
+    .pf-like svg, .pf-repost svg, .pf-comments svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+    .pf-like:hover { color: #f91880; } .pf-like:hover .ic, .pf-like.on .ic { background: rgba(249,24,128,.1); }
     .pf-like.on { color: #f91880; } .pf-like.on svg { fill: currentColor; }
+    .pf-comments:hover { color: #1d9bf0; } .pf-comments:hover .ic { background: rgba(29,155,240,.1); }
+    .pf-repost:hover { color: #00ba7c; } .pf-repost:hover .ic, .pf-repost.on .ic { background: rgba(0,186,124,.1); }
+    .pf-repost.on { color: #00ba7c; }
+    .pf-repost, .pf-comments, .pf-like { transition: color .2s, transform .18s cubic-bezier(.34,1.56,.64,1); -webkit-tap-highlight-color: transparent; }
+    .pf-repost:active, .pf-comments:active, .pf-like:active { transform: scale(.92); }
+    .pf-repost svg { transition: transform .45s cubic-bezier(.34,1.3,.64,1); }
+    .pf-repost.on svg { transform: rotate(360deg); }
+    .pf-repost.on { font-weight: 600; }
+    .pf-repost:disabled, .pf-like:disabled { opacity: .6; cursor: default; }
+    @media (prefers-reduced-motion: reduce) { .pf-repost, .pf-comments, .pf-like, .pf-repost svg { transition: none; } .pf-repost:active, .pf-comments:active, .pf-like:active { transform: none; } }
     .pf-none { padding: 2.2rem 1rem; text-align: center; color: #71767b; font-size: .9375rem; }
     .pf-more { display: block; width: 100%; padding: 1rem; background: none; border: 0; color: #1d9bf0; font: inherit; font-weight: 600; cursor: pointer; }
     .pf-more:hover { background: rgba(255,255,255,.03); }
@@ -248,6 +264,7 @@
     <div class="pf-tabs" role="tablist" aria-label="Your posts">
       <button id="tabPosts" type="button" role="tab" aria-selected="true">Posts</button>
       <button id="tabLiked" type="button" role="tab" aria-selected="false">Liked</button>
+      <button id="tabReposted" type="button" role="tab" aria-selected="false">Reposted</button>
     </div>
     <div id="feedHint" class="pf-note" hidden></div>
     <section id="feed" aria-live="polite"></section>
@@ -344,6 +361,11 @@
         </label>
 
         <label class="pf-opt">
+          <span class="min-w-0 flex-1"><b>Show what I reposted</b><small>Anyone can open the “Reposted” tab of your public page. Switch off to keep your reposts to yourself; you always see them here.</small></span>
+          <span class="pf-sw"><input id="eShowReposted" type="checkbox" role="switch" /><i></i></span>
+        </label>
+
+        <label class="pf-opt">
           <span class="min-w-0 flex-1"><b>Public page</b><small>Show your page at vaneapp.dev/@handle and let search engines index it. It goes live only while at least one channel is connected.</small></span>
           <span class="pf-sw"><input id="eEnabled" type="checkbox" role="switch" /><i></i></span>
         </label>
@@ -377,7 +399,7 @@
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
   <script src="/assets/hashtags.js?v=6a7c479f40"></script>
   <script src="/assets/profile-links.js?v=148a960ebf"></script>
-  <script src="/assets/profile.js?v=3e30f3254c"></script>
+  <script src="/assets/profile.js?v=043c05c061"></script>
   <script src="/assets/messages-fab.js?v=ca5776be43" defer></script>
 </body>
 </html>

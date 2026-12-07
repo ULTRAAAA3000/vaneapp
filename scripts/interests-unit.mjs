@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Interests: the question after sign-up ("What are you interested in?"): the fixed topic list, the 1-to-3 rule, "skip", the routes
- * GET/PUT /api/interests, and the numbers the admin sees. On the REAL code and the REAL schema.sql (in-memory SQLite).
+ * GET/PUT /api/interests, the numbers the admin sees and the admin's "Reset interests". On the REAL code and the REAL schema.sql (in-memory SQLite).
  *   npm run test:unit
  */
 import { build } from 'esbuild';
@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
@@ -17,9 +18,10 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as interests from '${root}/functions/api/lib/interests.ts';`,
   `export * as api from '${root}/functions/api/interests.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
+  `export * as admin from '${root}/functions/api/admin/users.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { interests, api, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { interests, api, session, admin } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -145,6 +147,69 @@ console.log('\nWhat the admin sees');
   check('accounts, answered and skipped are counted', st.users === 3 && st.asked === 3 && st.skipped === 1, JSON.stringify(st).slice(0, 160));
   check('topics are counted from answers only, most chosen first', st.topics[0].id === 'tech' && st.topics[0].count === 2 && st.topics.find((t) => t.id === 'music').count === 1);
   check('every topic is listed, even with 0', st.topics.length === interests.TOPICS.length);
+}
+
+console.log('\nReset by the admin (admin → Users → Reset interests)');
+{
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const setup = (opts) => {
+    const { db, env } = make(opts);
+    db.exec(`INSERT INTO users (id, email) VALUES ('${A}', 'anna@example.com'), ('${B}', 'boris@example.com')`);
+    const TOKEN = 'a'.repeat(43);
+    db.prepare('INSERT INTO admin_sessions (id, expires_at) VALUES (?, ?)').run(createHash('sha256').update(TOKEN).digest('hex'), Math.floor(Date.now() / 1000) + 3600);
+    const aenv = { ...env, ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD_HASH: 'x'.repeat(20) };
+    const post = async (body, token = TOKEN) => {
+      const req = new Request('https://vaneapp.dev/api/admin/users', { method: 'POST', headers: { cookie: `vane_admin=${token}`, 'content-type': 'application/json', origin: 'https://vaneapp.dev', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) });
+      const res = await admin.onRequestPost({ request: req, env: aenv, params: {}, waitUntil() {} });
+      return { status: res.status, data: await res.json().catch(() => null) };
+    };
+    const detail = async (id) => (await (await admin.onRequestGet({ request: new Request(`https://vaneapp.dev/api/admin/users?id=${id}`, { headers: { cookie: `vane_admin=${TOKEN}` } }), env: aenv, params: {}, waitUntil() {} })).json()).interests;
+    return { db, env, post, detail };
+  };
+
+  const { db, env, post, detail } = setup();
+  check('a person who was never asked shows as not asked', (await detail(A)).asked === false);
+  await interests.saveInterests(env, A, ['tech', 'music']);
+  await interests.saveInterests(env, B, ['games']);
+  const d1 = await detail(A);
+  check('the admin sees the topics, with their names', d1.asked && !d1.skipped && d1.topics.map((t) => t.label).join() === 'Tech and IT,Music', JSON.stringify(d1));
+
+  const r = await post({ action: 'reset_interests', userId: A });
+  check('reset: ok, and it changed something', r.status === 200 && r.data.ok === true && r.data.changed === true, JSON.stringify(r));
+  const d2 = await detail(A);
+  check('afterwards the admin sees "not asked yet"', d2.asked === false && d2.topics.length === 0);
+  const g = await get(env, A);
+  check('the person is "not asked" again, so the dashboard sends them to the question', g.data.asked === false && g.data.topics.length === 0, JSON.stringify(g.data));
+  check('another person is not touched', (await get(env, B)).data.topics.join() === 'games');
+  const a1 = db.prepare("SELECT target, detail FROM admin_audit WHERE action = 'user.reset_interests'").all();
+  check('Activity says who was reset and what they had', a1.length === 1 && a1[0].target === 'anna@example.com' && JSON.parse(a1[0].detail).topics.join() === 'tech,music', JSON.stringify(a1));
+
+  const put2 = await put(env, { topics: ['food', 'travel'] }, A);
+  check('they answer again and the new topics replace the old ones', put2.status === 200 && put2.data.topics.join() === 'food,travel');
+  const st = await interests.interestStats(env);
+  check('the admin numbers move them to the new categories', st.topics.find((t) => t.id === 'tech').count === 0 && st.topics.find((t) => t.id === 'food').count === 1 && st.topics.find((t) => t.id === 'travel').count === 1 && st.topics.find((t) => t.id === 'games').count === 1);
+
+  const again = await post({ action: 'reset_interests', userId: B });
+  const second = await post({ action: 'reset_interests', userId: B });
+  check('resetting someone who is already not asked changes nothing and is not logged', again.data.changed === true && second.status === 200 && second.data.changed === false && db.prepare("SELECT COUNT(*) n FROM admin_audit WHERE action = 'user.reset_interests'").get().n === 2);
+
+  await interests.skipInterests(env, B);
+  const skipped = await detail(B);
+  check('a skipped question is shown as skipped', skipped.asked && skipped.skipped && skipped.topics.length === 0);
+  await post({ action: 'reset_interests', userId: B });
+  check('a skipped question can be reset too: they are asked again', (await get(env, B)).data.asked === false && JSON.parse(db.prepare("SELECT detail FROM admin_audit WHERE action = 'user.reset_interests' ORDER BY id DESC LIMIT 1").get().detail).skipped === true);
+
+  check('a bad user id: 400', (await post({ action: 'reset_interests', userId: 'nope' })).status === 400);
+  check('an unknown user: 404', (await post({ action: 'reset_interests', userId: '33333333-3333-4333-8333-333333333333' })).status === 404);
+  check('without the admin session: 401, nothing changes', (await post({ action: 'reset_interests', userId: A }, 'b'.repeat(43))).status === 401 && (await get(env, A)).data.asked === true);
+
+  const off = setup({ withTable: false });
+  const miss = await off.post({ action: 'reset_interests', userId: A });
+  check('before the migration it says what to run', miss.status === 503 && /db:migrate:authors/.test(miss.data.error), JSON.stringify(miss));
+
+  const js = read('public/assets/admin.js');
+  check('the user card has the button, asks first, and posts the action', /data-act="reset-interests"/.test(js) && /a === 'reset-interests'\) confirmBox\(/.test(js) && /action: 'reset_interests'/.test(js));
 }
 
 console.log('\nWiring');

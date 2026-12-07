@@ -2,6 +2,8 @@
  * GET /api/posts?view=upcoming|history     (default: upcoming)
  *   upcoming → scheduled + processing, soonest first
  *   history  → sent + failed + cancelled, newest first
+ *   &limit=N → how many rows to return (a row is one post on one channel): 200 by default, at most 1000
+ * The answer carries `total`: how many rows match, so a client can tell when the list is cut and ask for more.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env, PostPublic, PostStatus } from '../../../types';
@@ -65,9 +67,13 @@ async function withLinks(env: Env, rows: Row[]): Promise<PostPublic[]> {
   return rows.map((r) => toPublic(r, r.status === 'sent' ? postUrl(r.channel_type, r.external_id, chats.get(r.channel_id)) : null));
 }
 
+const PAGE_ROWS = 200;
+const MAX_ROWS = 1000;
+
 /** The list for one user. Shared by the dashboard route and `GET /api/v1/posts`. */
-export async function listPostsForUser(env: Env, userId: string, view: string): Promise<Response> {
+export async function listPostsForUser(env: Env, userId: string, view: string, limit?: number): Promise<Response> {
   if (view !== 'upcoming' && view !== 'history') return fail(400, 'view must be "upcoming" or "history"');
+  const rows = Number.isFinite(limit) && (limit as number) >= 1 ? Math.min(Math.floor(limit as number), MAX_ROWS) : PAGE_ROWS;
 
   const [statuses, order] =
     view === 'upcoming'
@@ -76,11 +82,15 @@ export async function listPostsForUser(env: Env, userId: string, view: string): 
 
   // `statuses` and `order` are fixed literals chosen above, never request input.
   const { results } = await env.DB
-    .prepare(`${SELECT_POST} WHERE p.user_id = ?1 AND p.status IN (${statuses}) ORDER BY ${order} LIMIT 200`)
-    .bind(userId)
+    .prepare(`${SELECT_POST} WHERE p.user_id = ?1 AND p.status IN (${statuses}) ORDER BY ${order}, p.id LIMIT ?2`)
+    .bind(userId, rows)
     .all<Row>();
+  const count = await env.DB
+    .prepare(`SELECT COUNT(*) AS n FROM posts p WHERE p.user_id = ?1 AND p.status IN (${statuses})`)
+    .bind(userId)
+    .first<{ n: number }>();
 
-  return json({ ok: true, posts: await withLinks(env, results) });
+  return json({ ok: true, posts: await withLinks(env, results), total: Math.max(count?.n ?? 0, results.length) });
 }
 
 /** One post by id (mine only: someone else's id looks exactly like a missing one). */
@@ -100,5 +110,7 @@ export async function loadPostPublic(env: Env, postId: string): Promise<PostPubl
 export const handleListPosts: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  return listPostsForUser(env, auth.userId, new URL(request.url).searchParams.get('view') ?? 'upcoming');
+  const q = new URL(request.url).searchParams;
+  const limit = q.get('limit');
+  return listPostsForUser(env, auth.userId, q.get('view') ?? 'upcoming', limit === null ? undefined : Number(limit));
 };

@@ -16,6 +16,7 @@ export const DEVTO_API = 'https://dev.to/api';
 export const DEVTO_TEXT_LIMIT = 10_000;
 const TITLE_MAX = 120;
 const KEY_RE = /^[A-Za-z0-9_-]{16,80}$/;
+const USER_AGENT = 'Vane/1.0 (+https://vaneapp.dev)';   // servers (and the CDNs in front of them) like to know who is calling
 
 export interface DevtoCreds { apiKey: string; userId: number; username: string }
 
@@ -28,12 +29,13 @@ type Check =
 export async function validateDevtoKey(input: unknown): Promise<Check> {
   const apiKey = cleanKey(input);
   if (!KEY_RE.test(apiKey)) return { ok: false, code: 'bad_key', error: 'That does not look like a Dev.to API key. Create one at dev.to/settings/extensions → "Generate API Key" and paste it whole.' };
-  const r = await callJson<{ id?: number; username?: string; name?: string }>(`${DEVTO_API}/users/me`, { headers: { 'api-key': apiKey, Accept: 'application/vnd.forem.api-v1+json' }, timeoutMs: 10_000 });
+  const r = await callJson<{ id?: number; username?: string; name?: string }>(`${DEVTO_API}/users/me`, { headers: { 'api-key': apiKey, Accept: 'application/vnd.forem.api-v1+json', 'User-Agent': USER_AGENT }, timeoutMs: 10_000 });
   if (!r.ok) {
     if (r.network) return { ok: false, code: 'network', error: 'Could not reach Dev.to. Try again in a moment.' };
     if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Dev.to asked us to slow down. Try again in a minute.' };
-    if (r.status === 401 || r.status === 403) return { ok: false, code: 'bad_key', error: 'Dev.to does not accept this key. Check that you copied all of it, or generate a new one.' };
-    return { ok: false, code: 'network', error: 'Dev.to did not answer as expected. Try again in a moment.' };
+    if (r.status === 401 || r.status === 403) return { ok: false, code: 'bad_key', error: `Dev.to does not accept this key (HTTP ${r.status}). Check that you copied all of it, or generate a new one.` };
+    const why = shortMessage(r.data, '');
+    return { ok: false, code: 'network', error: `Dev.to did not answer as expected (HTTP ${r.status}${why ? `: ${why}` : ''}). Try again in a moment.` };
   }
   const d = r.data;
   if (!d || typeof d.id !== 'number' || typeof d.username !== 'string') return { ok: false, code: 'bad_key', error: 'Dev.to did not say whose key this is.' };
@@ -79,7 +81,7 @@ export async function sendDevtoPost(creds: DevtoCreds, text: string, imageUrl?: 
   if (!title) return { ok: false, error: 'A Dev.to post needs text: its first line becomes the title.', retryable: false };
   const r = await callJson<{ id?: number; url?: string; error?: string }>(`${DEVTO_API}/articles`, {
     method: 'POST',
-    headers: { 'api-key': creds.apiKey, Accept: 'application/vnd.forem.api-v1+json' },
+    headers: { 'api-key': creds.apiKey, Accept: 'application/vnd.forem.api-v1+json', 'User-Agent': USER_AGENT },
     json: { article: { title, body_markdown: body, published: true, tags } },
     timeoutMs: 20_000,
   });

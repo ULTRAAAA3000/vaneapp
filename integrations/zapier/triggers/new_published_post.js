@@ -3,7 +3,7 @@ const hook = require('./hook');
 module.exports = hook({
   key: 'new_published_post',
   label: 'New Published Post',
-  description: 'Triggers right when Vane has published a post on a network.',
+  description: 'Triggers when a post is published on one of your channels.',
   event: 'post.published',
   status: 'sent',
   sample: {
@@ -15,10 +15,10 @@ module.exports = hook({
     content: 'Hello from Vane',
     mediaUrl: null,
     mediaKind: null,
-    scheduledAt: 1790000000,
+    scheduledAt: '2026-10-20T09:00:00.000Z',
     attempts: 1,
     error: null,
-    sentAt: 1790000010,
+    sentAt: '2026-10-20T09:00:10.000Z',
     url: 'https://t.me/mychannel/77',
   },
 });

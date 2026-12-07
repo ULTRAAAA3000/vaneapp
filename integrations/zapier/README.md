@@ -6,12 +6,14 @@ Zapier integration (Zapier Platform CLI app) for the Vane public API.
 |---|---|---|
 | Action | Create Social Post (text, channels, publish time, image) | `POST /posts` |
 | Trigger (instant) | New Published Post | webhook `post.published` (`POST /webhooks`, removed again with `DELETE /webhooks/:id`) |
-| Trigger (instant) | Post Failed | webhook `post.failed` |
+| Trigger (instant) | New Failed Post | webhook `post.failed` |
 | Hidden trigger | Channels (fills the dropdown) | `GET /channels` |
 | Sign in | API key, tested with `GET /me` | `GET /me` |
 
 The triggers are instant: Zapier hands Vane a URL and Vane calls it the moment a post is published or fails (see *Webhooks* in the main README). While you build a Zap, sample data comes from the post history.
-Errors read `[402] message (quota_exceeded)`.
+Errors read `[402] message (quota_exceeded)`. Dates in every result are ISO 8601 with an offset, and the sample, the live event and the history list give a Zap the same fields (a test checks it).
+
+Publishing in the Zapier app directory: see [documentation/ZAPIER_MAKE_PUBLISH.md](../../documentation/ZAPIER_MAKE_PUBLISH.md). Logo: `logo-256.png`.
 
 ## Put it into Zapier without a terminal
 

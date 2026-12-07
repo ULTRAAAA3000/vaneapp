@@ -71,11 +71,38 @@ test('unsubscribe deletes the stored webhook, and a 404 is fine', async () => {
   await assert.rejects(tester(appDef.triggers.new_published_post.operation.performUnsubscribe, { ...bundle(), subscribeData: { id: 'w1' } }), /\[500\]/);
 });
 
-test('hook perform returns the post from the event body', async () => {
-  const post = { id: 'p1', status: 'sent' };
+test('hook perform returns the post from the event body, with ISO dates', async () => {
+  const post = { id: 'p1', groupId: 'g1', channelId: 'c1', channelName: 'My channel', platform: 'telegram', content: 'Hi', mediaUrl: null, status: 'sent', scheduledAt: 1790000000, sentAt: 1790000010, attempts: 1, error: null, url: 'https://t.me/x/1' };
   const r = await tester(appDef.triggers.new_published_post.operation.perform, { ...bundle(), cleanedRequest: { id: 'd', type: 'post.published', data: { post } } });
-  assert.deepEqual(r, [post]);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].scheduledAt, '2026-09-21T14:13:20.000Z');
+  assert.equal(r[0].sentAt, '2026-09-21T14:13:30.000Z');
+  assert.equal(r[0].id, 'p1');
   assert.deepEqual(await tester(appDef.triggers.post_failed.operation.perform, { ...bundle(), cleanedRequest: {} }), []);
+});
+
+test('the hook payload and the history list give a Zap the very same fields (the sample, the live event and the test step must match)', async () => {
+  const post = { id: 'p1', groupId: 'g1', channelId: 'c1', channelName: 'My channel', platform: 'telegram', content: 'Hi', status: 'sent', scheduledAt: 1790000000, sentAt: 1790000010, attempts: 1, error: null, url: null };
+  answer = () => ({ status: 200, body: { ok: true, posts: [post] } });
+  const fromList = (await tester(appDef.triggers.new_published_post.operation.performList, bundle()))[0];
+  const fromHook = (await tester(appDef.triggers.new_published_post.operation.perform, { ...bundle(), cleanedRequest: { data: { post } } }))[0];
+  assert.deepEqual(Object.keys(fromList), Object.keys(fromHook));
+  assert.deepEqual(Object.keys(fromList).sort(), Object.keys(appDef.triggers.new_published_post.operation.sample).sort());
+  assert.deepEqual(Object.keys(fromList).sort(), Object.keys(appDef.triggers.post_failed.operation.sample).sort());
+  for (const k of ['scheduledAt', 'sentAt']) assert.match(String(appDef.triggers.new_published_post.operation.sample[k]), /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+});
+
+test('Zapier copy follows the publishing rules: Triggers when / starts with a verb, no product name, title-case names', () => {
+  for (const t of ['new_published_post', 'post_failed']) {
+    const d = appDef.triggers[t].display;
+    assert.match(d.description, /^Triggers when .+\.$/);
+    assert.doesNotMatch(d.description, /Vane|Zapier/);
+    assert.match(d.label, /^([A-Z][a-z]*)( [A-Z][a-z]*)*$/);
+  }
+  const c = appDef.creates.create_post.display;
+  assert.match(c.description, /^[A-Z][a-z]+s .+\.$/);
+  assert.doesNotMatch(c.description, /Vane|Zapier/);
+  for (const f of appDef.creates.create_post.operation.inputFields) assert.doesNotMatch(f.label, /\bID\b/, 'users never type an id');
 });
 
 test('hook performList (samples while building a Zap) reads history, sent / failed only', async () => {
