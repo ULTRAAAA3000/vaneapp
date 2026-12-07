@@ -92,6 +92,17 @@ export async function skipInterests(env: Env, userId: string): Promise<void> {
   await env.DB.prepare('INSERT OR IGNORE INTO user_interests (user_id, topics, skipped) VALUES (?1, \'[]\', 1)').bind(userId).run();
 }
 
+/**
+ * Admin → Users → "Reset interests": the row is deleted, so the person counts as "not asked yet" again and the dashboard shows them
+ * the question once more on their next visit (api/auth/me.ts → /welcome). What they pick then replaces the old choice, and the author
+ * suggestions, which read the row live, move them to the new topics. Returns what the person had before, for the Activity log.
+ */
+export async function resetInterests(env: Env, userId: string): Promise<Interests> {
+  const before = await getInterests(env, userId);
+  await env.DB.prepare('DELETE FROM user_interests WHERE user_id = ?1').bind(userId).run();
+  return before;
+}
+
 export interface InterestStats {
   users: number;
   asked: number;

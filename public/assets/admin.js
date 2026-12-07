@@ -311,6 +311,17 @@
       (us.overage.posts ? '<p class="mt-1 text-xs text-amber-300">' + num(us.overage.posts) + ' extra posts · $' + esc(String(us.overage.costUsd)) + '</p>' : '');
   }
   // The extra API posts of one account: what the plan allows, what is added, until when, and the form to change it.
+  /* What the person picked on the question after sign-up. "Reset" makes the dashboard ask them again on their next visit. */
+  function interestsBox(u, i) {
+    i = i || {};
+    var state = !i.asked ? '<span class="text-white/55">Not asked yet. They get the question on their next visit.</span>'
+      : i.skipped ? '<span class="text-white/55">Skipped the question.</span>'
+      : i.topics.map(function (t) { return tag(t.label); }).join(' ');
+    return '<div class="glass-d mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm"><div class="flex flex-wrap gap-2">' + state + '</div>' +
+      (i.asked ? '<button class="btn btn-white btn-sm" type="button" data-act="reset-interests" data-id="' + esc(u.id) + '" data-email="' + esc(u.email) + '">Reset interests…</button>' : '') + '</div>' +
+      '<p class="mt-2 text-xs text-white/40">Clears their choice. On their next visit to the dashboard they see the topic question again; what they pick then replaces it and the author suggestions follow.</p>';
+  }
+
   function apiExtraForm(id, d) {
     var ax = d.apiExtra || { posts: 0 }, u = d.usage;
     var line = u ? 'This ' + (ax.shared ? 'period' : 'month') + ': <b class="text-white">' + num(u.api.used) + '</b> of <b class="text-white">' + num(u.api.limit) + '</b> used · the plan allows <b class="text-white">' + num(ax.planPosts) + '</b>' + (ax.shared ? ' (dashboard and API together)' : '')
@@ -376,6 +387,7 @@
         '<form id="balForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-xs text-white/55">Prepaid balance (pays for extra use beyond the plan): <b class="text-white">$' + (d.usage ? (Math.round(d.usage.balanceUsd * 1000) / 1000) : 0) + '</b>' + (d.plan.overageEnabled ? ' · paying for extra use is <b class="text-white">on</b>' : ' · paying for extra use is off') + '</p>' +
           field('bAmount', 'Add (USD)', '', { ph: 'e.g. 10 (negative takes away)', type: 'number', attrs: 'step="0.01"' }) + field('bNote', 'Note (kept in Activity)', '', { ph: 'e.g. refund of order' }) +
           '<div class="col-span-2 flex items-center justify-between gap-3"><p class="text-xs text-white/40">Never goes below zero. Each change is in the user\'s history and in Activity.</p><button class="btn btn-white btn-sm" type="submit">Change balance</button></div></form>' +
+        '<h3 class="mt-7 text-sm font-semibold">Interests</h3>' + interestsBox(u, d.interests) +
         '<h3 class="mt-7 text-sm font-semibold">Where they came from</h3><p class="mt-2 text-sm text-white/70">' + (a ? esc((a.ref_host || 'direct') + (a.utm_source ? ' · utm ' + a.utm_source : '') + ' · landed on ' + (a.landing_path || '?')) + ' · ' + flag(a.country) + ' ' + esc(a.country || '??') : 'Unknown.') + '</p>' +
         '<h3 class="mt-7 text-sm font-semibold">Channels (' + d.channels.length + ')</h3><div class="mt-2 flex flex-wrap gap-2">' + (d.channels.length ? d.channels.map(function (c) { return tag(c.type + ' · ' + c.name, c.is_active ? '' : 'warn'); }).join('') : '<span class="text-sm text-white/40">No channels.</span>') + '</div>' +
         '<h3 class="mt-7 text-sm font-semibold">Pages they open</h3>' + (d.pages.length ? d.pages.map(function (p) { return hbar(esc(p.path), p.views, d.pages[0].views, num(p.views) + ' views · ' + dur(p.avg_time) + ' avg'); }).join('') : '<p class="mt-2 text-sm text-white/40">No tracked visits.</p>') +
@@ -1638,6 +1650,9 @@
       });
     }
     else if (a === 'enable') call('POST', '/api/admin/users', { action: 'enable', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Account enabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
+    else if (a === 'reset-interests') confirmBox('Reset the interests of <b>' + esc(el.dataset.email) + '</b>? They will be asked again on their next visit.', 'Reset', function () {
+      call('POST', '/api/admin/users', { action: 'reset_interests', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Interests reset. They will be asked again.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });
+    });
     else if (a === 'block-open') openBlock(el.dataset.kind, el.dataset.value);
     else if (a === 'unblock') confirmBox('Remove the block on <b>' + esc(el.dataset.label) + '</b>?', 'Remove block', function () {
       call('DELETE', '/api/admin/security/blocks?id=' + el.dataset.id).then(function (r) { if (r.ok) { Vane.toast('ok', 'Block removed.'); if ($('blocksBox')) loadBlocks(S.seq); } else Vane.toast('err', r.error); });

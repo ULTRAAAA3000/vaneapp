@@ -13,6 +13,7 @@
  *        api_extra { userId, posts, days?, note? }   extra API posts for ONE account on top of its plan, every month (the Free Trial: once), with live API access
  *                                                   even where the plan has none; days empty = no end date; posts 0 = take it away again
  *        storage { userId, mb, note? }               the library allowance of one account in MB (mb empty = follow the plan again)
+ *        reset_interests { userId }                 forget the topics the person picked after sign-up: the dashboard asks them again on their next visit
  *        revoke  { userId }                         end their plan now (they fall back to the Free Trial)
  *        disable { userId, reason? }                switch the account off and sign it out everywhere
  *        enable  { userId }
@@ -28,6 +29,7 @@ import { limitsFor, specOf, type Subscription } from '../lib/plans';
 import { activeApiExtra, loadApiExtraRow, MAX_API_EXTRA, NEEDS_API_EXTRA_MIGRATION, setApiExtra } from '../lib/apiextra';
 import { loadSubscription, usageSummary } from '../lib/usage';
 import { loadAiPass } from '../lib/aipass';
+import { getInterests, resetInterests, topicLabel } from '../lib/interests';
 import { libraryUsage, userStorageMb } from '../lib/library';
 import { adjustBalance, centsToMicro, getBalanceMicro } from '../lib/balance';
 import { likeEscape } from '../lib/range';
@@ -68,6 +70,12 @@ async function apiExtraView(env: Env, userId: string, sub: Subscription, now: nu
   return { posts: row?.posts ?? 0, untilAt: row?.untilAt ?? null, note: row?.note ?? null, active: activeApiExtra(row, now) > 0, expired: !!row && activeApiExtra(row, now) === 0, planPosts: own.shared ?? own.api, shared: own.shared !== null };
 }
 
+/** What the person picked on the question after sign-up (asked = false: they have not seen it yet, or the admin reset it). */
+async function interestsOf(env: Env, id: string) {
+  const i = await getInterests(env, id);
+  return { asked: i.asked, skipped: i.skipped, topics: i.topics.map((t) => ({ id: t, label: topicLabel(t) })) };
+}
+
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if (!auth.ok) return auth.response;
@@ -106,6 +114,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       earlyBird: { ...(await earlyBirdOf(env, id)), percent: (await getSettings(env)).beta_discount_percent },
       storage: { ...(await libraryUsage(env, id)), ownMb: await userStorageMb(env, id), planMb: typeof spec.storageMb === 'number' ? spec.storageMb : null },
       access: await loadAccess(env, id, now),
+      interests: await interestsOf(env, id),
       subscription: d[0].results[0] ?? null, usage: await usageSummary(env, id, sub), channels: d[1].results,
       posts: Object.fromEntries((d[2].results as { status: string; n: number }[]).map((x) => [x.status, x.n])),
       sessions: d[3].results, attribution: d[4].results[0] ?? null, timeOnSite: d[5].results[0], pages: d[6].results, attempts: d[7].results,
@@ -375,6 +384,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     await audit(env, request, 'user.revoke_plan', user.email);
     return json({ ok: true });
+  }
+
+  if (b.action === 'reset_interests') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    let before;
+    try {
+      before = await resetInterests(env, b.userId);
+    } catch (err) {
+      if (isMissingTable(err)) return fail(503, 'The interests table is missing. Run: npm run db:migrate:authors');
+      throw err;
+    }
+    // Nothing to forget (not asked yet): the answer says so and Activity stays quiet.
+    if (before.asked) await audit(env, request, 'user.reset_interests', user.email, { topics: before.topics, skipped: before.skipped });
+    return json({ ok: true, changed: before.asked });
   }
 
   if (b.action === 'disable' || b.action === 'enable') {
