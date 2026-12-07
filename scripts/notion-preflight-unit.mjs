@@ -138,7 +138,7 @@ const tools = list.data?.result?.tools ?? [];
 check('tools/list returns the tools of the Free Trial', tools.length >= 3 && tools.some((t) => t.name === 'vane_list_channels') && tools.some((t) => t.name === 'vane_create_post'), tools.map((t) => t.name).join());
 check('every tool has a title, a description and an input schema', tools.every((t) => t.title && t.description && t.inputSchema?.type === 'object'));
 check('every tool says whether it only reads or also writes (readOnlyHint, destructiveHint)', tools.every((t) => typeof t.annotations?.readOnlyHint === 'boolean' && typeof t.annotations?.destructiveHint === 'boolean'));
-check('the tools that change something are marked as writing, and none is destructive', tools.find((t) => t.name === 'vane_create_post')?.annotations.readOnlyHint === false && tools.every((t) => t.annotations.destructiveHint === false));
+check('the tools that change something are marked as writing and destructive (they publish to public pages, so the agent asks first); the others only read', tools.find((t) => t.name === 'vane_create_post')?.annotations.readOnlyHint === false && tools.every((t) => t.annotations.destructiveHint === !t.annotations.readOnlyHint));
 const chans = await rpc(t1.access_token, 'tools/call', { name: 'vane_list_channels', arguments: {} }, 3);
 check('a tool can be called: vane_list_channels works for this account', chans.status === 200 && !chans.data.error && !chans.data.result?.isError, JSON.stringify(chans.data).slice(0, 200));
 const unknown = await rpc(t1.access_token, 'tools/call', { name: 'delete_everything', arguments: {} }, 4);
