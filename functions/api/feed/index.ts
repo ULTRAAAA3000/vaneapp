@@ -4,6 +4,8 @@
  *   /api/feed                                 the newest posts of every live profile (what a mini-feed on the landing page shows)
  *   /api/feed?handle=anna                     one profile's posts
  *   /api/feed?handle=anna&tab=liked           what that person liked (only if they keep the Liked tab public; the owner always sees it)
+ *   /api/feed?tag=vane                        every public post with the hashtag #vane, newest first (documentation/HASHTAGS.md); the answer also
+ *                                             has `tag: { name, posts, authors }`. 404 for something that is not a tag or a tag the admin blocked.
  *   &limit=20 (1..30)   &before=<next from the previous answer>
  *
  * Answer: { ok, posts: [...], next } — `next` is null on the last page.
@@ -15,6 +17,8 @@ import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, showLiked, type Page } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
 import { getInterests } from '../lib/interests';
+import { normalizeTag, tagStats, taggedPosts } from '../lib/hashtags';
+import { isMissingTable } from '../lib/socials';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
@@ -26,7 +30,20 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     let page: Page;
-    if (!handle) {
+    let tagInfo: { name: string; posts: number; authors: number } | null = null;
+    const tagParam = url.searchParams.get('tag');
+    if (tagParam !== null && !handle) {
+      const tag = normalizeTag(tagParam);
+      if (!tag) return fail(404, 'No such hashtag.');
+      let stats;
+      try { stats = await tagStats(env, tag); } catch (err) {
+        if (isMissingTable(err)) return json({ ok: true, posts: [], next: null, tag: { name: tag, posts: 0, authors: 0 } }, 200, { 'Cache-Control': 'no-store' });
+        throw err;
+      }
+      if (stats.blocked) return fail(404, 'This hashtag is not available.');
+      tagInfo = { name: tag, posts: stats.posts, authors: stats.authors };
+      page = await taggedPosts(env, tag, opts);
+    } else if (!handle) {
       const viewerTopics = viewer ? (await getInterests(env, viewer)).topics : [];
       page = await latestPosts(env, { ...opts, viewerTopics });
     }
@@ -44,7 +61,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const site = siteOrigin(request);
     // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked" and must not be.
     const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
-    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked)), next: page.next }, 200, { 'Cache-Control': cache });
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}) }, 200, { 'Cache-Control': cache });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

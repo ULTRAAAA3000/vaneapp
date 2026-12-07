@@ -400,12 +400,14 @@
   var F = { tab: 'posts', next: null, busy: false };
   var HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.6 6.2 4.1c2-.3 3.9.7 5.8 3 1.9-2.3 3.8-3.3 5.8-3 3.6.5 5.3 4.3 3.8 7.7C19.5 16.4 12 21 12 21z"/></svg>';
   var fmtDate = function (t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  /** The text of a post: escaped, https addresses made clickable, #hashtags linked to their page on the feed (assets/hashtags.js). */
   function linkify(text) {
-    return text.split(/(https?:\/\/[^\s<>"']+)/g).map(function (part, i) {
-      if (i % 2 === 0) return esc(part);
-      var m = /^(.*?)([.,;:!?)\]]*)$/.exec(part), ok = false;
+    return Vane.hashtags.tokenize(text).map(function (t) {
+      if (t.kind === 'tag') return '<a href="' + esc(Vane.hashtags.url(t.tag)) + '" rel="ugc" style="color:#1d9bf0;text-decoration:none">' + esc(t.text) + '</a>';
+      if (t.kind !== 'url') return esc(t.text);
+      var m = /^(.*?)([.,;:!?)\]]*)$/.exec(t.text), ok = false;
       try { ok = new URL(m[1]).protocol === 'https:'; } catch (x) { /* not a link */ }
-      return ok ? '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener noreferrer nofollow" style="color:#1d9bf0">' + esc(m[1]) + '</a>' + esc(m[2]) : esc(part);
+      return ok ? '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener noreferrer nofollow" style="color:#1d9bf0">' + esc(m[1]) + '</a>' + esc(m[2]) : esc(t.text);
     }).join('');
   }
   function postHtml(p) {

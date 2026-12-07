@@ -4,7 +4,8 @@
  *   post.vaneapp.dev     /  → the posting dashboard (public/app.html).  /app → /.  The video API is not served here.
  *   studio.vaneapp.dev   /  → the video dashboard (public/studio.html). /studio → /.  Only the video API, sign-in and keys are served here.
  *   analytics.vaneapp.dev /  → the Analytics page (public/analytics.html). Only sign-in and the waitlist are served here for now.
- *   feed.vaneapp.dev     /  → the public posts feed (public/feed.html). Only the feed API, likes and sign-in are served here.
+ *   feed.vaneapp.dev     /  → the public posts feed (public/feed.html), /tag/<tag> → the same page showing one hashtag. Only the feed API, the tags API,
+ *                        likes and sign-in are served here.
  *   vaneapp.dev          the landing page; /app, /studio and /feed forward to the product hosts.  The API keeps working (existing integrations).
  *   localhost, *.pages.dev   untouched.
  *
@@ -32,7 +33,10 @@ const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan'
 
 const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/'];
 
-const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like'];
+const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/tags'];
+
+/** The page of one hashtag: /tag/<tag>. What counts as a tag is decided by the page and the API (a wrong one shows "not a hashtag"). */
+const TAG_PAGE = /^\/tag\/[^/]{1,200}\/?$/;
 
 const startsWithAny = (path: string, prefixes: string[]): boolean => prefixes.some((p) => path === p.replace(/\/$/, '') || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 
@@ -61,6 +65,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
   // A profile page lives on the main site only. Opened on a product host (a relative link from the dashboard, a pasted address) it would
   // fall through to the landing page, so it goes to the main site instead; the module switch and the 404s are decided there.
   if (site !== 'apex' && path.length > 1 && path.charCodeAt(1) === 64) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 302);   // charCodeAt(1) === 64: '@'
+  if (site !== 'feed' && TAG_PAGE.test(path)) return Response.redirect(productUrl('feed', path), 308);
   if (site === 'post') {
     if (path === '/') return rewrite('/app');
     if (path === '/app') return Response.redirect(keepQuery(here('/')), 308);
@@ -83,6 +88,10 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/') {
       if ((await disabledModules(env)).includes('profile')) return fail(404, 'The feed is not available right now.');
       return rewrite('/feed');
+    }
+    if (TAG_PAGE.test(path)) {
+      if ((await disabledModules(env)).includes('profile')) return fail(404, 'The feed is not available right now.');
+      return rewrite('/feed');   // the page reads the tag from its own address
     }
     if (path === '/feed') return Response.redirect(keepQuery(here('/')), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
