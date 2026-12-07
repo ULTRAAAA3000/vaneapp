@@ -156,7 +156,9 @@ export async function detectedChannels(env: DbEnv, userId: string, connected: Se
 
 // ───────────────────────── what the bot says ─────────────────────────
 type Lang = 'en' | 'ru' | 'uk' | 'de';
-export const langOf = (code: unknown): Lang => (code === 'ru' || code === 'uk' || code === 'de' ? code : 'en');
+// The bot speaks English to everyone. The ru / uk / de texts below stay for later: to bring them back, return the person's language here
+// (code === 'ru' || code === 'uk' || code === 'de' ? code : 'en').
+export const langOf = (_code: unknown): Lang => 'en';
 
 const WHERE = (l: Lang): string => ({
   en: 'post.vaneapp.dev → Add channel → Telegram → Quick Connect',
