@@ -206,7 +206,7 @@ export const COMPARE_PAGES = [
 export const VANE_WINS = [
   ['One flat price', 'No per-channel fees, no per-seat fees, no profile caps. Connect every account and workspace you own and the price stays put.'],
   ['A free start without a card', 'The Free Trial has 30 posts and 2 channels, and needs no card. Pay only when you are ready.'],
-  ['Telegram, done properly', 'Quick Connect proves the channel is yours with a one-time code, with no bot token to copy. Pro adds inline buttons, spoilers and polls.'],
+  ['Telegram, done properly', 'Quick Connect links your Telegram account with one tap on Start and you pick the channel in Telegram, with no bot token to copy. Pro adds inline buttons, spoilers and polls.'],
   ['Networks writers actually use', VANE_NOW],
   ['Built for developers and agents', 'A REST API with an OpenAPI spec, webhooks, an MCP connector for Claude and Notion, Make, Zapier, a WordPress plugin and an Obsidian plugin, on the same account.'],
   ['AI included, not upsold', 'Free AI utilities from the start, and Vane AI Pass is included in Pro: hashtags, tone, hooks, a post generator and more.'],

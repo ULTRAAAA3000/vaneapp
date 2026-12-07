@@ -1,6 +1,9 @@
 /**
  * Quick Connect: publish through the shared Vane bot (@VanePublishBot) instead of the user's own bot.
  *
+ *   (Since the second version the dashboard no longer uses this code path: see ../lib/tglink.ts, where pressing Start in the bot links
+ *    the Telegram account and adding the bot to a channel proves the channel. The code path below still works and stays as a fallback.)
+ *
  *   1. POST /api/channels/quick/start  { chat }   → checks the bot's rights, issues a one-time code
  *   2. the user posts that code in their channel (only an admin can)
  *   3. the bot receives it via the webhook (../telegram/webhook.ts) and marks the code verified
@@ -24,7 +27,7 @@ import { findDuplicateTelegramChannel } from './credentials';
 import { normalizeChatId, validateTelegramBot } from './telegram';
 
 export const CODE_TTL_SECONDS = 15 * 60;          // time to post the code
-export const VERIFIED_VALID_SECONDS = 30 * 60;    // time to finish connecting after it was seen
+export const VERIFIED_VALID_SECONDS = 24 * 3600;  // time to press Connect after the bot was added (or the code was seen)
 const STARTS_PER_HOUR = 10;
 
 // No 0/O, 1/I/L: the code is typed or copied by people.

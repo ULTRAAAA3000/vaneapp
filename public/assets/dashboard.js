@@ -481,93 +481,105 @@
   $('tabCustom').addEventListener('click', function () { setConnTab('custom'); });
   $('qOffSwitch').addEventListener('click', function () { setConnTab('custom'); });
 
-  // ---- Quick Connect state machine:  enter → verify → ready   (or → expired)
-  var Q = { phase: 'enter', id: '', code: '', expiresAt: 0, title: '', pollTimer: null, tickTimer: null, polling: false };
-  var fmtClock = function (sec) { sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + pad(sec % 60); };
+  // ---- Quick Connect:  link the Telegram account (Start in the bot) → add the bot to a channel → press Connect
+  // The server does the proving (see functions/api/lib/tglink.ts); this panel only polls /api/channels/quick/detected.
+  var Q_IDLE_MS = 10 * 60 * 1000;     // stop polling after ten quiet minutes; "Check again" starts it once more
+  var Q = qBlank();
+  function qBlank() { return { linked: false, account: '', linkedAt: 0, relinkFrom: 0, url: '', urlExp: 0, linkRetryAt: 0, linking: false, addUrl: '', channels: [], timer: null, polling: false, until: 0, paused: false, busy: '' }; }
 
-  function qStopTimers() { clearInterval(Q.pollTimer); clearInterval(Q.tickTimer); Q.pollTimer = Q.tickTimer = null; }
-  function qPause() { qStopTimers(); }
-  function qResume() { if (Q.phase === 'verify') qStartTimers(); }
+  function qStop() { clearInterval(Q.timer); Q.timer = null; }
+  function qPause() { qStop(); }
+  function qStart() { qStop(); Q.paused = false; Q.until = Date.now() + Q_IDLE_MS; Q.timer = setInterval(qPoll, POLL_MS); qRender(); qPoll(); }
+  function qResume() { if (S.quick) qStart(); }
 
   function qRender() {
-    var verifying = Q.phase === 'verify', ready = Q.phase === 'ready', expired = Q.phase === 'expired';
-    var show = function (id, on) { var el = $(id); el.classList.toggle('hidden', !on); el.classList.toggle('flex', on); };
-    show('qS3', Q.phase !== 'enter'); show('qS4', ready);
-    $('qChat').disabled = Q.phase !== 'enter';
-    $('qCheck').disabled = Q.phase !== 'enter';
-    if (Q.phase === 'enter') return;
+    var linked = Q.linked;
+    $('qLinkTodo').classList.toggle('hidden', linked);
+    $('qLinked').classList.toggle('hidden', !linked);
+    $('qAccount').textContent = Q.account ? '@' + Q.account : 'your Telegram account';
+    var open = $('qOpen'), ready = !!Q.url && !linked;
+    if (ready) open.setAttribute('href', Q.url); else open.setAttribute('href', '#');
+    open.classList.toggle('pointer-events-none', !ready); open.classList.toggle('opacity-50', !ready);
+    open.setAttribute('aria-disabled', String(!ready));
+    ['qS2', 'qS3'].forEach(function (id) { $(id).classList.toggle('opacity-40', !linked); });
+    var add = $('qAdd'), canAdd = linked && !!Q.addUrl;
+    add.setAttribute('href', canAdd ? Q.addUrl : '#');
+    add.classList.toggle('pointer-events-none', !canAdd); add.classList.toggle('opacity-50', !canAdd);
+    add.setAttribute('aria-disabled', String(!canAdd));
 
-    $('qChatTitle').textContent = Q.title;
-    $('qCode').textContent = Q.code;
-    $('qWaitSpin').classList.toggle('hidden', !verifying);
-    $('qRetry').classList.toggle('hidden', !expired);
-    $('qReset').classList.toggle('hidden', ready);
-    $('qCodeCopy').disabled = !verifying;
-    if (verifying) { $('qWaitText').textContent = 'Waiting for the code to appear in your channel…'; $('qWaitText').className = ''; }
-    if (ready) { $('qWaitText').textContent = '✓ Code received. The channel is confirmed: name it below and press Connect channel.'; $('qWaitText').className = 'font-medium text-emerald-300'; $('qTimer').textContent = ''; }
-    if (expired) { $('qWaitText').textContent = 'This code expired.'; $('qWaitText').className = 'text-amber-300'; $('qTimer').textContent = ''; }
+    var list = linked ? Q.channels : [];
+    $('qList').innerHTML = list.map(function (c) {
+      return '<div class="flex items-center gap-3 rounded-2xl bg-black/35 p-3 ring-1 ring-white/10">' +
+        '<div class="min-w-0 flex-1"><p class="truncate font-medium text-white">' + esc(c.title) + '</p><p class="text-xs text-white/40">' + (c.type === 'channel' ? 'Channel' : 'Group') + '</p></div>' +
+        '<button type="button" class="btn btn-white btn-sm shrink-0" data-vid="' + esc(c.verificationId) + '"' + (Q.busy ? ' disabled' : '') + '>' + (Q.busy === c.verificationId ? 'Connecting…' : 'Connect') + '</button></div>';
+    }).join('');
+    var waiting = linked && !list.length && !Q.paused;
+    $('qEmpty').classList.toggle('hidden', !waiting); $('qEmpty').classList.toggle('flex', waiting);
+    $('qPaused').classList.toggle('hidden', !(Q.paused && linked)); $('qPaused').classList.toggle('flex', Q.paused && linked);
   }
 
-  function qTick() {
-    if (Q.phase !== 'verify') return;
-    var left = Q.expiresAt - Math.floor(Date.now() / 1000);
-    $('qTimer').textContent = fmtClock(left);
-    if (left <= 0) qPoll();      // one last look: the code may have been seen right at the deadline
+  /** The t.me link of step 1 holds a one-time code (15 minutes): fetch it once, and a new one only when it is about to run out. */
+  async function qEnsureLink(force) {
+    var now = Math.floor(Date.now() / 1000);
+    if (Q.linking || Date.now() < Q.linkRetryAt || (!force && Q.url && Q.urlExp - now > 90)) return;
+    Q.linking = true;
+    var r = await Vane.api('POST', '/api/channels/quick/link', {});
+    Q.linking = false;
+    if (!r.ok) { Q.linkRetryAt = Date.now() + 60000; showErr($('qErr'), null, r.error); return; }
+    hideErr($('qErr'));
+    Q.url = r.data.url; Q.urlExp = r.data.expiresAt; qRender();
   }
+
   async function qPoll() {
-    if (Q.phase !== 'verify' || Q.polling) return;
+    if (Q.polling || !S.quick) return;
+    if (Date.now() > Q.until) { qStop(); Q.paused = true; qRender(); return; }
     Q.polling = true;
-    var r = await Vane.api('GET', '/api/channels/quick/status?id=' + encodeURIComponent(Q.id));
+    var r = await Vane.api('GET', '/api/channels/quick/detected');
     Q.polling = false;
-    if (Q.phase !== 'verify') return;           // user moved on while we were waiting
-    if (!r.ok) {
-      if (r.status === 404) { qFail('This verification is no longer valid. Get a new code.'); }
-      return;                                   // transient error: the next poll will try again
-    }
-    if (r.data.verified) { qPause(); Q.phase = 'ready'; $('qName').value = (Q.title || 'My Telegram channel').slice(0, 80); qRender(); $('qName').focus(); Vane.toast('ok', 'Code received. Channel confirmed.'); }
-    else if (r.data.expired) { qPause(); Q.phase = 'expired'; qRender(); }
-  }
-  function qFail(msg) { qPause(); Q.phase = 'expired'; qRender(); $('qWaitText').textContent = msg; }
-  function qStartTimers() {
-    qStopTimers();
-    Q.pollTimer = setInterval(qPoll, POLL_MS);
-    Q.tickTimer = setInterval(qTick, 1000);
-    qTick();
-  }
-  function qReset() {
-    qStopTimers();
-    Q = { phase: 'enter', id: '', code: '', expiresAt: 0, title: '', pollTimer: null, tickTimer: null, polling: false };
-    hideErr($('qErr')); qRender();
+    if (!r.ok) { if (r.status === 503) qStop(); return; }               // 503: not available here; anything else: the next poll tries again
+    var d = r.data, was = Q.linked, had = Q.channels.length;
+    // after "Use a different account" the old link still exists until the new Start arrives: only a newer link counts
+    var fresh = !Q.relinkFrom || (d.account && d.account.linkedAt > Q.relinkFrom);
+    Q.linked = !!d.linked && !!fresh;
+    if (Q.linked) Q.relinkFrom = 0;
+    Q.account = Q.linked && d.account ? (d.account.username || '') : '';
+    Q.linkedAt = d.account ? d.account.linkedAt : 0;
+    Q.addUrl = d.addUrl || '';
+    Q.channels = Q.linked ? (d.channels || []) : [];
+    if (d.bot) { S.systemBot = d.bot; $('qBot').textContent = d.bot; }
+    qRender();
+    if (!Q.linked) qEnsureLink(false);
+    if (Q.linked && !was) Vane.toast('ok', 'Telegram linked. Now add the bot to your channel.');
+    else if (Q.channels.length > had) Vane.toast('ok', 'Channel found. Press Connect.');
   }
 
-  $('qForm').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    hideErr($('qErr'));
-    var chat = $('qChat').value.trim();
-    if (!chat) return showErr($('qErr'), $('qForm'), 'Type your channel\'s @username first, for example @mychannel.');
-    $('qCheck').disabled = true; $('qCheckSpin').classList.remove('hidden'); $('qCheckLabel').textContent = 'Checking…';
-    var r = await Vane.api('POST', '/api/channels/quick/start', { chat: chat });
-    $('qCheckSpin').classList.add('hidden'); $('qCheckLabel').textContent = 'Check channel';
-    if (!r.ok) { $('qCheck').disabled = false; return showErr($('qErr'), $('qForm'), r.error); }
+  function qReset() { qStop(); Q = qBlank(); hideErr($('qErr')); qRender(); }
 
-    Q.id = r.data.verificationId; Q.code = r.data.code; Q.expiresAt = r.data.expiresAt;
-    Q.title = (r.data.chat && r.data.chat.title) || chat; Q.phase = 'verify';
-    qRender(); qStartTimers();
+  $('qRelink').addEventListener('click', function () {
+    Q.relinkFrom = Q.linkedAt || Math.floor(Date.now() / 1000);
+    Q.linked = false; Q.account = ''; Q.channels = []; Q.url = '';
+    qRender(); qEnsureLink(true);
   });
-  $('qCodeCopy').addEventListener('click', function () { copyWithToast(Q.code, 'Code'); });
-  $('qBotCopy').addEventListener('click', function () { copyWithToast(S.systemBot, 'Bot name'); });
-  $('qReset').addEventListener('click', qReset);
-  $('qRetry').addEventListener('click', function () { var chat = $('qChat').value; qReset(); $('qChat').value = chat; $('qForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+  $('qAgain').addEventListener('click', qStart);
+  $('qOpen').addEventListener('click', function (e) {
+    if (!Q.url) { e.preventDefault(); return; }
+    // the code may have run out while the panel stood open: get a new one first
+    if (Q.urlExp - Math.floor(Date.now() / 1000) < 20) { e.preventDefault(); qEnsureLink(true).then(function () { if (Q.url) window.open(Q.url, '_blank', 'noopener'); }); }
+  });
+  $('qAdd').addEventListener('click', function (e) { if (!Q.linked || !Q.addUrl) e.preventDefault(); });
 
-  $('qConnect').addEventListener('click', async function () {
-    if (Q.phase !== 'ready') return;
+  $('qList').addEventListener('click', async function (e) {
+    var btn = e.target.closest('button[data-vid]');
+    if (!btn || Q.busy) return;
+    var vid = btn.getAttribute('data-vid');
+    var ch = Q.channels.filter(function (c) { return c.verificationId === vid; })[0];
     hideErr($('qErr'));
-    var name = $('qName').value.trim() || Q.title || 'My Telegram channel';
-    $('qConnect').disabled = true; $('qConnectSpin').classList.remove('hidden'); $('qConnectLabel').textContent = 'Connecting…';
-    var r = await Vane.api('POST', '/api/channels/add', { platform: 'telegram', method: 'quick', name: name, credentials: { verificationId: Q.id } });
-    $('qConnect').disabled = false; $('qConnectSpin').classList.add('hidden'); $('qConnectLabel').textContent = 'Connect channel';
+    Q.busy = vid; qRender();
+    var r = await Vane.api('POST', '/api/channels/add', { platform: 'telegram', method: 'quick', name: ((ch && ch.title) || 'My Telegram channel').slice(0, 80), credentials: { verificationId: vid } });
+    Q.busy = '';
     if (!r.ok) {
-      if (r.status === 404 || r.status === 410) { qFail(r.error); }
+      if (r.status === 404 || r.status === 410) Q.channels = Q.channels.filter(function (c) { return c.verificationId !== vid; });
+      qRender();
       return showErr($('qErr'), null, r.error);
     }
     var title = r.data.telegram && r.data.telegram.chatTitle;
@@ -766,7 +778,7 @@
   function openStep(step) {
     showStep(step);
     setTimeout(function () {
-      var first = step === 'telegram' ? ($('panelQuick').classList.contains('hidden') ? $('cName') : $('qChat')) : step === 'bluesky' ? $('bHandle') : step === 'mastodon' ? $('mInstance') : step === 'discord' ? $('dcUrl') : step === 'slack' ? $('skUrl') : step === 'hashnode' ? $('hnKey') : step === 'devto' ? $('dvKey') : step === 'webhook' ? $('whUrl') : step === 'linkedin' ? $('liName') : step === 'threads' ? $('thName') : step === 'reddit' ? $('rdSub') : step === 'pinterest' ? $('pnBoard') : step === 'facebook' ? $('fbName') : dlg.querySelector('.net-card:not(:disabled)');
+      var first = step === 'telegram' ? ($('panelQuick').classList.contains('hidden') ? $('cName') : $('qOpen')) : step === 'bluesky' ? $('bHandle') : step === 'mastodon' ? $('mInstance') : step === 'discord' ? $('dcUrl') : step === 'slack' ? $('skUrl') : step === 'hashnode' ? $('hnKey') : step === 'devto' ? $('dvKey') : step === 'webhook' ? $('whUrl') : step === 'linkedin' ? $('liName') : step === 'threads' ? $('thName') : step === 'reddit' ? $('rdSub') : step === 'pinterest' ? $('pnBoard') : step === 'facebook' ? $('fbName') : dlg.querySelector('.net-card:not(:disabled)');
       if (first) first.focus();
     }, 60);
   }
@@ -790,7 +802,7 @@
     [['li', 'LinkedIn'], ['th', 'Threads'], ['rd', 'Reddit'], ['fb', 'Facebook'], ['pn', 'Pinterest']].forEach(function (n) {
       $(n[0] + 'Form').reset(); hideErr($(n[0] + 'Err')); $(n[0] + 'Submit').disabled = false; $(n[0] + 'Spin').classList.add('hidden'); $(n[0] + 'Label').textContent = 'Continue with ' + n[1];
     });
-    qReset(); $('qChat').value = '';
+    qReset();
 
     $('qBot').textContent = S.systemBot;
     $('qOff').classList.toggle('hidden', S.quick);
@@ -803,7 +815,7 @@
     openStep(NET[net] && NET[net].ready ? net : 'pick');
   }
   function closeConnect() {
-    qStopTimers();
+    qPause();
     $('cToken').value = ''; $('bPass').value = ''; $('whSecret').value = ''; // don't leave the secrets sitting in the DOM
     if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
   }
@@ -818,7 +830,7 @@
   $('hnCancel').addEventListener('click', closeConnect);
   $('whCancel').addEventListener('click', closeConnect);
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeConnect(); });
-  dlg.addEventListener('close', function () { $('cToken').value = ''; $('bPass').value = ''; qStopTimers(); });
+  dlg.addEventListener('close', function () { $('cToken').value = ''; $('bPass').value = ''; qPause(); });
 
   // ───────────────────────── composer ─────────────────────────
   var textEl = $('text'), whenEl = $('when');

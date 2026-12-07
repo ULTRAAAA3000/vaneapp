@@ -12,10 +12,12 @@ const read = (f) => readFileSync(f, 'utf8');
 const html = read('public/app.html'), js = read('public/assets/dashboard.js'), quick = read('functions/api/channels/quick.ts'), idx = read('functions/api/channels/index.ts');
 
 console.log('\nThe steps on the screen');
-check('step 2 says what to type, with an example, and what the button does', /placeholder="@mychannel"/.test(html) && /Check channel/.test(html) && /Nothing is posted yet/.test(html) && !/Check access/.test(html + js));
-check('step 3 says where to post the code: in the channel itself, not to the bot', /inside <span id="qChatTitle">/.test(html) && /not in a chat with the bot/.test(html));
-check('the waiting line says what it waits for', /Waiting for the code to appear in your channel/.test(html + js) && !/Waiting for your message/.test(html + js));
-check('after the code arrives it says what to do next', /name it below and press Connect channel/.test(js));
+check('step 1 says what the button does and what to press in Telegram', /Link your Telegram account/.test(html) && /press <b class="font-semibold text-white">Start<\/b>/.test(html) && />Open Telegram</.test(html));
+check('step 2 says Telegram shows the channels and that the bot gets "Post messages"', /Telegram shows your channels/.test(html) && /“Post messages”/.test(html) && />Choose a channel</.test(html));
+check('it says nothing is posted in the channel, and there is no code to copy any more', /nothing is posted in your channel/.test(html) && !/qCode|qChat\b|Check channel/.test(html + js));
+check('the waiting lines say what they wait for', /Waiting for you to press Start/.test(html) && /Waiting for the bot to be added to a channel/.test(html));
+check('the channel list explains the last step', /Press Connect\./.test(html) && />Connect<\/button>|\? 'Connecting…' : 'Connect'/.test(js));
+check('the old poll timers are gone (closing the dialog must not call a function that does not exist)', !/qStopTimers|qStartTimers/.test(js) && /qPause\(\)/.test(js));
 check('after connecting it points at the real button ("Send test")', /Press “Send test” next to the channel/.test(js) && /Send test<\/button>/.test(js));
 
 console.log('\nThe messages');
