@@ -28,35 +28,36 @@ var posts=[].slice.call(document.querySelectorAll('.post[data-id]'));
 if(!posts.length)return;
 var liked={},reposted={};
 function idOf(p){return p.getAttribute('data-id')}
-function paint(p){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on)}
-function paintR(p){var b=p.querySelector('.repost');if(!b)return;var on=!!reposted[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Undo repost':'Repost');b.classList.toggle('on',on)}
+function bump(el){if(!el)return;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}
+function paint(p,pop){var b=p.querySelector('.like');var on=!!liked[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Remove your like':'Like');b.classList.toggle('on',on);if(pop){b.classList.remove('pop');if(on){void b.offsetWidth;b.classList.add('pop')}}}
+function paintR(p,pop){var b=p.querySelector('.repost');if(!b)return;var on=!!reposted[idOf(p)];b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Undo repost':'Repost');b.classList.toggle('on',on);if(pop){b.classList.remove('pop');if(on){void b.offsetWidth;b.classList.add('pop')}}}
 function count(p,n){p.querySelector('.n').textContent=n>0?String(n):''}
 function countR(p,n){var s=p.querySelector('.repost .n');if(s)s.textContent=n>0?String(n):''}
 function login(){location.href='/login?next='+encodeURIComponent(location.pathname)}
 fetch('/api/feed/state?ids='+posts.map(idOf).join(','),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
 if(!d||!d.ok)return;(d.liked||[]).forEach(function(i){liked[i]=1});(d.reposted||[]).forEach(function(i){reposted[i]=1});
-posts.forEach(function(p){if(d.counts&&d.counts[idOf(p)]!==undefined)count(p,d.counts[idOf(p)]);if(d.repostCounts&&d.repostCounts[idOf(p)]!==undefined)countR(p,d.repostCounts[idOf(p)]);paint(p);paintR(p)})}).catch(function(){});
+posts.forEach(function(p){if(d.counts&&d.counts[idOf(p)]!==undefined)count(p,d.counts[idOf(p)]);if(d.repostCounts&&d.repostCounts[idOf(p)]!==undefined)countR(p,d.repostCounts[idOf(p)]);paint(p,false);paintR(p,false)})}).catch(function(){});
 document.addEventListener('click',function(e){
 var b=e.target.closest&&e.target.closest('.like');
 if(b){
 var p=b.closest('.post'),id=idOf(p),want=!liked[id];
-liked[id]=want?1:0;paint(p);b.disabled=true;
+liked[id]=want?1:0;paint(p,true);b.disabled=true;
 fetch('/api/profile/like',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:id,liked:want})})
 .then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
 b.disabled=false;
-if(x.s===401){liked[id]=want?0:1;paint(p);login();return}
-if(x.j&&x.j.ok){liked[id]=x.j.liked?1:0;count(p,x.j.count)}else liked[id]=want?0:1;
-paint(p)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p)});
+if(x.s===401){liked[id]=want?0:1;paint(p,false);login();return}
+if(x.j&&x.j.ok){liked[id]=x.j.liked?1:0;count(p,x.j.count);bump(p.querySelector('.like .n'))}else liked[id]=want?0:1;
+paint(p,false)}).catch(function(){b.disabled=false;liked[id]=want?0:1;paint(p,false)});
 return}
 var rb=e.target.closest&&e.target.closest('.repost');if(!rb)return;
 var rp=rb.closest('.post'),rid=idOf(rp),rwant=!reposted[rid];
-reposted[rid]=rwant?1:0;paintR(rp);rb.disabled=true;
+reposted[rid]=rwant?1:0;paintR(rp,true);rb.disabled=true;
 fetch('/api/profile/repost',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({postId:rid,reposted:rwant})})
 .then(function(r){return r.json().then(function(j){return{s:r.status,j:j}})}).then(function(x){
 rb.disabled=false;
-if(x.s===401){reposted[rid]=rwant?0:1;paintR(rp);login();return}
-if(x.j&&x.j.ok){reposted[rid]=x.j.reposted?1:0;countR(rp,x.j.count)}else reposted[rid]=rwant?0:1;
-paintR(rp)}).catch(function(){rb.disabled=false;reposted[rid]=rwant?0:1;paintR(rp)})})})();`;
+if(x.s===401){reposted[rid]=rwant?0:1;paintR(rp,false);login();return}
+if(x.j&&x.j.ok){reposted[rid]=x.j.reposted?1:0;countR(rp,x.j.count);bump(rp.querySelector('.repost .n'))}else reposted[rid]=rwant?0:1;
+paintR(rp,false)}).catch(function(){rb.disabled=false;reposted[rid]=rwant?0:1;paintR(rp,false)})})})();`;
 
 let scriptHashCache: Promise<string> | null = null;
 /** 'sha256-…' of FEED_SCRIPT, for the Content-Security-Policy. */
@@ -199,10 +200,13 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .tabs{display:flex;margin-top:1.1rem;border-bottom:1px solid #2f3336}.tabs a{flex:1;text-align:center;padding:.85rem 0;font-weight:600;font-size:.9375rem;color:#71767b;text-decoration:none;position:relative;transition:color .15s,background .15s}.tabs a:hover{background:rgba(255,255,255,.03)}.tabs a[aria-current]{color:#e7e9ea;font-weight:800}.tabs a[aria-current]::after{content:"";position:absolute;left:50%;bottom:-1px;width:3.2rem;height:4px;margin-left:-1.6rem;border-radius:2px;background:#1d9bf0}
 .post{display:flex;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid #2f3336;transition:background .3s;animation:fadeUp .3s ease both}.post:target{background:rgba(29,155,240,.07)}.post .av{width:40px;height:40px}.pb{flex:1;min-width:0}.ph2{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}.who2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;font-size:.9375rem}.who2 b{font-weight:700}.who2 small{color:#71767b;font-size:.875rem}.when{flex:none;font-size:.8125rem;color:#71767b;text-decoration:none}.when:hover{text-decoration:underline}
 .txt{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}.txt a{color:#1d9bf0;text-decoration:none}.txt a:hover{text-decoration:underline}.pic{display:block;max-width:100%;max-height:520px;margin-top:.65rem;border:1px solid #2f3336;border-radius:1rem;object-fit:cover}
-.bar{margin-top:.5rem;display:flex}.like,.repost{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .15s,background .15s}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor;animation:heart .34s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default}.repost:hover,.repost.on{color:#00ba7c;background:rgba(0,186,124,.1)}
+.bar{margin-top:.5rem;display:flex}.like,.repost{display:inline-flex;align-items:center;gap:.4rem;min-width:44px;height:34px;padding:0 .6rem;margin-left:-.6rem;border:0;border-radius:999px;background:none;color:#71767b;font:inherit;font-size:.8125rem;cursor:pointer;transition:color .18s ease,background .18s ease,transform .15s ease}.like:active,.repost:active{transform:scale(.88)}.like svg,.repost svg{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.like:hover svg,.repost:hover svg{transform:scale(1.12)}.like svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.like:hover{color:#f91880;background:rgba(249,24,128,.1)}.like.on{color:#f91880}.like.on svg{fill:currentColor}.like.on.pop svg{animation:heart .4s ease}.like:disabled,.repost:disabled{opacity:.6;cursor:default;transform:none}.repost:hover,.repost.on{color:#00ba7c;background:rgba(0,186,124,.1)}.repost.on.pop svg{animation:repost .45s ease}.n{display:inline-block;transition:transform .2s ease}
+@keyframes countBump{0%{transform:scale(1)}45%{transform:scale(1.35)}100%{transform:scale(1)}}
+.n.bump{animation:countBump .32s ease}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.35)}65%{transform:scale(.92)}100%{transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.sc,.post,.like.on svg,.head>*,#mbtn,.stat b.tick{animation:none}.btn,.like,.tabs a,.sc{transition:none}.btn:active{transform:none}}
+@keyframes heart{0%{transform:scale(1)}35%{transform:scale(1.4)}65%{transform:scale(.9)}100%{transform:scale(1)}}
+@keyframes repost{0%{transform:scale(1) rotate(0)}40%{transform:scale(1.3) rotate(-100deg)}70%{transform:scale(.92) rotate(18deg)}100%{transform:scale(1) rotate(0)}}
+@media(prefers-reduced-motion:reduce){.sc,.post,.like.on.pop svg,.repost.on.pop svg,.head>*,#mbtn,.stat b.tick,.n.bump{animation:none}.btn,.like,.repost,.tabs a,.sc{transition:none}.btn:active{transform:none}}
 .none{margin:0;padding:2.2rem 1rem;text-align:center;color:#71767b;font-size:.9375rem}.more{display:block;padding:1rem;text-align:center;color:#1d9bf0;text-decoration:none;font-weight:600}.more:hover{background:rgba(255,255,255,.03)}
 .post .av.ph{font-size:1rem}
 .cta{margin:1.1rem 1rem 0;padding:1.1rem 1.1rem 1.2rem;border:1px solid #2f3336;border-radius:1rem;background:linear-gradient(135deg,rgba(29,155,240,.1),rgba(120,86,255,.08))}

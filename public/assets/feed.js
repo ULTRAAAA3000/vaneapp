@@ -21,6 +21,7 @@
   var done = false;
 
   function esc(s) { return Vane.esc(s); }
+  function bump(el) { if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
   function postEl(p) {
     var who = esc(p.name || ('@' + p.handle));
@@ -43,7 +44,7 @@
         '<button type="button" class="cbtn" aria-expanded="false" aria-label="Comments">' + BUBBLE + '<span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
         '<button type="button" class="repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '">' + REPOST + '<span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       '</div>' +
-      '<div class="thread" hidden></div>' +
+      '<div class="thread"><div class="inner"></div></div>' +
     '</div>';
     art.querySelector('.txt').textContent = p.content;   // plain text: CSS white-space:pre-wrap keeps line breaks, no HTML to sanitize
     return art;
@@ -67,7 +68,7 @@
     return row;
   }
 
-  function threadBox(art) { return art.querySelector('.thread'); }
+  function threadBox(art) { return art.querySelector('.thread .inner'); }
 
   function renderComposer(box) {
     var form = document.createElement('div');
@@ -105,10 +106,11 @@
 
   function toggleThread(art) {
     var btn = art.querySelector('.cbtn');
+    var outer = art.querySelector('.thread');
     var box = threadBox(art);
     var postId = art.dataset.id;
-    var open = box.hidden;
-    box.hidden = !open;
+    var open = !outer.classList.contains('open');
+    outer.classList.toggle('open', open);
     btn.classList.toggle('on', open);
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (!open) return;
@@ -132,16 +134,18 @@
     if (list) list.insertBefore(commentEl(r.data.comment), list.firstChild);
     var n = art.querySelector('.cbtn .n');
     n.textContent = r.data.count > 0 ? r.data.count : '';
+    bump(n);
   }
 
   async function removeComment(art, row) {
     var id = row.dataset.id;
-    row.style.opacity = '.5';
+    row.style.transition = 'opacity .2s ease'; row.style.opacity = '.5';
     var r = await Vane.api('DELETE', '/api/profile/comments/' + encodeURIComponent(id), undefined, { noRedirect: true });
     if (!r.ok) { row.style.opacity = ''; return; }
     row.remove();
     var n = art.querySelector('.cbtn .n');
     n.textContent = r.data && r.data.count > 0 ? r.data.count : '';
+    bump(n);
     var list = threadBox(art).querySelector('.clist');
     if (list && !list.children.length) list.innerHTML = '<p class="cnone">No replies yet.</p>';
   }
@@ -193,6 +197,7 @@
       var rwas = rb.classList.contains('on');
       var rwant = !rwas;
       rb.classList.toggle('on', rwant);
+      rb.classList.remove('pop'); if (rwant) { void rb.offsetWidth; rb.classList.add('pop'); }
       rb.setAttribute('aria-pressed', rwant ? 'true' : 'false');
       rb.setAttribute('aria-label', rwant ? 'Undo repost' : 'Repost');
       var rn = rb.querySelector('.n');
@@ -205,6 +210,7 @@
         if (r.ok && r.data) {
           rb.classList.toggle('on', r.data.reposted);
           rn.textContent = r.data.count > 0 ? r.data.count : '';
+          bump(rn);
         }
       });
       return;
@@ -229,6 +235,7 @@
       if (r.ok && r.data) {
         b.classList.toggle('on', r.data.liked);
         n.textContent = r.data.count > 0 ? r.data.count : '';
+        bump(n);
       }
     });
   });

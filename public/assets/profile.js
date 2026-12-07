@@ -463,7 +463,8 @@
       rb.disabled = false;
       if (!rr.ok) { Vane.toast('err', rr.error || 'Could not save the repost.'); return; }
       rb.classList.toggle('on', rr.data.reposted); rb.setAttribute('aria-pressed', String(rr.data.reposted)); rb.setAttribute('aria-label', rr.data.reposted ? 'Undo repost' : 'Repost');
-      rb.querySelector('.n').textContent = rr.data.count > 0 ? rr.data.count : '';
+      var rn = rb.querySelector('.n'); rn.textContent = rr.data.count > 0 ? rr.data.count : ''; rn.classList.remove('bump'); void rn.offsetWidth; rn.classList.add('bump');
+      if (rr.data.reposted) { rb.classList.remove('pop'); void rb.offsetWidth; rb.classList.add('pop'); }
       if (F.tab === 'reposted' && !rr.data.reposted) rart.remove();   // taken back: it leaves the Reposted tab
       return;
     }
@@ -475,7 +476,7 @@
     b.disabled = false;
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the like.'); return; }
     b.classList.toggle('on', r.data.liked); b.setAttribute('aria-pressed', String(r.data.liked)); b.setAttribute('aria-label', r.data.liked ? 'Remove your like' : 'Like');
-    b.querySelector('.n').textContent = r.data.count > 0 ? r.data.count : '';
+    var n = b.querySelector('.n'); n.textContent = r.data.count > 0 ? r.data.count : ''; n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
     if (r.data.liked) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     if (F.tab === 'liked' && !r.data.liked) art.remove();   // taken back: it leaves the Liked tab
   });
