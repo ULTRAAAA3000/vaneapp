@@ -339,8 +339,30 @@
             <p class="mt-4 max-w-lg text-sm leading-relaxed text-white/60 sm:text-base">Тепер кожен публічний допис потрапляє і до стрічки Vane — єдиний потік усіх авторів, спочатку нові, доступний для відкриття всім. Увімкніть профіль, опублікуйте допис — і вас побачать.</p>
             <a href="/feed" class="mt-6 inline-flex items-center justify-center rounded-full bg-white px-7 py-3.5 text-sm font-medium text-[#0a0a0a] transition-opacity hover:opacity-90 sm:text-base">Відкрити стрічку</a>
           </div>
-          <div id="feedTeaserBox" hidden>
-            <ul id="feedTeaser" class="space-y-3"></ul>
+          <div id="feedTeaserBox">
+            <ul id="feedTeaser" class="space-y-3">
+              <li data-example><a href="/feed" class="glass-d flex items-start gap-3 rounded-2xl p-4 transition-colors duration-300 hover:bg-white/[0.07]">
+                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full bg-white/10 text-sm font-semibold text-white/70">A</span>
+                <span class="min-w-0">
+                  <span class="flex items-center gap-1 text-sm"><b class="font-semibold">Alex</b><small class="text-white/40">@alexbuilds</small></span>
+                  <p class="mt-0.5 line-clamp-2 text-sm text-white/60">Сьогодні викотили новий онбординг. Час в черзі скоротився вдвічі.</p>
+                </span>
+              </a></li>
+              <li data-example><a href="/feed" class="glass-d flex items-start gap-3 rounded-2xl p-4 transition-colors duration-300 hover:bg-white/[0.07]">
+                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full bg-white/10 text-sm font-semibold text-white/70">M</span>
+                <span class="min-w-0">
+                  <span class="flex items-center gap-1 text-sm"><b class="font-semibold">Mira</b><small class="text-white/40">@mirawrites</small></span>
+                  <p class="mt-0.5 line-clamp-2 text-sm text-white/60">Три місяці публічного ведення блогу: ось що насправді спрацювало.</p>
+                </span>
+              </a></li>
+              <li data-example><a href="/feed" class="glass-d flex items-start gap-3 rounded-2xl p-4 transition-colors duration-300 hover:bg-white/[0.07]">
+                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full bg-white/10 text-sm font-semibold text-white/70">D</span>
+                <span class="min-w-0">
+                  <span class="flex items-center gap-1 text-sm"><b class="font-semibold">Dev Notes</b><small class="text-white/40">@devnotes</small></span>
+                  <p class="mt-0.5 line-clamp-2 text-sm text-white/60">Цього тижня додали темну тему та гарячі клавіші. Повний список змін нижче.</p>
+                </span>
+              </a></li>
+            </ul>
           </div>
         </div>
       </div>
@@ -1392,7 +1414,7 @@ vane_cancel_post
     <!-- footer:end -->
   </div>
 
-  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=48516680c9" data-dict-uk="/assets/lang-uk.js?v=31d27f6fb7" defer></script>
+  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=0361addc2d" data-dict-uk="/assets/lang-uk.js?v=f67d3010ec" defer></script>
 
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script>
@@ -2140,7 +2162,7 @@ vane_cancel_post
   <script src="/assets/estimate.js?v=eed5e0193c" defer></script>
   <script src="/assets/track.js?v=a3d04e70d1" defer></script>
   <script src="/assets/home-authors.js?v=22c2567bd4" defer></script>
-  <script src="/assets/feed-teaser.js?v=8e121313eb" defer></script>
+  <script src="/assets/feed-teaser.js?v=3fa295b30c" defer></script>
   <script src="/assets/modules.js?v=7add69139a"></script>
 </body>
 </html>

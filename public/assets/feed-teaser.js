@@ -1,5 +1,6 @@
 /* The feed teaser on the home page: the newest few posts from GET /api/feed (no handle = every author), drawn into the
-   cards of #feedTeaserTpl. No posts yet, or the call failing, leaves the box hidden; the "Open the feed" button still works. */
+   cards of #feedTeaserTpl. The markup ships with static example posts so the section is never empty (for a crawler, or
+   if the call fails); a successful fetch with real posts replaces them. The "Open the feed" button always works. */
 (function () {
   'use strict';
   var box = document.getElementById('feedTeaserBox');
@@ -30,8 +31,9 @@
     .then(function (r) { return r.json().catch(function () { return null; }); })
     .then(function (d) {
       if (!d || !d.ok || !d.posts || !d.posts.length) return;
-      d.posts.slice(0, 3).forEach(function (p) { list.appendChild(card(p)); });
-      box.hidden = false;
+      var cards = d.posts.slice(0, 3).map(card);
+      list.querySelectorAll('[data-example]').forEach(function (li) { li.remove(); });
+      cards.forEach(function (li) { list.appendChild(li); });
     })
-    .catch(function () { /* the "Open the feed" button still works */ });
+    .catch(function () { /* keep the example posts shown */ });
 })();
