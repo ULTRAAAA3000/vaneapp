@@ -87,6 +87,7 @@
     .pf-like { margin-left: -.35rem; }
     .pf-repost, .pf-comments { margin-left: .5rem; }
     .pf-like .n, .pf-repost .n, .pf-comments .n { display: inline-block; min-width: 1em; font-variant-numeric: tabular-nums; }
+    .pf-like .n:empty, .pf-repost .n:empty, .pf-comments .n:empty { display: none; }
     .pf-like .ic, .pf-repost .ic, .pf-comments .ic { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 50%; transition: background .2s ease; }
     .pf-like svg, .pf-repost svg, .pf-comments svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
     .pf-like:hover { color: #f91880; } .pf-like:hover .ic, .pf-like.on .ic { background: rgba(249,24,128,.1); }
