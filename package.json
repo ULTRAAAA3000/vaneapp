@@ -32,6 +32,7 @@
     "db:migrate:reddit-facebook": "wrangler d1 execute vane-db --remote --file=./migrations/0003-channel-types-reddit-facebook.sql",
     "db:migrate:authors": "wrangler d1 execute vane-db --remote --file=./migrations/0008-authors-hub.sql && wrangler d1 execute vane-db --remote --file=./migrations/0009-authors-apply.sql && wrangler d1 execute vane-db --remote --file=./migrations/0010-authors-page.sql",
     "db:migrate:follows": "wrangler d1 execute vane-db --remote --file=./migrations/0011-follows.sql",
+    "db:migrate:hashtags": "wrangler d1 execute vane-db --remote --file=./migrations/0019-hashtags.sql",
     "db:migrate:activity": "wrangler d1 execute vane-db --remote --file=./migrations/0014-activity.sql",
     "db:migrate:activity-alerts": "wrangler d1 execute vane-db --remote --file=./migrations/0015-activity-alerts.sql",
     "db:migrate:api-extra": "wrangler d1 execute vane-db --remote --file=./migrations/0016-api-extra.sql",

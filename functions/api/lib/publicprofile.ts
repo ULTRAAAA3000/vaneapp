@@ -9,6 +9,7 @@ import { followerCount } from './follows';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 import { getPromo } from './profilepromo';
 import { featureMissing, likedPosts, profilePosts, repostCounts, repostedPosts, showLiked, showReposted, type FeedPost } from './profileposts';
+import { tagUrl, tokenize } from './hashtags';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
@@ -72,14 +73,18 @@ const pageHeaders = async (withScript: boolean): Promise<Record<string, string>>
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-/** Text of a post: escaped, with https addresses made clickable (and marked as user content so search engines do not follow them). */
+/**
+ * Text of a post: escaped, with https addresses made clickable (and marked as user content so search engines do not follow them) and
+ * #hashtags linked to their page on the feed (documentation/HASHTAGS.md; what counts as a tag is decided in lib/hashtags.ts).
+ */
 export function linkifyPost(text: string): string {
-  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
-    if (i % 2 === 0) return esc(part);
-    const m = /^(.*?)([.,;:!?)\]]*)$/.exec(part) as RegExpExecArray;
+  return tokenize(text).map((t) => {
+    if (t.kind === 'tag' && t.tag) return `<a class="tag" href="${esc(tagUrl(t.tag))}" rel="ugc">${esc(t.text)}</a>`;
+    if (t.kind !== 'url') return esc(t.text);
+    const m = /^(.*?)([.,;:!?)\]]*)$/.exec(t.text) as RegExpExecArray;
     let url = '';
     try { const u = new URL(m[1]); if (u.protocol === 'https:') url = u.toString(); } catch { /* not a link */ }
-    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(m[1])}</a>${esc(m[2])}` : esc(part);
+    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(m[1])}</a>${esc(m[2])}` : esc(t.text);
   }).join('');
 }
 

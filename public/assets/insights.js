@@ -1,5 +1,6 @@
 /* Dashboard extras, computed in the browser from the post lists the dashboard already loads (no new API, no new tables):
- *   Vane.createTagAssist(textarea, bar)   hashtag memory: suggests the tags you used before while you type "#", like T9
+ *   Vane.createTagAssist(textarea, bar)   hashtag memory: suggests the tags you used before while you type "#", like T9, and under them the tags
+ *                                         other authors use on Vane (GET /api/tags/search, or the trending ones; documentation/HASHTAGS.md)
  *   Vane.renderInsights(root, posts, opts)   the Insights card: sent per day, success rate, streak, top channel / hashtags
  * The pure helpers are on Vane.tags and Vane.insights so they can be tested without a page.
  */
@@ -10,14 +11,14 @@
 
   // ───────────────────────── hashtags: pure helpers ─────────────────────────
   // A tag starts at a "#" that is not glued to a word, a URL path or an HTML entity; pure numbers (#1) are not tags.
-  var TAG_SRC = '(^|[^\\p{L}\\p{N}_&#/])#([\\p{L}\\p{N}_]{LEN})';
+  var TAG_SRC = '(^|[^\\p{L}\\p{N}\\p{M}_&#/@])#([\\p{L}\\p{N}\\p{M}_]{LEN})';
 
   /** Tags in a text, as written, once each (case-insensitive), in order of appearance. */
   function extractTags(text) {
-    var re = new RegExp(TAG_SRC.replace('{LEN}', '{1,60}'), 'gu'), seen = {}, out = [], m;
+    var re = new RegExp(TAG_SRC.replace('{LEN}', '{1,64}'), 'gu'), seen = {}, out = [], m;
     var s = String(text || '');
     while ((m = re.exec(s))) {
-      if (/^\d+$/.test(m[2])) continue;
+      if (!/\p{L}/u.test(m[2])) continue;   // a tag has at least one letter: #2024 is not one
       var k = m[2].toLowerCase();
       if (!seen[k]) { seen[k] = 1; out.push(m[2]); }
     }
@@ -61,11 +62,26 @@
 
   /** The "#word" the caret is inside / right after: { start (index of the #), prefix } or null. */
   function tokenAt(value, caret) {
-    var m = new RegExp(TAG_SRC.replace('{LEN}', '{0,60}') + '$', 'u').exec(String(value || '').slice(0, caret));
+    var m = new RegExp(TAG_SRC.replace('{LEN}', '{0,64}') + '$', 'u').exec(String(value || '').slice(0, caret));
     return m ? { start: m.index + m[1].length, prefix: m[2] } : null;
   }
 
-  Vane.tags = { extract: extractTags, buildIndex: buildIndex, suggest: suggest, tokenAt: tokenAt };
+  /**
+   * The tags other authors use (from the server: { key, tag, count, crowd: true }) to show AFTER your own: not one already offered, not one
+   * already in the draft, not the word just typed, at most `room`.
+   */
+  function crowdFor(tags, own, skip, prefix, room) {
+    var have = {}, p = String(prefix || '').toLowerCase(), out = [];
+    (own || []).forEach(function (e) { have[e.key] = 1; });
+    for (var i = 0; i < (tags || []).length && out.length < room; i++) {
+      var t = tags[i];
+      if (have[t.key] || (skip && skip[t.key]) || (p && t.key === p)) continue;
+      out.push(t);
+    }
+    return out;
+  }
+
+  Vane.tags = { extract: extractTags, buildIndex: buildIndex, suggest: suggest, tokenAt: tokenAt, crowdFor: crowdFor };
 
   // ───────────────────────── hashtags: the suggestion bar under the composer ─────────────────────────
   /**
@@ -75,6 +91,23 @@
    */
   Vane.createTagAssist = function (ta, bar) {
     var idx = [], list = [], mode = 'top', sel = 0, dismissed = false;
+    var crowd = {}, crowdTimer = 0, crowdSeq = 0, ownCount = 0, crowdLabel = '';   // crowd[key] = { tags, at }: '' = the trending ones, else a prefix
+    var CROWD_TTL = 5 * 60 * 1000;
+
+    /** Asks the server for the tags of other authors (once per prefix for 5 minutes) and paints again when they arrive. */
+    function wantCrowd(key) {
+      if (!window.Vane || !Vane.api) return;
+      var c = crowd[key];
+      if (c && Date.now() - c.at < CROWD_TTL) return;
+      clearTimeout(crowdTimer);
+      var mine = ++crowdSeq;
+      crowdTimer = setTimeout(async function () {
+        var r = await Vane.api('GET', key ? '/api/tags/search?q=' + encodeURIComponent(key) : '/api/tags/trending?limit=6', undefined, { noRedirect: true });
+        var tags = r.ok && r.data && r.data.tags ? r.data.tags.map(function (t) { return { key: t.tag, tag: t.tag, count: t.posts, crowd: true }; }) : [];
+        crowd[key] = { tags: tags, at: Date.now() };   // also when empty or failed: not asked again for 5 minutes
+        if (mine === crowdSeq) render();
+      }, key ? 150 : 0);
+    }
 
     function draftSkip() {
       var skip = {};
@@ -82,24 +115,37 @@
       return skip;
     }
 
+    function chip(e, i) {
+      var note = e.crowd ? '<small title="' + e.count + (e.count === 1 ? ' post' : ' posts') + ' on Vane">' + e.count + '</small>' : (e.count > 1 ? '<small>×' + e.count + '</small>' : '');
+      return '<button type="button" class="chip tag-chip' + (mode === 'suggest' && i === sel ? ' is-active' : '') + '" data-i="' + i + '">#' + esc(e.tag) + note + '</button>';
+    }
+    function group(label, items, offset, hint) {
+      return '<div class="mb-2 flex items-center justify-between gap-3"><span class="lbl !mb-0">' + label + '</span>' + hint + '</div>' +
+        '<div class="flex flex-wrap gap-2">' + items.map(function (e, i) { return chip(e, offset + i); }).join('') + '</div>';
+    }
     function paint() {
-      var chips = list.map(function (e, i) {
-        return '<button type="button" class="chip tag-chip' + (mode === 'suggest' && i === sel ? ' is-active' : '') + '" data-i="' + i + '">' +
-          '#' + esc(e.tag) + (e.count > 1 ? '<small>×' + e.count + '</small>' : '') + '</button>';
-      }).join('');
+      var own = list.slice(0, ownCount), others = list.slice(ownCount);
+      var hint = mode === 'suggest' ? '<span class="hidden text-[11px] text-white/35 sm:inline"><kbd class="key">Tab</kbd> to insert · <kbd class="key">Esc</kbd> to close</span>' : '';
       bar.innerHTML =
-        '<div class="mb-2 flex items-center justify-between gap-3">' +
-          '<span class="lbl !mb-0">' + (mode === 'suggest' ? 'From your posts' : 'Your hashtags') + '</span>' +
-          (mode === 'suggest' ? '<span class="hidden text-[11px] text-white/35 sm:inline"><kbd class="key">Tab</kbd> to insert · <kbd class="key">Esc</kbd> to close</span>' : '') +
-        '</div><div class="flex flex-wrap gap-2">' + chips + '</div>';
+        (own.length ? group(mode === 'suggest' ? 'From your posts' : 'Your hashtags', own, 0, hint) : '') +
+        (others.length ? '<div' + (own.length ? ' class="mt-3"' : '') + '>' + group(crowdLabel, others, own.length, own.length ? '' : hint) + '</div>' : '');
     }
 
     function render() {
       var focused = document.activeElement === ta && ta.selectionStart === ta.selectionEnd;
       var tok = focused ? tokenAt(ta.value, ta.selectionStart) : null;
       var skip = draftSkip();
-      if (tok && !dismissed) { mode = 'suggest'; list = suggest(idx, tok.prefix, skip, 6); }
-      else { mode = 'top'; list = suggest(idx, '', skip, 8); }
+      var own;
+      if (tok && !dismissed) { mode = 'suggest'; own = suggest(idx, tok.prefix, skip, 6); }
+      else { mode = 'top'; own = suggest(idx, '', skip, 8); }
+      // under your own tags: what other authors use on Vane (right after "#" and while not typing: the trending ones)
+      var prefix = mode === 'suggest' ? tok.prefix : '';
+      var found = crowd[prefix];
+      var others = found ? crowdFor(found.tags, own, skip, prefix, mode === 'suggest' ? Math.max(2, 8 - own.length) : 5) : [];
+      crowdLabel = prefix ? 'On Vane' : 'Trending on Vane';
+      ownCount = own.length;
+      list = own.concat(others);
+      wantCrowd(prefix);
       if (sel >= list.length) sel = 0;
       if (!list.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
       bar.classList.remove('hidden');

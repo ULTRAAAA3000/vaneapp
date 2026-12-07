@@ -31,6 +31,7 @@ import { graphemeLength, mastodonLength, threadsLength, utf8Length } from '../li
 import { gateUiPost } from '../lib/postgate';
 import { nowSeconds, releaseApiPost, usageLogStatement, type Reservation } from '../lib/usage';
 import { BLUESKY_TEXT_LIMIT, BLUESKY_TEXT_MAX_BYTES } from '../channels/bluesky';
+import { indexNewPosts } from '../lib/hashtags';
 import { MASTODON_TEXT_LIMIT } from '../channels/mastodon';
 import { isValidMediaUrl, TELEGRAM_CAPTION_LIMIT } from '../channels/telegram';
 import { mediaUrlProblem } from '../lib/mediaurl';
@@ -234,6 +235,8 @@ export async function insertPostGroup(
     console.error('post insert failed', err instanceof Error ? err.message : 'unknown');
     return { ok: false };
   }
+  // hashtags: the rows that are on the author's own page go to the tag index (never fails the post; the backfill catches up)
+  await indexNewPosts(env, posts.filter((p) => v.channels.find((c) => c.id === p.channelId)?.type === 'vane').map((p) => ({ id: p.id, content: contentFor(v, 'vane'), at: v.scheduledAt })));
   return { ok: true, groupId, posts };
 }
 

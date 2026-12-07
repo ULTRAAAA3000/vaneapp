@@ -451,3 +451,7 @@ export async function setShowReposted(env: Env, userId: string, value: boolean):
     if (!isMissing(err)) throw err;
   }
 }
+
+// The pieces a second reader of the same posts (hashtags.ts: the page of one tag) builds its own query from.
+export { SELECT as POST_SELECT, ONE_PER_GROUP, paged, CURSOR, clampLimit };
+export type { Row as PostRow };
