@@ -669,6 +669,48 @@
   // ───────────────────────── the feed ─────────────────────────
   function skeletons() { return Array.prototype.slice.call(list.querySelectorAll('.skel')); }
 
+  // ───────────────────────── new posts without a reload ─────────────────────────
+  // While the tab is in view the feed asks for its first page now and then and puts what was published since on top. The card the reader
+  // is looking at stays where it is on screen. Older posts that merely moved up in the ranking are left alone (sentAt tells them apart).
+  var LIVE = { newest: 0, timer: 0, busy: false, on: false };
+  var LIVE_EVERY = 20000;
+  function liveStop() { if (LIVE.timer) { clearTimeout(LIVE.timer); LIVE.timer = 0; } }
+  function liveSchedule() { liveStop(); if (LIVE.on && !document.hidden) LIVE.timer = setTimeout(livePoll, LIVE_EVERY); }
+  async function livePoll() {
+    if (!LIVE.on || LIVE.busy) return;
+    LIVE.busy = true;
+    var q = '/api/feed?limit=30' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : '');
+    var r = await Vane.api('GET', q, undefined, { noRedirect: true });
+    LIVE.busy = false;
+    if (r.ok && r.data) liveAdd((r.data.posts || []).filter(function (p) { return !P[p.id] && p.sentAt >= LIVE.newest; }));
+    liveSchedule();   // a failed answer is just asked again at the next turn
+  }
+  function liveAdd(fresh) {
+    if (!fresh.length) return;
+    fresh.sort(function (a, b) { return b.sentAt - a.sentAt; });
+    LIVE.newest = fresh[0].sentAt;
+    var empty = list.querySelector('.empty');
+    if (empty && !list.querySelector('.post')) empty.remove();
+    var first = list.querySelector('.post');
+    var anchor = null, cards = list.querySelectorAll('.post');
+    if (window.scrollY > 80) for (var i = 0; i < cards.length && !anchor; i++) if (cards[i].getBoundingClientRect().bottom > 0) anchor = cards[i];
+    var was = anchor ? anchor.getBoundingClientRect().top : 0;
+    fresh.forEach(function (p) {
+      P[p.id] = p;
+      list.insertBefore(postEl(p), first || list.firstChild);
+    });
+    ORDER = fresh.map(function (p) { return p.id; }).concat(ORDER);
+    if (anchor) window.scrollBy(0, anchor.getBoundingClientRect().top - was);
+  }
+  function liveStart(posts) {
+    posts.forEach(function (p) { if (p.sentAt > LIVE.newest) LIVE.newest = p.sentAt; });
+    LIVE.on = true;
+    liveSchedule();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) liveStop(); else livePoll();
+  });
+
   async function load(first) {
     if (loading || done) return;
     loading = true;
@@ -689,6 +731,7 @@
     next = r.data.next;
     if (TAG && r.data.tag) tagStats(r.data.tag);
     if (AUTHOR && r.data.author) authorHeader(r.data.author);
+    if (first) liveStart(posts);
     if (first && !posts.length && AUTHOR) { list.innerHTML = '<p class="empty">' + Vane.esc(r.data.author ? r.data.author.name : '@' + AUTHOR) + ' has not posted anything yet.</p>'; done = true; return; }
     if (first && !posts.length && TAG) { list.innerHTML = '<p class="empty">No posts with #' + Vane.esc(TAG) + ' yet. Write one on your profile and it is the first.</p>'; done = true; return; }
     if (first && !posts.length) { list.innerHTML = '<p class="empty">No posts yet. Be the first — switch on your profile and post to it.</p>'; done = true; return; }
