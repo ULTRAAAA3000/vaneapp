@@ -11,7 +11,10 @@
  * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/profile/like and /api/profile/repost.
  * Keys: J / K next and previous post, L like, C reply, Esc close. Counters roll, hearts spark, reposts spin; prefers-reduced-motion switches it all off.
  * Hashtags (documentation/HASHTAGS.md): #tags in a post are links; /tag/<tag> is this same page showing only the posts with that tag
- * (GET /api/feed?tag=); the home page has the trending tags (GET /api/tags/trending) and a search box with suggestions (GET /api/tags/search).
+ * (GET /api/feed?tag=); the home page has the trending tags (GET /api/tags/trending).
+ * Authors: /author/<handle> is this same page showing one author's posts (GET /api/feed?handle=, which also sends the author's name, bio and avatar).
+ * The search box finds authors and hashtags together (GET /api/feed/search?q=): "@anna" authors only, "#vane" hashtags only; Enter opens the best match,
+ * and "/" focuses the box from anywhere.
  */
 (function () {
   'use strict';
@@ -46,6 +49,15 @@
   var tagMatch = location.pathname.match(/^\/tag\/([^\/]+)\/?$/);
   var rawTag = tagMatch ? safeDecode(tagMatch[1]) : new URLSearchParams(location.search).get('tag');
   var TAG = rawTag === null ? null : (H.normalize(rawTag) || false);   // null = the feed, false = something that is not a hashtag
+  var authorMatch = location.pathname.match(/^\/author\/([^\/]+)\/?$/);
+  var rawAuthor = authorMatch ? safeDecode(authorMatch[1]) : new URLSearchParams(location.search).get('author');
+  var HANDLE = /^[a-z0-9_-]{3,30}$/;
+  var AUTHOR = TAG !== null || rawAuthor === null ? null : (HANDLE.test(rawAuthor.trim().toLowerCase()) ? rawAuthor.trim().toLowerCase() : false);   // null = not an author's page, false = not a handle
+  /** The address of an author's page: on the feed host in production, /feed?author= while developing locally. */
+  function authorUrl(handle) {
+    var feed = Vane.productUrl ? Vane.productUrl('feed') : '/feed';
+    return /^https?:/.test(feed) ? feed.replace(/\/$/, '') + '/author/' + encodeURIComponent(handle) : feed + '?author=' + encodeURIComponent(handle);
+  }
 
   function ago(ts) {
     var s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
@@ -587,10 +599,11 @@
     if (loading || done) return;
     loading = true;
     more.hidden = true;
-    var q = '/api/feed?limit=20' + (TAG ? '&tag=' + encodeURIComponent(TAG) : '') + (next ? '&before=' + encodeURIComponent(next) : '');
+    var q = '/api/feed?limit=20' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : '') + (next ? '&before=' + encodeURIComponent(next) : '');
     var r = await Vane.api('GET', q, undefined, { noRedirect: true });
     loading = false;
     skeletons().forEach(function (s) { s.remove(); });
+    if (AUTHOR && r.status === 404) { authorGone(); list.innerHTML = '<p class="empty">This author is not available.</p>'; done = true; return; }
     if (TAG && r.status === 404) { list.innerHTML = '<p class="empty">' + Vane.esc(r.error || 'This hashtag is not available.') + '</p>'; done = true; return; }
     if (!r.ok || !r.data) {
       if (first) list.innerHTML = '<p class="empty">Could not load the feed. <a href="#" id="retry">Try again</a>.</p>';
@@ -601,6 +614,8 @@
     var posts = r.data.posts || [];
     next = r.data.next;
     if (TAG && r.data.tag) tagStats(r.data.tag);
+    if (AUTHOR && r.data.author) authorHeader(r.data.author);
+    if (first && !posts.length && AUTHOR) { list.innerHTML = '<p class="empty">' + Vane.esc(r.data.author ? r.data.author.name : '@' + AUTHOR) + ' has not posted anything yet.</p>'; done = true; return; }
     if (first && !posts.length && TAG) { list.innerHTML = '<p class="empty">No posts with #' + Vane.esc(TAG) + ' yet. Write one on your profile and it is the first.</p>'; done = true; return; }
     if (first && !posts.length) { list.innerHTML = '<p class="empty">No posts yet. Be the first — switch on your profile and post to it.</p>'; done = true; return; }
     posts.forEach(function (p) {
@@ -624,15 +639,56 @@
   function tagStats(t) {
     document.getElementById('tagStats').textContent = t.posts ? plural(t.posts, 'post', 'posts') + ' by ' + plural(t.authors, 'author', 'authors') : 'No posts yet';
   }
-  function tagHeader() {
+  // A page that is not the whole feed: the back arrow goes to the feed, and "Newest from every author" is about the whole feed
+  function subPage(title) {
     var back = document.querySelector('[data-site-home]');
     if (back) { back.removeAttribute('data-site-home'); back.href = Vane.productUrl('feed'); back.setAttribute('aria-label', 'Back to the feed'); }
+    document.getElementById('title').textContent = title;
+    document.getElementById('sub').hidden = true;
+  }
+  function tagHeader() {
     document.getElementById('tagbar').hidden = false;
     document.getElementById('tagName').textContent = TAG === false ? 'Not a hashtag' : '#' + TAG;
     if (TAG === false) document.getElementById('tagStats').textContent = 'A hashtag is # and then letters, digits or _ (at least one letter), up to 64 characters.';
-    document.getElementById('title').textContent = TAG ? '#' + TAG : 'Hashtag';
-    document.getElementById('sub').hidden = true;   // "Newest from every author" is about the whole feed
+    subPage(TAG ? '#' + TAG : 'Hashtag');
     document.title = (TAG ? '#' + TAG : 'Hashtag') + ' — Vane Feed';
+  }
+
+  // ── the header of an author's page: what the address says at once, then the name, bio and avatar the server sends with the first posts
+  function initialOf(name) { return (name || '?').slice(0, 1).toUpperCase(); }
+  function avatarEl(url, name, big) {
+    var el;
+    if (url) {
+      el = document.createElement('img'); el.className = 'av' + (big ? ' lg' : ''); el.src = url; el.alt = ''; el.loading = 'lazy'; el.referrerPolicy = 'no-referrer';
+    } else {
+      el = document.createElement('span'); el.className = 'av ph' + (big ? ' lg' : ''); el.setAttribute('aria-hidden', 'true'); el.textContent = initialOf(name);
+    }
+    return el;
+  }
+  var VERIFIED = '<svg class="vf" viewBox="0 0 24 24" role="img" aria-label="Checked author"><use href="#i-verified"/><path d="M8.4 12.3l2.5 2.5 4.7-4.9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function authorHeader(a) {
+    var first = !a;
+    document.getElementById('authorbar').hidden = false;
+    var open = document.getElementById('aOpen');
+    if (first) subPage(AUTHOR ? '@' + AUTHOR : 'Author');
+    var name = a ? a.name : (AUTHOR ? '@' + AUTHOR : 'Not an author');
+    document.getElementById('aName').textContent = name;
+    document.getElementById('aVf').innerHTML = a && a.verified ? VERIFIED : '';
+    document.getElementById('aHandle').textContent = a ? '@' + a.handle : (AUTHOR === false ? 'A handle is 3 to 30 characters: lowercase letters, numbers, \u201c_\u201d and \u201c-\u201d.' : '');
+    var bio = document.getElementById('aBio');
+    bio.textContent = a ? a.bio : '';
+    bio.hidden = !(a && a.bio);
+    var av = document.getElementById('aAv');
+    av.textContent = '';
+    if (AUTHOR !== false) av.appendChild(avatarEl(a ? a.avatarUrl : null, name.replace(/^@/, ''), true));
+    if (AUTHOR === false) open.hidden = true; else open.href = Vane.profileUrl(a ? a.handle : AUTHOR);
+    if (a || first) document.title = (a ? a.name + ' (@' + a.handle + ')' : name) + ' — Vane Feed';
+    if (a) document.getElementById('title').textContent = a.name;
+  }
+  function authorGone() {
+    document.getElementById('aName').textContent = '@' + AUTHOR;
+    document.getElementById('aHandle').textContent = 'This author is not available.';
+    document.getElementById('aOpen').hidden = true;
   }
 
   // ── trending (the home page only)
@@ -647,6 +703,7 @@
     tags.forEach(function (t, i) {
       var a = document.createElement('a');
       a.href = H.url(t.tag);
+      a.style.setProperty('--d', i * 50 + 'ms');
       var n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
       var w = document.createElement('span');
       var b = document.createElement('b'); b.textContent = '#' + t.tag;
@@ -656,56 +713,179 @@
     document.getElementById('trending').hidden = false;
   }
 
-  // ── the search box: suggestions while typing, Enter goes to the tag
-  var form = document.getElementById('tagSearch'), qin = document.getElementById('q'), sug = document.getElementById('sug');
-  var found = [], cur = -1, seq = 0, timer = 0;
-  function closeSug() { sug.hidden = true; qin.setAttribute('aria-expanded', 'false'); qin.removeAttribute('aria-activedescendant'); cur = -1; }
-  function go(tag) { var t = H.normalize(tag); if (t) location.href = H.url(t); }
+  // ── the search box: authors and hashtags in one field. Suggestions appear while typing; a pill glides to the highlighted row (arrow keys or the pointer);
+  // Enter or a click opens the author's page or the tag's page. "@anna" looks for authors only, "#vane" for hashtags only, anything else for both.
+  var form = $('tagSearch'), qin = $('q'), sug = $('sug'), qClear = $('qClear'), sfield = form.querySelector('.sfield');
+  var rows = [], cur = -1, seq = 0, timer = 0, shut = 0, pending = null, SC = {};   // SC: the answers already fetched, by what was typed
+  var qShown = '';                                                                   // what the rows on screen answer
+  function go(href) { location.href = href; }
+
+  function openPanel() {
+    clearTimeout(shut);
+    if (!sug.hidden && sug.classList.contains('open')) return;
+    sug.hidden = false;
+    qin.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sug.classList.add('open'); }); });
+  }
+  function closePanel() {
+    if (sug.hidden) return;
+    sug.classList.remove('open');
+    qin.setAttribute('aria-expanded', 'false');
+    qin.removeAttribute('aria-activedescendant');
+    clearTimeout(shut);
+    shut = setTimeout(function () { sug.hidden = true; }, 320);
+  }
   function mark(i) {
     cur = i;
-    Array.prototype.forEach.call(sug.children, function (li, k) { li.setAttribute('aria-selected', String(k === i)); if (k === i) qin.setAttribute('aria-activedescendant', li.id); });
+    rows.forEach(function (r, k) { r.setAttribute('aria-selected', String(k === i)); });
+    var r = rows[i];
+    if (!r) { sug.style.setProperty('--ho', '0'); qin.removeAttribute('aria-activedescendant'); return; }
+    sug.style.setProperty('--hy', r.offsetTop + 'px');
+    sug.style.setProperty('--hh', r.offsetHeight + 'px');
+    sug.style.setProperty('--ho', '1');
+    qin.setAttribute('aria-activedescendant', r.id);
+    var top = r.offsetTop - 6, bottom = r.offsetTop + r.offsetHeight + 6;
+    if (top < sug.scrollTop) sug.scrollTop = top; else if (bottom > sug.scrollTop + sug.clientHeight) sug.scrollTop = bottom - sug.clientHeight;
   }
-  function showSug(typed, list) {
-    sug.textContent = '';
-    found = list.map(function (t) { return { tag: t.tag, note: plural(t.posts, 'post', 'posts') }; });
-    var norm = H.normalize(typed);
-    if (norm && !found.some(function (f) { return f.tag === norm; })) found.unshift({ tag: norm, note: 'Go to this tag' });
-    if (!found.length) { closeSug(); return; }
-    found.forEach(function (f, i) {
-      var li = document.createElement('li'); li.id = 'sug' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
-      var b = document.createElement('b'); b.textContent = '#' + f.tag;
-      var sm = document.createElement('small'); sm.textContent = f.note;
-      li.appendChild(b); li.appendChild(sm);
-      li.addEventListener('mousedown', function (e) { e.preventDefault(); go(f.tag); });
-      sug.appendChild(li);
-    });
-    sug.hidden = false; qin.setAttribute('aria-expanded', 'true'); mark(-1);
+
+  function group(title, icon, id) {
+    var g = document.createElement('div');
+    g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', id);
+    g.innerHTML = '<div class="sgh" id="' + id + '">' + ic(icon) + title + '</div>';
+    return g;
   }
-  qin.addEventListener('input', function () {
-    clearTimeout(timer);
-    var typed = qin.value.trim();
-    if (!typed) { closeSug(); return; }
+  function row(href, i) {
+    var a = document.createElement('a');
+    a.className = 'sr'; a.id = 'sug' + i; a.href = href; a.tabIndex = -1;
+    a.setAttribute('role', 'option'); a.setAttribute('aria-selected', 'false');
+    a.style.setProperty('--d', Math.min(i, 9) * 40 + 'ms');
+    return a;
+  }
+  function authorRow(a, i) {
+    var el = row(authorUrl(a.handle), i);
+    el.appendChild(avatarEl(a.avatarUrl, a.name, false));
+    var tx = document.createElement('span'); tx.className = 'stx';
+    var b = document.createElement('b'), nm = document.createElement('span'); nm.textContent = a.name; b.appendChild(nm);
+    if (a.verified) b.insertAdjacentHTML('beforeend', VERIFIED);
+    var sm = document.createElement('small'); sm.textContent = '@' + a.handle;
+    tx.appendChild(b); tx.appendChild(sm); el.appendChild(tx);
+    el.insertAdjacentHTML('beforeend', ic('go').replace('class="i"', 'class="i sgo"'));
+    return el;
+  }
+  function tagRow(t, i) {
+    var el = row(H.url(t.tag), i);
+    el.insertAdjacentHTML('beforeend', '<span class="sbub" aria-hidden="true">' + ic('hash') + '</span>');
+    var tx = document.createElement('span'); tx.className = 'stx';
+    var b = document.createElement('b'); b.textContent = '#' + t.tag;
+    var sm = document.createElement('small'); sm.textContent = t.note;
+    tx.appendChild(b); tx.appendChild(sm); el.appendChild(tx);
+    el.insertAdjacentHTML('beforeend', ic('go').replace('class="i"', 'class="i sgo"'));
+    return el;
+  }
+  function skeleton() {
+    var one = '<div class="ssk" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i></span></div>';
+    sug.textContent = ''; rows = []; cur = -1; sug.style.setProperty('--ho', '0'); qShown = '';
+    sug.innerHTML = one + one + one;
+    sug.setAttribute('aria-busy', 'true');
+    openPanel();
+  }
+  function show(typed, d, failed) {
+    sug.removeAttribute('aria-busy');
+    sug.textContent = ''; rows = [];
+    qShown = typed;
+    var lead = typed.charAt(0), norm = H.normalize(typed);
+    var authors = d.authors || [], tags = (d.tags || []).map(function (t) { return { tag: t.tag, note: plural(t.posts, 'post', 'posts') + (t.authors ? ' · ' + plural(t.authors, 'author', 'authors') : '') }; });
+    // a tag that nobody used yet is still a page you may open: after "#", at once; for a plain word only when nothing else was found
+    if (norm && lead === '#' && !tags.some(function (t) { return t.tag === norm; })) tags.unshift({ tag: norm, note: 'Open this tag' });
+    else if (norm && lead !== '@' && !authors.length && !tags.length) tags.push({ tag: norm, note: 'Open this tag' });
+    var i = 0;
+    if (authors.length) {
+      var ga = group('Authors', 'user', 'sgA');
+      authors.forEach(function (a) { var r = authorRow(a, i++); ga.appendChild(r); rows.push(r); });
+      sug.appendChild(ga);
+    }
+    if (tags.length) {
+      var gt = group('Hashtags', 'hash', 'sgT');
+      tags.forEach(function (t) { var r = tagRow(t, i++); gt.appendChild(r); rows.push(r); });
+      sug.appendChild(gt);
+    }
+    if (!rows.length) {
+      var e = document.createElement('div'); e.className = 'sempty';
+      e.innerHTML = ic('search') + '<b></b><small></small>';
+      e.querySelector('b').textContent = failed || 'Nothing found for \u201c' + typed + '\u201d';
+      e.querySelector('small').textContent = failed ? 'Try again in a moment.' : 'Try a name, @handle or #hashtag.';
+      sug.appendChild(e);
+    }
+    openPanel();
+    mark(rows.length ? 0 : -1);
+  }
+
+  function ask(typed) {
     var mine = ++seq;
-    timer = setTimeout(async function () {
-      var r = await Vane.api('GET', '/api/tags/search?q=' + encodeURIComponent(typed), undefined, { noRedirect: true });
+    pending = Vane.api('GET', '/api/feed/search?q=' + encodeURIComponent(typed), undefined, { noRedirect: true }).then(function (r) {
       if (mine !== seq) return;   // a newer keystroke is already asking
-      showSug(typed, r.ok && r.data && r.data.tags ? r.data.tags : []);
-    }, 150);
-  });
+      pending = null;
+      if (r.ok && r.data) {
+        if (Object.keys(SC).length > 40) SC = {};
+        SC[typed] = { authors: r.data.authors || [], tags: r.data.tags || [] };
+        show(typed, SC[typed]);
+      } else show(typed, { authors: [], tags: [] }, r.status === 429 ? 'Too many searches' : 'Search is not available right now');
+    });
+    return pending;
+  }
+  function typedNow() { return qin.value.replace(/\s+/g, ' ').trim(); }
+  function update() {
+    clearTimeout(timer);
+    var typed = typedNow();
+    sfield.classList.toggle('has', qin.value.length > 0);
+    qClear.hidden = !qin.value.length;
+    if (!typed) { seq++; pending = null; closePanel(); return; }
+    if (SC[typed]) { seq++; pending = null; show(typed, SC[typed]); return; }
+    if (!rows.length) skeleton();   // nothing on screen yet: placeholders instead of an empty box (the rows on screen stay until the new answer replaces them)
+    timer = setTimeout(function () { timer = 0; ask(typed); }, 140);
+  }
+  qin.addEventListener('input', update);
+  qin.addEventListener('focus', function () { if (typedNow()) update(); });
+  qClear.addEventListener('click', function () { qin.value = ''; update(); qin.focus(); });
   qin.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { closeSug(); return; }
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !sug.hidden && found.length) {
+    if (e.key === 'Escape') {
       e.preventDefault();
-      mark(e.key === 'ArrowDown' ? (cur + 1) % found.length : (cur <= 0 ? found.length - 1 : cur - 1));
+      if (!sug.hidden && sug.classList.contains('open')) closePanel(); else if (qin.value) { qin.value = ''; update(); } else qin.blur();
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) {
+      e.preventDefault();
+      if (sug.hidden || !sug.classList.contains('open')) { openPanel(); mark(cur < 0 ? 0 : cur); return; }
+      mark(e.key === 'ArrowDown' ? (cur + 1) % rows.length : (cur <= 0 ? rows.length - 1 : cur - 1));
     }
   });
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    if (cur >= 0 && found[cur]) { go(found[cur].tag); return; }
-    if (H.normalize(qin.value.trim())) go(qin.value.trim());
-    else if (qin.value.trim()) { qin.setCustomValidity('Not a hashtag'); qin.reportValidity(); qin.setCustomValidity(''); }
+  // the pointer moves the pill and the soft light inside a row
+  sug.addEventListener('pointermove', function (e) {
+    var r = e.target.closest ? e.target.closest('.sr') : null;
+    if (!r) return;
+    var b = r.getBoundingClientRect();
+    r.style.setProperty('--mx', (e.clientX - b.left) + 'px');
+    r.style.setProperty('--my', (e.clientY - b.top) + 'px');
+    var k = rows.indexOf(r);
+    if (k >= 0 && k !== cur) mark(k);
   });
-  document.addEventListener('click', function (e) { if (!form.contains(e.target)) closeSug(); });
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var typed = typedNow();
+    if (!typed) return;
+    if (timer) { clearTimeout(timer); timer = 0; ask(typed); }
+    if (pending) await pending;   // the answer to what was just typed decides where Enter goes
+    if (qShown === typed && rows[cur]) { go(rows[cur].href); return; }
+    if (typed.charAt(0) === '@') {
+      var h = typed.slice(1).trim().toLowerCase();
+      if (HANDLE.test(h)) { go(authorUrl(h)); return; }
+    } else {
+      var t = H.normalize(typed);
+      if (t) { go(H.url(t)); return; }
+    }
+    qin.setCustomValidity('Not an author or a hashtag'); qin.reportValidity(); qin.setCustomValidity('');
+  });
+  document.addEventListener('click', function (e) { if (!form.contains(e.target)) closePanel(); });
 
   // ───────────────────────── events ─────────────────────────
   var rootId = function (el) { var r = el.closest('[data-pid]'); return r ? r.getAttribute('data-pid') : null; };
@@ -752,6 +932,7 @@
     var typing = tag === 'TEXTAREA' || tag === 'INPUT' || (e.target && e.target.isContentEditable);
     if (e.key === 'Escape' && !typing) { if (D.id) { e.preventDefault(); closePost(); } return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); qin.focus(); qin.select(); return; }
     if (e.key === 'j') step(1);
     else if (e.key === 'k') step(-1);
     else if (e.key === 'l' && D.id) toggleLike(D.id);
@@ -812,6 +993,6 @@
   }, { rootMargin: '700px 0px' }).observe(sentinel);
   more.addEventListener('click', function () { load(false); });
 
-  if (TAG !== null) tagHeader(); else trending();
-  if (TAG === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
+  if (TAG !== null) tagHeader(); else if (AUTHOR !== null) authorHeader(null); else trending();
+  if (TAG === false || AUTHOR === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
 })();
