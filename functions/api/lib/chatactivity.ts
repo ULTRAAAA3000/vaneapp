@@ -1,11 +1,12 @@
 /**
  * The Activity tab of the chat (vaneapp.dev/messages), pinned above the chats like Inbox → Activity in TikTok: who started following you,
- * who liked a post of your profile, who visited your profile. The rules, in one place:
+ * who liked, commented on or reposted a post of your profile, who visited your profile. The rules, in one place:
  *
- *   - Follows and likes are read from the tables that already hold them (profile_follows, profile_post_likes); only visits are stored here
- *     (profile_visits, migrations/0014-activity.sql). Nothing is copied, so unfollowing or un-liking takes the entry away.
+ *   - Follows, likes, reposts and comments are read from the tables that already hold them (profile_follows, profile_post_likes,
+ *     profile_post_reposts, profile_post_comments); only visits are stored here (profile_visits, migrations/0014-activity.sql). Nothing is
+ *     copied, so unfollowing, un-liking, un-reposting or deleting a comment takes the entry away.
  *   - A person shows only while their own public page is live and not hidden by the admin: the same rule as the followers list, so every
- *     entry can be opened. Somebody who liked or visited without a public profile is not shown (and visits are not even recorded for them).
+ *     entry can be opened. Somebody who acted on a post or visited without a public profile is not shown (and visits are not even recorded for them).
  *   - Visits are recorded when a signed-in author opens a public page (follow.js asks POST /api/activity/visit); yours on your own page never.
  *     They are shown for VISIT_KEEP_DAYS days.
  *   - It must not flood: the same person is announced again only after the OWNER's gap, DEFAULT_VISIT_GAP_DAYS (3) days unless they chose
@@ -34,7 +35,7 @@ export const UNREAD_CAP = 99;
 export const FILTERS = ['all', 'visits', 'follows', 'likes'] as const;
 export type Filter = (typeof FILTERS)[number];
 export const isFilter = (v: unknown): v is Filter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
-export type Kind = 'visit' | 'follow' | 'like';
+export type Kind = 'visit' | 'follow' | 'like' | 'comment' | 'repost';
 const KIND_OF: Record<Exclude<Filter, 'all'>, Kind> = { visits: 'visit', follows: 'follow', likes: 'like' };
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
@@ -105,6 +106,18 @@ const EVENTS = `
     JOIN profile_post_likes l ON l.post_id = po.id
    WHERE po.user_id = ?1 AND po.status = 'sent' AND l.user_id != ?1
   UNION ALL
+  SELECT 'repost', r.user_id, r.created_at, r.post_id, substr(po.content, 1, 140), 1, 'repost:' || r.user_id || ':' || r.post_id
+    FROM posts po
+    JOIN channels vc ON vc.id = po.channel_id AND vc.type = 'vane'
+    JOIN profile_post_reposts r ON r.post_id = po.id
+   WHERE po.user_id = ?1 AND po.status = 'sent' AND r.user_id != ?1
+  UNION ALL
+  SELECT 'comment', c.user_id, c.created_at, c.post_id, substr(c.body, 1, 140), 1, 'comment:' || c.id
+    FROM posts po
+    JOIN channels vc ON vc.id = po.channel_id AND vc.type = 'vane'
+    JOIN profile_post_comments c ON c.post_id = po.id
+   WHERE po.user_id = ?1 AND po.status = 'sent' AND c.user_id != ?1
+  UNION ALL
   SELECT 'visit', v.visitor_id, v.last_at, NULL, NULL, v.visits, 'visit:' || v.visitor_id
     FROM profile_visits v WHERE v.profile_user_id = ?1 AND ?4 = 1 AND v.last_at > ?5`;
 
@@ -120,13 +133,18 @@ export interface ActivityItem {
   avatarKey: string | null;
   /** Follow entries: do you follow them back already. */
   youFollow: boolean;
-  /** Like entries: the start of the post that was liked (may be empty for a post with only a picture). */
+  /** Like/repost entries: the start of the post. Comment entries: the start of what they wrote. Empty for a picture-only post. */
   text: string;
   /** Visit entries: how many separate visits. */
   visits: number;
+  /** Like, repost and comment entries: the post they acted on (so it can be linked to); null for a follow or a visit. */
+  postId: string | null;
 }
 
-interface FeedRow { kind: Kind; at: number; text: string | null; n: number; k: string; handle: string; name: string; avatar_key: string | null; you_follow: number }
+interface FeedRow {
+  kind: Kind; at: number; text: string | null; n: number; k: string; handle: string; name: string; avatar_key: string | null;
+  you_follow: number; post_id: string | null;
+}
 
 const cutoff = (): number => nowSec() - VISIT_KEEP_DAYS * 86400;
 
@@ -145,7 +163,7 @@ export async function listActivity(
   const kind = filter === 'all' ? null : KIND_OF[filter];
   const { results } = await withHiddenFilter((hidden) => env.DB
     .prepare(
-      `SELECT e.kind, e.at, e.text, e.n, e.k, p.handle, p.name, p.avatar_key,
+      `SELECT e.kind, e.at, e.text, e.n, e.k, e.post_id, p.handle, p.name, p.avatar_key,
               EXISTS (SELECT 1 FROM profile_follows b WHERE b.follower_id = ?1 AND b.followee_id = e.actor) AS you_follow
          FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
         WHERE ${WHO(hidden)}
@@ -162,6 +180,7 @@ export async function listActivity(
     items: page.map((r): ActivityItem => ({
       kind: r.kind, at: r.at, handle: r.handle, name: r.name, avatarKey: r.avatar_key,
       youFollow: r.you_follow === 1, text: (r.text ?? '').replace(/\s+/g, ' ').trim(), visits: r.n,
+      postId: r.post_id,
     })),
     more: results.length > PAGE_SIZE,
     cursor: results.length > PAGE_SIZE && last ? `${last.at}|${last.k}` : null,
@@ -178,7 +197,7 @@ export async function unreadKinds(env: Env, me: string, state: ActivityState): P
     )
     .bind(me, state.seenAt, null, visitsShown(state), cutoff(), UNREAD_CAP)
     .all<{ kind: Kind }>());
-  const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0 };
+  const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0, comment: 0, repost: 0 };
   for (const r of results) out[r.kind]++;
   return out;
 }
@@ -186,7 +205,7 @@ export async function unreadKinds(env: Env, me: string, state: ActivityState): P
 /** How many entries are new (at most UNREAD_CAP, which the badge shows as 99+). */
 export async function unreadCount(env: Env, me: string, state: ActivityState): Promise<number> {
   const k = await unreadKinds(env, me, state);
-  return k.follow + k.like + k.visit;
+  return k.follow + k.like + k.visit + k.comment + k.repost;
 }
 
 export interface ActivityPerson { handle: string; name: string; avatarKey: string | null }
@@ -200,14 +219,14 @@ export interface ActivityOverview {
   recent: ActivityPerson[];
 }
 
-const NOTHING: ActivityOverview = { enabled: false, unread: 0, counts: { follow: 0, like: 0, visit: 0 }, latest: null, recent: [] };
+const NOTHING: ActivityOverview = { enabled: false, unread: 0, counts: { follow: 0, like: 0, visit: 0, comment: 0, repost: 0 }, latest: null, recent: [] };
 
 /** For the pinned card of the chat list and for the badge. A database without the tables yet answers "not enabled", so the chat keeps working. */
 export async function overview(env: Env, me: string, withLatest: boolean): Promise<ActivityOverview> {
   try {
     const state = await getState(env, me);
     const counts = await unreadKinds(env, me, state);
-    const out: ActivityOverview = { enabled: true, unread: counts.follow + counts.like + counts.visit, counts, latest: null, recent: [] };
+    const out: ActivityOverview = { enabled: true, unread: counts.follow + counts.like + counts.visit + counts.comment + counts.repost, counts, latest: null, recent: [] };
     if (withLatest) {
       const items = (await listActivity(env, me, 'all', null, state)).items;
       const first = items[0];

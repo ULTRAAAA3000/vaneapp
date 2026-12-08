@@ -69,6 +69,8 @@ function make({ migrated = true } = {}) {
 }
 const follow = (db, a, b, at = NOW()) => db.prepare('INSERT OR IGNORE INTO profile_follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)').run(a, b, at);
 const like = (db, user, post, at = NOW()) => db.prepare('INSERT OR IGNORE INTO profile_post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)').run(post, user, at);
+const repost = (db, user, post, at = NOW()) => db.prepare('INSERT OR IGNORE INTO profile_post_reposts (post_id, user_id, created_at) VALUES (?, ?, ?)').run(post, user, at);
+const comment = (db, id, user, post, body, at = NOW()) => db.prepare('INSERT INTO profile_post_comments (id, post_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)').run(id, post, user, body, at);
 const block = (db, a, b) => db.prepare('INSERT INTO chat_blocks (blocker_id, blocked_id) VALUES (?, ?)').run(a, b);
 
 async function call(env, handler, { method = 'GET', path = '/api/activity', body, user = 'u1', query = '' } = {}) {
@@ -108,6 +110,29 @@ console.log('\nFollows and likes: read from where they already live');
   check('your own like on your own post is not an event', !(await getFeed(env, '?filter=likes')).data.items.some((i) => i.handle === 'anna'));
   db.prepare('DELETE FROM profile_post_likes WHERE user_id = ?').run('u3');
   check('and un-liking takes it away', !handles(await getFeed(env, '?filter=likes')).includes('cleo'));
+}
+
+console.log('\nComments and reposts');
+{
+  const { db, env } = make();
+  const t = NOW();
+  repost(db, 'u2', 'p1', t - 50);
+  comment(db, 'c1', 'u3', 'p1', '  this is great,   thanks!  ', t - 20);
+  const r = await getFeed(env);
+  check('a comment and a repost show up, newest first', r.status === 200 && handles(r) === 'comment:cleo repost:ben', handles(r));
+  const commentItem = r.data.items.find((i) => i.kind === 'comment');
+  check('a comment carries its own text, not the post it was left on', commentItem.text === 'this is great, thanks!');
+  check('and the post it was left on, so it can be opened', commentItem.postId === 'p1');
+  const repostItem = r.data.items.find((i) => i.kind === 'repost');
+  check('a repost carries the start of the post that was reposted, and its id', repostItem.text === 'Launching the new Vane feed today' && repostItem.postId === 'p1');
+  check('a follow or a visit carries no post to open', !r.data.items.some((i) => (i.kind === 'follow' || i.kind === 'visit') && i.postId !== null));
+  check('there is no filter of their own yet for comments or reposts: "all" is the only place they show', (await getFeed(env, '?filter=likes')).data.items.length === 0 && (await getFeed(env, '?filter=follows')).data.items.length === 0);
+  check('your own comment or repost on your own post is not an event', (comment(db, 'c2', 'u1', 'p1', 'nice'), repost(db, 'u1', 'p1'), !handles(await getFeed(env)).includes(':anna')));
+  db.prepare('DELETE FROM profile_post_comments WHERE id = ?').run('c1');
+  check('deleting the comment takes it away (nothing is copied)', !handles(await getFeed(env)).includes('comment:cleo'));
+  db.prepare('DELETE FROM profile_post_reposts WHERE user_id = ? AND post_id = ?').run('u2', 'p1');
+  check('un-reposting takes it away too', !handles(await getFeed(env)).includes('repost:ben'));
+  check('the two new kinds count towards "new" and the chat badge too', (comment(db, 'c3', 'u3', 'p1', 'again', t + 10), repost(db, 'u6', 'p2', t + 10), (await chatBadge(env)).data.activity === 2), JSON.stringify((await chatBadge(env)).data));
 }
 
 console.log('\nOnly what can be opened');
@@ -217,7 +242,7 @@ console.log('\nNew, and the number on the chat button');
   const lst = await call(env, list.onRequestGet, { path: '/api/messages' });
   check('the chat list carries the pinned row: its number and the latest entry', lst.data.activity.enabled === true && lst.data.activity.unread === 2 && lst.data.activity.latest.handle === 'cleo' && lst.data.activity.latest.kind === 'like', JSON.stringify(lst.data.activity));
   check('the list total counts it too', lst.data.unread.total === 2);
-  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
+  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0, comment: 0, repost: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
   const g = await getFeed(env);
   check('the feed tells when it was last opened (never: 0), so the page can mark what is new', g.data.seenAt === 0);
   const s = await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
