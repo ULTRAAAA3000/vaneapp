@@ -291,6 +291,21 @@ export async function latestPosts(env: Env, o: { limit?: number; before?: string
   return paged(results, limit);
 }
 
+/** One public post by id: what the feed shows when a post is opened from a link. null when it is not public right now. */
+export async function publicPostById(env: Env, postId: string): Promise<FeedPost | null> {
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `${SELECT}
+         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.id = ?1 AND po.status = 'sent' AND ${LIVE} ${hidden}`,
+    )
+    .bind(postId)
+    .first<Row>();
+  let row: Row | null;
+  try { row = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; row = await run(''); }
+  return row ? toPost(row) : null;
+}
+
 // ───────────────────────── likes ─────────────────────────
 
 export async function likedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {
