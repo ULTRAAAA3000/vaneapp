@@ -31,6 +31,7 @@ The page is cached for everybody (60 s). The like numbers and your own likes are
 | `GET /api/feed?handle=anna` | one profile's posts. The owner also sees them before the profile is live |
 | `GET /api/feed?handle=anna&tab=liked` | what she liked (403 if private, except for her) |
 | `GET /api/feed/state?ids=a,b` | live like counts and which ones you liked (never cached) |
+| `GET /api/feed/live?ids=a,b` (+ `tag=` or `handle=` / `tab=`) | what changed on a feed page since the last look, asked every few seconds while the page is in front: `fresh` (posts at the top that the page does not have, at most 10), `stats` (likes, replies, reposts of every id on screen, and whether you liked / reposted it), `gone` (ids that are no longer public). At most 60 ids. Visitors' answers may be cached for 3 s, signed-in ones never |
 | `POST /api/profile/like` `{ postId, liked }` | like / take back. 401 signed out, 404 not public, 429 too many |
 | `GET/PUT /api/profile` | now also `showLiked` |
 

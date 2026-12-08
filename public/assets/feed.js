@@ -7,6 +7,7 @@
  *     and the composer pinned at the bottom.
  * The open post is in the address (#post-<id>), so it can be shared, reloaded and closed with Back.
  *
+ * Live: while the page is in front it asks GET /api/feed/live every few seconds, so new posts, likes, reposts, replies and deletions show up by themselves.
  * Data: GET /api/feed (limit, before), GET /api/feed/post?id=, GET/POST /api/profile/comments (a reply sends parentId, the replies of one
  * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/profile/like and /api/profile/repost.
  * Keys: J / K next and previous post, L like, C reply, Esc close. Counters roll, hearts spark, reposts spin; prefers-reduced-motion switches it all off.
@@ -140,10 +141,11 @@
     var p = P[id];
     if (!p || p.busyLike) return;
     var was = !!p.liked, want = !was;
+    p.touched = Date.now();
     p.liked = want; p.likes = Math.max(0, (p.likes || 0) + (want ? 1 : -1)); p.busyLike = true;
     paint(id, 'like');
     Vane.api('POST', '/api/profile/like', { postId: id, liked: want }, { noRedirect: true }).then(function (r) {
-      p.busyLike = false;
+      p.busyLike = false; p.touched = Date.now();
       if (r.status === 401) { p.liked = was; p.likes = Math.max(0, p.likes + (want ? -1 : 1)); paint(id); login(); return; }
       if (r.ok && r.data) { p.liked = r.data.liked; p.likes = r.data.count; }
       else { p.liked = was; p.likes = Math.max(0, p.likes + (want ? -1 : 1)); toast('err', (r.data && r.data.error) || 'Could not save the like.'); }
@@ -155,10 +157,11 @@
     var p = P[id];
     if (!p || p.busyRepost) return;
     var was = !!p.reposted, want = !was;
+    p.touched = Date.now();
     p.reposted = want; p.reposts = Math.max(0, (p.reposts || 0) + (want ? 1 : -1)); p.busyRepost = true;
     paint(id, 'repost');
     Vane.api('POST', '/api/profile/repost', { postId: id, reposted: want }, { noRedirect: true }).then(function (r) {
-      p.busyRepost = false;
+      p.busyRepost = false; p.touched = Date.now();
       if (r.status === 401) { p.reposted = was; p.reposts = Math.max(0, p.reposts + (want ? -1 : 1)); paint(id); login(); return; }
       if (r.ok && r.data) { p.reposted = r.data.reposted; p.reposts = r.data.count; }
       else { p.reposted = was; p.reposts = Math.max(0, p.reposts + (want ? -1 : 1)); toast('err', (r.data && r.data.error) || 'Could not save the repost.'); }
@@ -289,6 +292,8 @@
     var row = document.createElement('div');
     row.className = 'c' + (o.enter ? ' enter fresh' : ' show');
     row.dataset.id = c.id;
+    row.dataset.t = String(c.createdAt || 0);
+    row._born = Date.now();
     row.dataset.top = top ? '1' : '0';
     if (o.index) row.style.setProperty('--i', String(Math.min(o.index, 8)));
     var name = c.handle
@@ -406,7 +411,7 @@
     if (r.status === 401) { login(); return; }
     if (!r.ok || !r.data) { toast('err', (r.data && r.data.error) || 'Could not post the reply.'); return; }
     comp.reset();
-    P[id].comments = r.data.count;
+    P[id].comments = r.data.count; P[id].touched = Date.now();
     if (D.id !== id) { paint(id); return; }
     var clist = $('clist');
     var none = clist.querySelector('.cnone'); if (none) none.remove();
@@ -425,7 +430,7 @@
     if (r.status === 401) { login(); return; }
     if (!r.ok || !r.data) { toast('err', (r.data && r.data.error) || 'Could not post the reply.'); return; }
     comp.reset();
-    P[id].comments = r.data.count;
+    P[id].comments = r.data.count; P[id].touched = Date.now();
     if (D.id !== id || !top.isConnected) { paint(id); return; }
     var wasAll = Number(top.dataset.rc || 0) <= top._rl.children.length;
     top.dataset.rc = String(Number(top.dataset.rc || 0) + 1);
@@ -459,7 +464,7 @@
         if (owner && owner._rl) { owner.dataset.rc = String(Math.max(0, Number(owner.dataset.rc || 0) - 1)); syncMore(owner); }
       }
     }, REDUCED ? 0 : 420);
-    if (P[id]) { P[id].comments = r.data && r.data.count > 0 ? r.data.count : 0; paint(id); }
+    if (P[id]) { P[id].comments = r.data && r.data.count > 0 ? r.data.count : 0; P[id].touched = Date.now(); paint(id); }
   }
 
   // ───────────────────────── the open post ─────────────────────────
@@ -801,6 +806,255 @@
     });
   }
 
+  // ───────────────────────── live: the feed keeps itself up to date ─────────────────────────
+  // While the page is in front, one small question goes to /api/feed/live every few seconds (slower when nothing happens, at once when you come back to the tab):
+  // the numbers of what is on screen, the top of the feed, and which posts are gone. Counters roll, new posts slide in (straight away if you are at the top,
+  // behind a "N new posts" button if you are reading further down), deleted posts leave, and the replies of the open post follow.
+  var LV = { timer: 0, busy: false, idle: 0, fails: 0, polls: 0, started: 0, pending: [], pill: null, thread: false, threadAt: 0, last: 0, dot: document.querySelector('.top .live') };
+  var LIVE_BASE = 5000, LIVE_MAX = 30000;
+
+  /** The posts the question is about: the top of the feed (to spot what is new), the ones around the screen, the open one, and those waiting behind the button. */
+  function liveIds() {
+    var ids = ORDER.slice(0, 15), seen = {};
+    ids.forEach(function (i) { seen[i] = true; });
+    var cards = list.querySelectorAll('.post[data-pid]'), vh = window.innerHeight || 800;
+    for (var i = 0; i < cards.length && ids.length < 48; i++) {
+      var r = cards[i].getBoundingClientRect(), id = cards[i].getAttribute('data-pid');
+      if (!seen[id] && r.bottom > -vh && r.top < vh * 2) { seen[id] = true; ids.push(id); }
+    }
+    LV.pending.forEach(function (p) { if (!seen[p.id] && ids.length < 58) { seen[p.id] = true; ids.push(p.id); } });
+    if (D.id && !seen[D.id]) ids.push(D.id);
+    return ids;
+  }
+
+  function liveDot(ok) { if (LV.dot) LV.dot.classList.toggle('off', !ok); }
+
+  /** Takes a post out of the feed (deleted, hidden, or its author went off the air). Returns whether anything was on screen. */
+  function liveRemove(id) {
+    LV.pending = LV.pending.filter(function (p) { return p.id !== id; });
+    if (!P[id]) return false;
+    var card = list.querySelector('.post[data-pid="' + id + '"]');
+    var wasOpen = D.id === id;
+    delete P[id];
+    var i = ORDER.indexOf(id); if (i >= 0) ORDER.splice(i, 1);
+    if (wasOpen) { toast('info', 'This post is no longer available.'); closePost(); }
+    if (card) {
+      var done = function () {
+        card.remove();
+        if (!list.querySelector('.post') && !skeletons().length) list.innerHTML = '<p class="empty">No posts yet. Be the first — switch on your profile and post to it.</p>';
+      };
+      if (REDUCED) done();
+      else { card.style.setProperty('--h', card.offsetHeight + 'px'); card.classList.add('out'); setTimeout(done, 460); }
+    }
+    return true;
+  }
+
+  /** The new posts that were waiting go to the top of the feed. */
+  function liveFlush(force) {
+    if (!LV.pending.length) { livePill(); return; }
+    if (window.scrollY > 120 && !force) { livePill(); return; }
+    var batch = LV.pending; LV.pending = [];
+    var empty = list.querySelector('.empty'); if (empty) empty.remove();
+    var first = list.querySelector('.post') || list.querySelector('.end');      // before the first post (or before "You're all caught up")
+    var ids = [];
+    batch.forEach(function (p) {
+      if (P[p.id]) return;
+      P[p.id] = Object.assign({}, p);
+      ids.push(p.id);
+      var card = postEl(P[p.id]);
+      card.classList.add('fresh');
+      setTimeout(function (c) { c.classList.remove('fresh'); }, 2600, card);
+      if (first) list.insertBefore(card, first); else list.appendChild(card);
+    });
+    ORDER = ids.concat(ORDER);
+    livePill();
+  }
+
+  /** "↑ 3 new posts": the button that appears when new posts came while you are reading further down. */
+  function livePill() {
+    var n = LV.pending.length;
+    if (!LV.pill) {
+      if (!n) return;
+      LV.pill = document.createElement('button');
+      LV.pill.type = 'button'; LV.pill.className = 'newbar'; LV.pill.setAttribute('role', 'status');
+      LV.pill.addEventListener('click', function () { liveFlush(true); window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); });
+      document.body.appendChild(LV.pill);
+    }
+    if (n) LV.pill.innerHTML = ic('up') + '<span>' + (n === 1 ? '1 new post' : n + ' new posts') + '</span>';
+    void LV.pill.offsetWidth;
+    LV.pill.classList.toggle('show', n > 0);
+  }
+
+  /** Puts the replies of the open post in step with the server: new ones slide in, deleted ones leave, the "N more replies" line follows. */
+  async function liveThread() {
+    var id = D.id, token = D.token;
+    if (!id || D.loading || LV.thread) return;
+    LV.thread = true; LV.threadAt = Date.now();
+    var r = await Vane.api('GET', '/api/profile/comments?postId=' + encodeURIComponent(id) + '&limit=12', undefined, { noRedirect: true });
+    LV.thread = false;
+    if (token !== D.token || !r.ok || !r.data) return;
+    mergeThread(r.data.comments || [], !!r.data.next);
+  }
+
+  function leave(row, after) {
+    if (row.classList.contains('leave')) return;
+    row.classList.remove('show', 'fresh');
+    row.classList.add('leave');
+    setTimeout(function () { row.remove(); if (after) after(); }, REDUCED ? 0 : 420);
+  }
+
+  function mergeThread(cs, hasMore) {
+    var clist = $('clist');
+    if (!clist || D.loading) return;
+    var rows = {}, tops = [];
+    Array.prototype.forEach.call(clist.children, function (r) { if (r.classList.contains('c') && r.dataset.top === '1') { rows[r.dataset.id] = r; tops.push(r); } });
+    var inList = {};
+    cs.forEach(function (c) { inList[c.id] = true; });
+
+    // replies (and comments) that came
+    cs.forEach(function (c) {
+      var row = rows[c.id];
+      if (!row) {
+        var older = tops.filter(function (r) { return Number(r.dataset.t) < c.createdAt && !r.classList.contains('leave'); })[0];
+        if (!older && hasMore) return;                                           // older than everything shown, and more is waiting: it comes with "Show more"
+        var none = clist.querySelector('.cnone'); if (none) none.remove();
+        var fresh = commentEl(c, { enter: true });
+        if (older) clist.insertBefore(fresh, older); else clist.appendChild(fresh);
+        animateIn(fresh);
+        tops.push(fresh); rows[c.id] = fresh;
+        return;
+      }
+      var rc = Number(row.dataset.rc || 0), now = c.replyCount || 0;
+      if (now === rc) return;
+      var wasAll = rc <= row._rl.children.length;
+      row.dataset.rc = String(now);
+      if (now > rc) {
+        if (wasAll) {
+          var have = {};
+          Array.prototype.forEach.call(row._rl.children, function (e) { have[e.dataset.id] = true; });
+          (c.replies || []).forEach(function (rp) {
+            if (have[rp.id]) return;
+            var el = commentEl(rp, { enter: true });
+            row._rl.appendChild(el); animateIn(el); have[rp.id] = true;
+          });
+          if (row._rl.children.length < now) liveReplies(row);
+        }
+      } else if (wasAll) liveReplies(row);                                      // a reply was deleted: look at the whole row again
+      syncMore(row);
+    });
+
+    // comments that were deleted (only those newer than the oldest one we got, and not made on this screen after the question was asked)
+    var minT = hasMore && cs.length ? cs[cs.length - 1].createdAt : -1;
+    tops.forEach(function (row) {
+      if (inList[row.dataset.id] || row.classList.contains('leave')) return;
+      if (Number(row.dataset.t) < minT) return;
+      if (row._born >= LV.threadAt) return;
+      leave(row, function () { if (!clist.querySelector('.c')) clist.innerHTML = emptyThread(); });
+    });
+    if (!cs.length && !tops.length && !clist.querySelector('.cnone')) clist.innerHTML = emptyThread();
+  }
+
+  /** The replies of one comment, read again: the ones we do not have yet come in, the ones that are gone leave. */
+  async function liveReplies(row) {
+    if (row._lbusy || !row.isConnected) return;
+    row._lbusy = true;
+    var born = Date.now();
+    var r = await Vane.api('GET', '/api/profile/comments?postId=' + encodeURIComponent(D.id) + '&parentId=' + encodeURIComponent(row.dataset.id) + '&limit=20', undefined, { noRedirect: true });
+    row._lbusy = false;
+    if (!r.ok || !r.data || !row.isConnected) return;
+    var got = r.data.comments || [], inGot = {};
+    got.forEach(function (c) { inGot[c.id] = true; });
+    var have = {};
+    Array.prototype.forEach.call(row._rl.children, function (e) { have[e.dataset.id] = true; });
+    got.forEach(function (c) { if (!have[c.id]) { var el = commentEl(c, { enter: true }); row._rl.appendChild(el); animateIn(el); } });
+    if (!r.data.next) {                                                          // that is every reply: the ones not in it were deleted
+      Array.prototype.slice.call(row._rl.children).forEach(function (e) {
+        if (!inGot[e.dataset.id] && !(e._born >= born - 2000)) leave(e, function () { syncMore(row); });
+      });
+      row.dataset.rc = String(got.length);
+    }
+    syncMore(row);
+  }
+
+  /** One round: ask, then apply. Returns whether anything changed (the next question comes sooner then). */
+  async function livePoll() {
+    if (LV.busy || document.hidden || TAG === false) return false;
+    LV.busy = true; LV.started = Date.now();
+    var r = await Vane.api('GET', '/api/feed/live?ids=' + liveIds().join(',') + (TAG ? '&tag=' + encodeURIComponent(TAG) : ''), undefined, { noRedirect: true });
+    LV.busy = false;
+    if (!r.ok || !r.data) { LV.fails++; liveDot(false); return false; }
+    LV.fails = 0; LV.polls++; LV.last = Date.now(); liveDot(true);
+    return liveApply(r.data);
+  }
+
+  function liveApply(d) {
+    var changed = false, threadDirty = false;
+    (d.gone || []).forEach(function (id) { if (liveRemove(id)) changed = true; });
+    Object.keys(d.stats || {}).forEach(function (id) {
+      var s = d.stats[id], p = P[id];
+      if (!p) { LV.pending.forEach(function (q) { if (q.id === id) { q.likes = s.likes; q.comments = s.comments; q.reposts = s.reposts; if (s.liked !== undefined) q.liked = s.liked; if (s.reposted !== undefined) q.reposted = s.reposted; } }); return; }
+      if (p.touched && p.touched >= LV.started - 50) return;                      // you tapped it after the question was asked: your tap is newer
+      var diff = false;
+      if (!p.busyLike) {
+        if (p.likes !== s.likes) { p.likes = s.likes; diff = true; }
+        if (s.liked !== undefined && !!p.liked !== s.liked) { p.liked = s.liked; diff = true; }
+      }
+      if (!p.busyRepost) {
+        if (p.reposts !== s.reposts) { p.reposts = s.reposts; diff = true; }
+        if (s.reposted !== undefined && !!p.reposted !== s.reposted) { p.reposted = s.reposted; diff = true; }
+      }
+      if (p.comments !== s.comments) { p.comments = s.comments; diff = true; if (id === D.id) threadDirty = true; }
+      if (diff) { paint(id); changed = true; }
+    });
+    var have = {};
+    LV.pending.forEach(function (p) { have[p.id] = true; });
+    var fresh = (d.fresh || []).filter(function (p) { return !P[p.id] && !have[p.id]; });
+    if (fresh.length) { LV.pending = fresh.concat(LV.pending); changed = true; }
+    liveFlush(false);
+    // the open post's replies: at once when the count moved, and now and then in case one came and one went
+    if (D.id && P[D.id] && (threadDirty || LV.polls % 4 === 0)) liveThread();
+    return changed;
+  }
+
+  function liveSchedule() {
+    clearTimeout(LV.timer);
+    if (document.hidden) return;
+    var wait = Math.min(LIVE_MAX, LIVE_BASE * Math.pow(1.35, Math.min(LV.idle, 6))) * (1 + Math.min(LV.fails, 4)) * (0.9 + Math.random() * 0.2);
+    LV.timer = setTimeout(async function () {
+      var changed = await livePoll();
+      LV.idle = changed ? 0 : LV.idle + 1;
+      liveSchedule();
+    }, wait);
+  }
+
+  /** Back in the tab (or the network is back): ask at once, unless we just did. */
+  function liveWake() {
+    if (document.hidden) { clearTimeout(LV.timer); return; }
+    LV.idle = 0;
+    if (Date.now() - LV.last > 3000) livePoll().then(function () { liveSchedule(); }); else liveSchedule();
+  }
+
+  /** "5m" under a post keeps counting while the page is open. */
+  function liveClock() {
+    if (document.hidden) return;
+    var ts = document.querySelectorAll('.post time.when[datetime]');
+    for (var i = 0; i < ts.length; i++) {
+      var sec = Math.floor(Date.parse(ts[i].getAttribute('datetime')) / 1000), t = ago(sec);
+      if (ts[i].textContent !== t) ts[i].textContent = t;
+    }
+  }
+
+  function liveStart() {
+    if (TAG === false) return;
+    document.addEventListener('visibilitychange', liveWake);
+    window.addEventListener('online', liveWake);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) liveWake(); });
+    ['pointerdown', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { LV.idle = 0; }, { passive: true }); });   // you are here: stay quick
+    window.addEventListener('scroll', function () { if (LV.pending.length && window.scrollY <= 120) liveFlush(false); }, { passive: true });
+    setInterval(liveClock, 30000);
+    liveSchedule();
+  }
+
   var shown = false;
   window.addEventListener('scroll', function () {
     var want = window.scrollY > 800;
@@ -813,5 +1067,5 @@
   more.addEventListener('click', function () { load(false); });
 
   if (TAG !== null) tagHeader(); else trending();
-  if (TAG === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
+  if (TAG === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route).then(liveStart);
 })();

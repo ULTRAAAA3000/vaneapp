@@ -306,6 +306,24 @@ export async function publicPostById(env: Env, postId: string): Promise<FeedPost
   return row ? toPost(row) : null;
 }
 
+/** Which of these posts (at most 60) are public right now: the same test as `postIsPublic`. The rest were deleted, hidden, or their author went off the air. */
+export async function publicPostIds(env: Env, postIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(postIds)].slice(0, 60);
+  if (!ids.length) return new Set();
+  const marks = ids.map((_, i) => `?${i + 1}`).join(',');
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `SELECT po.id FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.id IN (${marks}) AND po.status = 'sent' AND ${LIVE} ${hidden}`,
+    )
+    .bind(...ids)
+    .all<{ id: string }>();
+  try { return new Set((await run(`AND ${NOT_HIDDEN}`)).results.map((r) => r.id)); } catch (err) {
+    if (!/profile_promos/.test(String(err))) throw err;
+    return new Set((await run('')).results.map((r) => r.id));
+  }
+}
+
 // ───────────────────────── likes ─────────────────────────
 
 export async function likedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {
