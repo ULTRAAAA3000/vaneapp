@@ -127,6 +127,8 @@ console.log('A database without the column yet');
   check('and nothing else was saved either', db.prepare("SELECT name FROM profiles WHERE user_id = 'alice'").get().name === 'Vizora');
   const ok = await putAlice(env, { name: 'Renamed' });
   check('a save that does not touch the switch works as before', ok.status === 200 && ok.data.profile.name === 'Renamed');
+  const form = await putAlice(env, { showInSearch: true, name: 'Renamed again' });
+  check('the form sends the switch with every Save: "on" is accepted before the migration, so saving a profile keeps working', form.status === 200 && form.data.profile.name === 'Renamed again' && form.data.profile.showInSearch === true, JSON.stringify(form));
 }
 
 console.log('The migration and the form');

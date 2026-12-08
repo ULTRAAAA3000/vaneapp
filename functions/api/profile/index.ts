@@ -91,8 +91,12 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   // for one ("Waiting for a channel" on /profile). Saving 0 here instead lost the choice silently: the switch came back off after Save.
   const enabled = b.enabled === true;
 
-  // First, before anything is saved: a switch that cannot be stored must not look as if it were, and "keep me out of search" is that kind.
-  if (typeof b.showInSearch === 'boolean' && !(await setShowInSearch(env, auth.userId, b.showInSearch))) return fail(503, 'The search switch needs one database update first (npm run db:migrate:profile-search). Nothing was saved.');
+  // First, before anything is saved. The form sends this switch with every Save, so a database without the column yet must keep accepting
+  // saves: "on" is what it means anyway. Only "off" cannot be lost silently (a keep-me-out-of-search that did not stick is worse than a refusal).
+  if (typeof b.showInSearch === 'boolean') {
+    const stored = await setShowInSearch(env, auth.userId, b.showInSearch);
+    if (!stored && b.showInSearch === false) return fail(503, 'The search switch needs one database update first (npm run db:migrate:profile-search). Nothing was saved.');
+  }
   await env.DB
     .prepare(
       `INSERT INTO profiles (user_id, handle, name, bio, avatar_key, background_key, links, enabled, updated_at)
