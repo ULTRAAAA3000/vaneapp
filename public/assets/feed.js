@@ -15,6 +15,9 @@
  * Authors: /author/<handle> is this same page showing one author's posts (GET /api/feed?handle=, which also sends the author's name, bio and avatar).
  * The search box finds authors and hashtags together (GET /api/feed/search?q=): "@anna" authors only, "#vane" hashtags only; Enter opens the best match,
  * and "/" focuses the box from anywhere.
+ * Activity toasts: a signed-in author who has the feed open hears about new follows, likes, comments and reposts of their posts (a small
+ * note at the bottom, a click opens the post or the new follower). GET /api/activity/new every 45 s while the tab is in view; the first
+ * answer only sets the starting point, so opening the feed never brings up old news. Visits are not toasts (they stay in Activity).
  */
 (function () {
   'use strict';
@@ -987,6 +990,81 @@
     var want = window.scrollY > 800;
     if (want !== shown) { shown = want; toTop.classList.toggle('show', want); }
   }, { passive: true });
+
+  // ───────────────────────── activity toasts ─────────────────────────
+  // since = the server's clock at the last answer (null = not asked yet); seen = the entries already announced (the answer overlaps by two
+  // seconds so nothing written at the edge is missed, and this tells the repeat); off = signed out, or the server has no such address.
+  var ACT = { since: null, seen: {}, count: 0, timer: 0, busy: false, off: false, hiddenAt: 0 };
+  var ACT_EVERY = 45000;      // how often the feed asks while it is in view
+  var ACT_STALE = 10 * 60000; // away for longer than this: what happened meanwhile is no toast any more (the number on the chat button has it)
+  var ACT_SHOW = 3;           // at most this many notes at once, the rest is one line
+  var ACT_WHAT = { follow: ' started following you', like: ' liked your post', comment: ' commented on your post', repost: ' reposted your post' };
+  var ACT_ICON = { follow: 'user', like: 'heart', comment: 'comment', repost: 'repost' };
+
+  function toastBox() {
+    var box = document.getElementById('toasts');   // made on the first note (Vane.toast makes the same one), so it is not one of the page's own elements
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+    return box;
+  }
+  // One note. `href` is where a click goes; `onGo` (optional) takes the click instead, so a post opens in the feed without a reload.
+  function actNote(kind, html, href, onGo) {
+    var a = document.createElement('a');
+    a.className = 'toast';
+    a.href = href;
+    a.innerHTML = '<span class="aico ' + kind + '">' + ic(ACT_ICON[kind] || 'user') + '</span><span class="atx">' + html + '</span>';
+    var close = function () { a.classList.add('out'); setTimeout(function () { a.remove(); }, 280); };
+    var timer = setTimeout(close, 7000);
+    a.addEventListener('pointerenter', function () { clearTimeout(timer); });
+    a.addEventListener('pointerleave', function () { timer = setTimeout(close, 3000); });
+    a.addEventListener('click', function (e) {
+      if (onGo && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) { e.preventDefault(); onGo(); }
+      clearTimeout(timer); close();
+    });
+    toastBox().appendChild(a);
+  }
+  function actShow(items) {
+    var fresh = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!ACT_ICON[it.kind] || ACT.seen[it.key]) continue;
+      ACT.seen[it.key] = true;
+      if (++ACT.count > 300) { ACT.seen = {}; ACT.count = 0; }
+      fresh.push(it);
+    }
+    var shown = fresh.slice(0, ACT_SHOW).reverse();   // the newest ends up at the bottom
+    shown.forEach(function (it, n) {
+      setTimeout(function () {
+        var who = '<b>' + esc(it.name || ('@' + it.handle)) + '</b>' + ACT_WHAT[it.kind];
+        var snip = it.text ? '<small>' + esc(it.text) + '</small>' : '';
+        if (it.kind === 'follow' || !it.postId) { actNote('follow', who + snip, Vane.profileUrl(it.handle)); return; }
+        actNote(it.kind, who + snip, location.pathname + location.search + '#post-' + it.postId, function () { openPost(it.postId); });
+      }, REDUCED ? 0 : n * 260);
+    });
+    if (fresh.length > ACT_SHOW) actNote('follow', '<b>+' + (fresh.length - ACT_SHOW) + ' more</b> in Activity', Vane.siteHome().replace(/\/$/, '') + '/messages');
+  }
+  function actStop() { if (ACT.timer) { clearTimeout(ACT.timer); ACT.timer = 0; } }
+  function actSchedule() { actStop(); if (!ACT.off && !document.hidden) ACT.timer = setTimeout(function () { actPoll(false); }, ACT_EVERY); }
+  async function actPoll(rebase) {
+    if (ACT.busy || ACT.off) return;
+    ACT.busy = true;
+    var first = rebase || ACT.since === null;
+    var r = await Vane.api('GET', '/api/activity/new' + (first ? '' : '?since=' + ACT.since), undefined, { noRedirect: true });
+    ACT.busy = false;
+    if (r.status === 401 || r.status === 404) { ACT.off = true; return; }   // signed out (nothing to announce) or no such address
+    if (r.ok && r.data && typeof r.data.now === 'number') {
+      ACT.since = first ? r.data.now : r.data.now - 2;
+      if (!first) actShow(r.data.items || []);
+    }
+    actSchedule();   // a failed answer is just asked again at the next turn
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (ACT.off) return;
+    if (document.hidden) { ACT.hiddenAt = Date.now(); actStop(); return; }
+    var away = ACT.hiddenAt ? Date.now() - ACT.hiddenAt : 0;
+    ACT.hiddenAt = 0;
+    actPoll(away > ACT_STALE);
+  });
+  actPoll(false);
 
   new IntersectionObserver(function (entries) {
     if (entries[0].isIntersecting) load(false);

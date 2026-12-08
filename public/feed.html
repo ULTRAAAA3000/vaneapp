@@ -309,6 +309,16 @@
     .trend a:hover .n{background:rgba(29,155,240,.22);color:#8fd0fa}
     .trend a>span:not(.n){line-height:1.3}
     .trend b{display:block;font-size:.9375rem;font-weight:600;overflow-wrap:anywhere}.trend small{color:var(--mut);font-size:.8125rem}
+    /* ───────── toasts: the little notes at the bottom (Vane.toast, and the activity toasts of feed.js) ───────── */
+    #toasts{position:fixed;z-index:60;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(380px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+    .toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.7rem;padding:.7rem .9rem;border:1px solid var(--line2);border-radius:20px;color:var(--tx);font-size:.875rem;line-height:1.35;text-decoration:none;cursor:pointer;
+      background:linear-gradient(180deg,rgba(26,30,41,.88),rgba(14,16,23,.86));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -14px rgba(0,0,0,.8);animation:toastIn .45s var(--ease) backwards}
+    .toast.out{opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
+    .toast-ico{width:16px;height:16px;flex:none;margin-top:2px}.toast-ok .toast-ico{color:var(--rp)}.toast-err .toast-ico{color:#f4212e}.toast-info .toast-ico{color:var(--acc)}
+    .aico{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:50%;background:rgba(29,155,240,.14);color:var(--acc)}.aico .i{width:16px;height:16px}
+    .aico.like{background:rgba(249,24,128,.14);color:var(--like)}.aico.repost{background:rgba(0,186,124,.14);color:var(--rp)}
+    .atx{min-width:0;flex:1}.atx b{font-weight:600}.atx small{display:block;margin-top:2px;overflow:hidden;color:var(--mut);font-size:.8125rem;text-overflow:ellipsis;white-space:nowrap}
+    @keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
       .post.pre{opacity:1}.pic{opacity:1;transform:none}
@@ -366,6 +376,6 @@
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=9718f87c9a"></script>
+  <script src="/assets/feed.js?v=9d6ca992f8"></script>
 </body>
 </html>
