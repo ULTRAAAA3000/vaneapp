@@ -21,7 +21,7 @@
       --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.34,1.56,.64,1);
       --glass: rgba(12,14,20,.72);
     }
-    *{box-sizing:border-box}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}   /* no blue flash over a post or a link when it is tapped on a phone */
     html{color-scheme:dark;-webkit-text-size-adjust:100%}
     html.lock,html.lock body{overflow:hidden}
     body{margin:0;min-height:100vh;background:var(--bg);color:var(--tx);font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
