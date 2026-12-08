@@ -1422,9 +1422,11 @@ CREATE TABLE IF NOT EXISTS profile_post_comments (
   post_id     TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body        TEXT    NOT NULL,
-  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  parent_id   TEXT    REFERENCES profile_post_comments(id) ON DELETE CASCADE   -- NULL for a comment, the top-level comment's id for a reply (migrations/0019-comment-replies.sql)
 );
 CREATE INDEX IF NOT EXISTS idx_post_comments_post ON profile_post_comments(post_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_post_comments_parent ON profile_post_comments(parent_id, created_at, id);
 CREATE INDEX IF NOT EXISTS idx_post_comments_user ON profile_post_comments(user_id, created_at DESC);
 
 -- ───────────────────────── Chat: Activity (migrations/0014-activity.sql) ─────────────────────────

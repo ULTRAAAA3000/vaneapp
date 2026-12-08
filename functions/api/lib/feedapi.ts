@@ -56,6 +56,11 @@ export interface CommentDto {
   avatarUrl: string | null;
   body: string;
   createdAt: number;
+  /** null for a comment, the id of its top-level comment for a reply */
+  parentId: string | null;
+  /** top-level comments only: how many replies it has and the first few of them, oldest first */
+  replyCount?: number;
+  replies?: CommentDto[];
   /** only present when somebody is signed in: whether they may delete it */
   mine?: boolean;
 }
@@ -63,8 +68,10 @@ export interface CommentDto {
 export function toCommentDto(c: Comment, site: string, viewer: string | null): CommentDto {
   const dto: CommentDto = {
     id: c.id, postId: c.postId, handle: c.handle, name: c.name, avatarUrl: c.avatarKey ? `${site}/api/media/${c.avatarKey}` : null,
-    body: c.body, createdAt: c.createdAt,
+    body: c.body, createdAt: c.createdAt, parentId: c.parentId,
   };
+  if (c.replyCount !== undefined) dto.replyCount = c.replyCount;
+  if (c.replies) dto.replies = c.replies.map((r) => toCommentDto(r, site, viewer));
   if (viewer) dto.mine = c.userId === viewer;
   return dto;
 }
