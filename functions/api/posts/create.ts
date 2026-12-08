@@ -37,6 +37,7 @@ import { isValidMediaUrl, TELEGRAM_CAPTION_LIMIT } from '../channels/telegram';
 import { mediaUrlProblem } from '../lib/mediaurl';
 import { textProblem } from '../lib/moderation';
 import { isOwnImageUrl, POST_LIMIT } from '../lib/profileposts';
+import { BLOCKED_MESSAGE, feedBlocked } from '../lib/postmoderation';
 
 const MAX_CHANNELS = 20;
 const MAX_HORIZON_SECONDS = 366 * 24 * 3600;
@@ -161,6 +162,9 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     const locked = await betaNetworkBlock(env, userId, type);   // locked for Beta accounts in /admin → Beta
     if (locked) return bad(locked);
   }
+
+  // ── an author moderation blocked from the feed cannot post to their own page (lib/postmoderation.ts)
+  if (owned.some((ch) => ch.type === 'vane') && (await feedBlocked(env, userId))) return bad(failCode(403, 'feed_blocked', BLOCKED_MESSAGE));
 
   // ── per-platform limits
   const utm = body.utm === true;
