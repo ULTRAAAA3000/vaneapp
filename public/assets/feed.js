@@ -9,6 +9,7 @@
  *
  * Data: GET /api/feed (limit, before), GET /api/feed/post?id=, GET/POST /api/profile/comments (a reply sends parentId, the replies of one
  * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/profile/like and /api/profile/repost.
+ * The flag on a post opens a small dialog and sends POST /api/feed/report.
  * Keys: J / K next and previous post, L like, C reply, Esc close. Counters roll, hearts spark, reposts spin; prefers-reduced-motion switches it all off.
  * Hashtags (documentation/HASHTAGS.md): #tags in a post are links; /tag/<tag> is this same page showing only the posts with that tag
  * (GET /api/feed?tag=); the home page has the trending tags (GET /api/tags/trending).
@@ -110,6 +111,7 @@
       '<button type="button" class="act cbtn" aria-label="Replies"><span class="ic">' + ic('comment') + '</span><span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
       '<button type="button" class="act repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '"><span class="ic">' + ic('repost') + '</span><span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       '<span class="sp"></span>' +
+      '<button type="button" class="act flag" aria-label="Report this post" title="Report"><span class="ic">' + ic('flag') + '</span></button>' +
       '<button type="button" class="act shr" aria-label="Copy link to this post"><span class="ic">' + ic('share') + '</span></button>' +
     '</div>';
   }
@@ -191,6 +193,38 @@
       t.remove();
     }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback();
+  }
+
+  // ───────────────────────── reporting a post (POST /api/feed/report; the admin decides, lib/postmoderation.ts) ─────────────────────────
+  var REASONS = [['spam', 'Spam or scam'], ['offensive', 'Insults or hate'], ['adult', 'Sexual content'], ['violence', 'Violence'], ['illegal', 'Illegal content'], ['other', 'Something else']];
+  function reportPost(id) {
+    var dlg = document.createElement('dialog');
+    if (!dlg.showModal) return;
+    dlg.className = 'rdlg';
+    dlg.setAttribute('aria-label', 'Report this post');
+    dlg.innerHTML = '<form method="dialog"><h3>Report this post</h3><p>Vane moderation will look at it. The author does not see who reported.</p>' +
+      REASONS.map(function (r) { return '<label><input type="radio" name="reason" value="' + r[0] + '" /> ' + r[1] + '</label>'; }).join('') +
+      '<textarea name="details" maxlength="500" rows="3" placeholder="Details (optional)" aria-label="Details"></textarea>' +
+      '<div class="rrow"><button type="button" class="rcancel">Cancel</button><button type="submit" class="rsend" disabled>Send report</button></div></form>';
+    document.body.appendChild(dlg);
+    var form = dlg.querySelector('form'), send = dlg.querySelector('.rsend');
+    form.addEventListener('change', function () { send.disabled = !form.querySelector('input[name=reason]:checked'); });
+    dlg.querySelector('.rcancel').addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });   // the feed's own keys (J, K, L, Esc) stay out of the dialog
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var picked = form.querySelector('input[name=reason]:checked');
+      if (!picked) return;
+      send.disabled = true;
+      Vane.api('POST', '/api/feed/report', { postId: id, reason: picked.value, details: form.details.value.trim() }, { noRedirect: true }).then(function (r) {
+        if (r.status === 401) { dlg.close(); login(); return; }
+        if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not send the report.'); return; }
+        dlg.close();
+        toast('ok', 'Thank you. The report was sent.');
+      });
+    });
+    dlg.showModal();
   }
 
   // ───────────────────────── a card in the feed ─────────────────────────
@@ -896,6 +930,7 @@
     var b;
     if ((b = t.closest('.like'))) { var lid = rootId(b); if (lid) toggleLike(lid); return; }
     if ((b = t.closest('.repost'))) { var rid = rootId(b); if (rid) toggleRepost(rid); return; }
+    if ((b = t.closest('.flag'))) { var fid = rootId(b); if (fid) reportPost(fid); return; }
     if ((b = t.closest('.shr'))) { var sid = rootId(b); if (sid) sharePost(sid); return; }
     if ((b = t.closest('.cbtn'))) {
       var cid = rootId(b);

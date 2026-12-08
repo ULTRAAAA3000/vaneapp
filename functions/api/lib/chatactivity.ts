@@ -15,9 +15,12 @@
  *   - Visits are mutual, as in TikTok: with "Show my profile visits" off, yours are not recorded and you do not see anybody else's.
  *     It is on by default and the switch is in the Activity menu.
  *   - People blocked in either direction (the chat's blocks) never show and are never recorded.
+ *   - Notices from moderation (a removed post, posting switched off or on; moderation_notices, lib/postmoderation.ts) have no person behind them:
+ *     they are read on their own, merged in by time, shown under "all" only, and count as new like the rest.
  *   - "New" is everything after the last time Activity was opened (activity_state.seen_at); the number goes on the chat button too.
  */
 import type { Env } from '../../../types';
+import type { NoticeKind } from './postmoderation';
 import { withHiddenFilter } from './profilepromo';
 import { isMissingTable } from './socials';
 
@@ -35,7 +38,8 @@ export const UNREAD_CAP = 99;
 export const FILTERS = ['all', 'visits', 'follows', 'likes'] as const;
 export type Filter = (typeof FILTERS)[number];
 export const isFilter = (v: unknown): v is Filter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
-export type Kind = 'visit' | 'follow' | 'like' | 'comment' | 'repost';
+export type Kind = 'visit' | 'follow' | 'like' | 'comment' | 'repost' | 'moderation';
+export const MODERATION_NAME = 'Vane moderation';
 const KIND_OF: Record<Exclude<Filter, 'all'>, Kind> = { visits: 'visit', follows: 'follow', likes: 'like' };
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
@@ -139,6 +143,9 @@ export interface ActivityItem {
   visits: number;
   /** Like, repost and comment entries: the post they acted on (so it can be linked to); null for a follow or a visit. */
   postId: string | null;
+  /** Moderation entries only: what happened, and why (may be empty). `text` is then the start of the removed post. */
+  notice?: NoticeKind;
+  reason?: string;
 }
 
 interface FeedRow {
@@ -155,6 +162,26 @@ const parseCursor = (c: string | null): { at: number; k: string } | null => {
   const at = Number(c.slice(0, i));
   return i > 0 && Number.isInteger(at) && at >= 0 ? { at, k: c.slice(i + 1) } : null;
 };
+
+interface NoticeRow { id: string; kind: NoticeKind; post_text: string; reason: string; created_at: number }
+
+/** The moderation notices of `me` that belong on this page. A database without the table yet has none. */
+async function notices(env: Env, me: string, cur: { at: number; k: string } | null, after: number, limit: number): Promise<NoticeRow[]> {
+  try {
+    const { results } = await env.DB
+      .prepare(
+        `SELECT id, kind, post_text, reason, created_at FROM moderation_notices
+          WHERE user_id = ?1 AND created_at > ?2 AND (?3 IS NULL OR created_at < ?3 OR (created_at = ?3 AND 'mod:' || id < ?4))
+          ORDER BY created_at DESC, id DESC LIMIT ?5`,
+      )
+      .bind(me, after, cur ? cur.at : null, cur ? cur.k : '', limit)
+      .all<NoticeRow>();
+    return results;
+  } catch (err) {
+    if (isMissingTable(err)) return [];
+    throw err;
+  }
+}
 
 export async function listActivity(
   env: Env, me: string, filter: Filter, cursor: string | null, state: ActivityState,
@@ -174,16 +201,28 @@ export async function listActivity(
     )
     .bind(me, kind, cur ? cur.at : null, visitsShown(state), cutoff(), cur ? cur.k : '', PAGE_SIZE + 1)
     .all<FeedRow>());
-  const page = results.slice(0, PAGE_SIZE);
-  const last = page[page.length - 1];
-  return {
-    items: page.map((r): ActivityItem => ({
+  const people = results.map((r) => ({
+    at: r.at, k: r.k,
+    item: {
       kind: r.kind, at: r.at, handle: r.handle, name: r.name, avatarKey: r.avatar_key,
       youFollow: r.you_follow === 1, text: (r.text ?? '').replace(/\s+/g, ' ').trim(), visits: r.n,
       postId: r.post_id,
-    })),
-    more: results.length > PAGE_SIZE,
-    cursor: results.length > PAGE_SIZE && last ? `${last.at}|${last.k}` : null,
+    } as ActivityItem,
+  }));
+  const system = (filter === 'all' ? await notices(env, me, cur, -1, PAGE_SIZE + 1) : []).map((n) => ({
+    at: n.created_at, k: `mod:${n.id}`,
+    item: {
+      kind: 'moderation', at: n.created_at, handle: '', name: MODERATION_NAME, avatarKey: null, youFollow: false,
+      text: n.post_text, visits: 1, postId: null, notice: n.kind, reason: n.reason,
+    } as ActivityItem,
+  }));
+  const all = [...people, ...system].sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
+  const page = all.slice(0, PAGE_SIZE);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((e) => e.item),
+    more: all.length > PAGE_SIZE,
+    cursor: all.length > PAGE_SIZE && last ? `${last.at}|${last.k}` : null,
   };
 }
 
@@ -197,16 +236,19 @@ export async function unreadKinds(env: Env, me: string, state: ActivityState): P
     )
     .bind(me, state.seenAt, null, visitsShown(state), cutoff(), UNREAD_CAP)
     .all<{ kind: Kind }>());
-  const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0, comment: 0, repost: 0 };
+  const out: Record<Kind, number> = { follow: 0, like: 0, visit: 0, comment: 0, repost: 0, moderation: 0 };
   for (const r of results) out[r.kind]++;
+  out.moderation = (await notices(env, me, null, state.seenAt, UNREAD_CAP)).length;
   return out;
 }
 
 /** How many entries are new (at most UNREAD_CAP, which the badge shows as 99+). */
 export async function unreadCount(env: Env, me: string, state: ActivityState): Promise<number> {
   const k = await unreadKinds(env, me, state);
-  return k.follow + k.like + k.visit + k.comment + k.repost;
+  return totalOf(k);
 }
+
+const totalOf = (k: Record<Kind, number>): number => Math.min(UNREAD_CAP, Object.values(k).reduce((a, n) => a + n, 0));
 
 export interface ActivityPerson { handle: string; name: string; avatarKey: string | null }
 export interface ActivityOverview {
@@ -214,26 +256,26 @@ export interface ActivityOverview {
   unread: number;
   /** The new entries by kind: the chips on the pinned card. */
   counts: Record<Kind, number>;
-  latest: { kind: Kind; name: string; handle: string; at: number } | null;
+  latest: { kind: Kind; name: string; handle: string; at: number; notice?: NoticeKind } | null;
   /** Up to three different people from the latest entries (newest first): the stack of pictures on the pinned card. */
   recent: ActivityPerson[];
 }
 
-const NOTHING: ActivityOverview = { enabled: false, unread: 0, counts: { follow: 0, like: 0, visit: 0, comment: 0, repost: 0 }, latest: null, recent: [] };
+const NOTHING: ActivityOverview = { enabled: false, unread: 0, counts: { follow: 0, like: 0, visit: 0, comment: 0, repost: 0, moderation: 0 }, latest: null, recent: [] };
 
 /** For the pinned card of the chat list and for the badge. A database without the tables yet answers "not enabled", so the chat keeps working. */
 export async function overview(env: Env, me: string, withLatest: boolean): Promise<ActivityOverview> {
   try {
     const state = await getState(env, me);
     const counts = await unreadKinds(env, me, state);
-    const out: ActivityOverview = { enabled: true, unread: counts.follow + counts.like + counts.visit + counts.comment + counts.repost, counts, latest: null, recent: [] };
+    const out: ActivityOverview = { enabled: true, unread: totalOf(counts), counts, latest: null, recent: [] };
     if (withLatest) {
       const items = (await listActivity(env, me, 'all', null, state)).items;
       const first = items[0];
-      if (first) out.latest = { kind: first.kind, name: first.name, handle: first.handle, at: first.at };
+      if (first) out.latest = { kind: first.kind, name: first.name, handle: first.handle, at: first.at, ...(first.notice ? { notice: first.notice } : {}) };
       const seen = new Set<string>();
       for (const it of items) {
-        if (seen.has(it.handle)) continue;
+        if (it.kind === 'moderation' || seen.has(it.handle)) continue;
         seen.add(it.handle);
         out.recent.push({ handle: it.handle, name: it.name, avatarKey: it.avatarKey });
         if (out.recent.length === 3) break;
