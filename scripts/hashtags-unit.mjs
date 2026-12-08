@@ -319,15 +319,15 @@ console.log('\nThe links on the public page');
 console.log('\nThe pages and the routes');
 {
   const mw = read('functions/_middleware.ts'), fh = read('public/feed.html'), fj = read('public/assets/feed.js'), pj = read('public/assets/profile.js'), ins = read('public/assets/insights.js');
-  check('/tag/<tag> on the feed host is the feed page; on any other host it goes to the feed host', /const TAG_PAGE = /.test(mw) && /site !== 'feed' && TAG_PAGE\.test\(path\)\) return Response\.redirect\(productUrl\('feed', path\), 308\)/.test(mw) && /if \(TAG_PAGE\.test\(path\)\) \{[\s\S]{0,200}rewrite\('\/feed'\)/.test(mw));
+  check('/tag/<tag> on the feed host is the feed page; on any other host it goes to the feed host', /const TAG_PAGE = /.test(mw) && /site !== 'feed' && \(TAG_PAGE\.test\(path\) \|\| AUTHOR_PAGE\.test\(path\)\)\) return Response\.redirect\(productUrl\('feed', path\), 308\)/.test(mw) && /if \(TAG_PAGE\.test\(path\) \|\| AUTHOR_PAGE\.test\(path\)\) \{[\s\S]{0,260}rewrite\('\/feed'\)/.test(mw));
   check('the feed host serves the tags API', /FEED_API = \[[^\]]*'\/api\/tags'/.test(mw));
   const re = /^\/tag\/[^/]{1,200}\/?$/;
   check('the route takes /tag/x and /tag/x/, not /tag, /tag/ or deeper paths', re.test('/tag/vane') && re.test('/tag/vane/') && re.test('/tag/' + encodeURIComponent('привет')) && !re.test('/tag') && !re.test('/tag/') && !re.test('/tag/a/b'));
   check('the feed page has the search box, the tag bar, trending and loads the shared module first', ['id="tagSearch"', 'id="q"', 'id="sug"', 'id="tagbar"', 'id="trending"'].every((x) => fh.includes(x)) && fh.indexOf('/assets/hashtags.js') > 0 && fh.indexOf('/assets/hashtags.js') < fh.indexOf('/assets/feed.js'));
   check('anything hidden by the attribute is hidden (the "Show more" fault)', /\[hidden\]\{display:none!important\}/.test(fh));
   check('the feed script reads the tag, asks for it, and puts links (not HTML) in the text', /\/api\/feed\?limit=20' \+ \(TAG \? '&tag='/.test(fj) && /H\.fill\(art\.querySelector\('\.txt'\), p\.content\)/.test(fj) && !/innerHTML = p\.content/.test(fj));
-  check('the search box: suggestions as you type, arrows and Enter, the newest keystroke wins', /\/api\/tags\/search\?q=/.test(fj) && /ArrowDown/.test(fj) && /if \(mine !== seq\) return/.test(fj) && /role', 'option'/.test(fj));
-  check('trending is on the home page only', /if \(TAG !== null\) tagHeader\(\); else trending\(\);/.test(fj));
+  check('the search box: suggestions as you type, arrows and Enter, the newest keystroke wins', /\/api\/feed\/search\?q=/.test(fj) && /ArrowDown/.test(fj) && /if \(mine !== seq\) return/.test(fj) && /role', 'option'/.test(fj));
+  check('trending is on the home page only', /if \(TAG !== null\) tagHeader\(\); else if \(AUTHOR !== null\) authorHeader\(null\); else trending\(\);/.test(fj));
   check('a page that is not a hashtag says so and asks for nothing', /TAG === false/.test(fj) && /Not a hashtag/.test(fj));
   check('your own posts on /profile link their tags, and the module is loaded before the page script', /Vane\.hashtags\.tokenize\(text\)/.test(pj) && read('public/profile.html').indexOf('/assets/hashtags.js') < read('public/profile.html').indexOf('/assets/profile.js'));
   check('the feed is not indexed by search engines, so neither are the tag pages', /noindex/.test(fh));

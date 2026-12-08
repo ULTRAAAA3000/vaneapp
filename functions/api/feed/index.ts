@@ -2,7 +2,8 @@
  * GET /api/feed — public posts of Vane profiles. No sign-in needed; if a session is present each post also says whether you liked it.
  *
  *   /api/feed                                 the newest posts of every live profile (what a mini-feed on the landing page shows)
- *   /api/feed?handle=anna                     one profile's posts
+ *   /api/feed?handle=anna                     one profile's posts; the answer also has `author: { handle, name, bio, avatarUrl, verified }` (the header of an
+ *                                             author's page in the feed, /author/<handle>)
  *   /api/feed?handle=anna&tab=liked           what that person liked (only if they keep the Liked tab public; the owner always sees it)
  *   /api/feed?handle=anna&tab=reposted        what that person reposted (only if they keep the Reposted tab public; the owner always sees it)
  *   /api/feed?tag=vane                        every public post with the hashtag #vane, newest first (documentation/HASHTAGS.md); the answer also
@@ -20,6 +21,7 @@ import {
   showLiked, showReposted, type Page,
 } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
+import { cardOf } from '../lib/authors';
 import { getInterests } from '../lib/interests';
 import { normalizeTag, tagStats, taggedPosts } from '../lib/hashtags';
 import { isMissingTable } from '../lib/socials';
@@ -36,6 +38,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   try {
     let page: Page;
     let tagInfo: { name: string; posts: number; authors: number } | null = null;
+    let authorInfo: { handle: string; name: string; bio: string; avatarUrl: string | null; verified: boolean } | null = null;
     const tagParam = url.searchParams.get('tag');
     if (tagParam !== null && !handle) {
       const tag = normalizeTag(tagParam);
@@ -57,6 +60,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       const row = await getProfileByHandle(env, handle);
       // the owner always sees their own posts (the profile page shows them before the profile goes live)
       if (!row || (viewer !== row.user_id && !(await isPublishable(env, row)))) return fail(404, 'No such profile.');
+      const card = await cardOf(env, row.user_id);   // null while the profile is not live yet (the owner looking at their own page)
+      authorInfo = {
+        handle: row.handle, name: row.name || row.handle, bio: (row.bio ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+        avatarUrl: row.avatar_key ? `${siteOrigin(request)}/api/media/${row.avatar_key}` : null, verified: card?.verified ?? false,
+      };
       if (tab === 'liked') {
         if (viewer !== row.user_id && !(await showLiked(env, row.user_id))) return fail(403, 'This person keeps their likes private.');
         page = await likedPosts(env, row.user_id, opts);
@@ -75,7 +83,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const site = siteOrigin(request);
     // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked"/"reposted" and must not be.
     const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
-    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}) }, 200, { 'Cache-Control': cache });
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}), ...(authorInfo ? { author: authorInfo } : {}) }, 200, { 'Cache-Control': cache });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

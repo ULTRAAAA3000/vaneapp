@@ -7,11 +7,12 @@
 | Где | Что |
 | --- | --- |
 | `feed.vaneapp.dev/tag/<тег>` | страница тега (это же окно ленты, где показаны только посты с тегом), сверху число постов и авторов |
-| `feed.vaneapp.dev` | лента: блок **Trending** и поле **Search hashtags** с подсказками (стрелки, Enter, Esc) |
+| `feed.vaneapp.dev/author/<handle>` | страница автора (то же окно ленты, где только посты этого автора): сверху карточка с аватаром, именем, галочкой, описанием и кнопкой **Profile** (на `vaneapp.dev/@handle`) |
+| `feed.vaneapp.dev` | лента: блок **Trending** и **один поиск по авторам и хэштегам** с подсказками. `@anna` ищет только авторов, `#vane` только теги, просто слово ищет и тех и других (авторов по имени или handle, от 2 символов; теги по началу). Клавиши: `/` ставит курсор в поле, стрелки двигают выбор, Enter открывает выбранное (лучшее совпадение подсвечено сразу), Esc закрывает, потом очищает |
 | публичная страница автора `vaneapp.dev/@handle` | теги в постах это ссылки (на сервере, без JS, `rel="ugc"`) |
 | `/profile` | свои посты тоже со ссылками |
 | композитор (`post.vaneapp.dev`) | при вводе `#` под полем текста: **From your posts** (ваши прошлые теги) и ниже **On Vane** (теги других авторов с числом постов) или **Trending on Vane** |
-| `vaneapp.dev/tag/x` и другие хосты | перенаправляют (308) на хост ленты |
+| `vaneapp.dev/tag/x`, `vaneapp.dev/author/x` и другие хосты | перенаправляют (308) на хост ленты |
 
 ## Что считается тегом
 
@@ -42,6 +43,8 @@
 | GET | `/api/feed?tag=vane&limit=&before=` | посты с тегом, новые сверху, курсор как у остальных лент; в ответе ещё `tag: { name, posts, authors }`. 404 если это не тег или тег заблокирован |
 | GET | `/api/tags/trending?limit=10` | `{ tags: [{ tag, posts, authors }], windowHours }`, без входа, кэш на минуту |
 | GET | `/api/tags/search?q=va` | теги, начинающиеся с введённого (можно с `#`), самые используемые первыми, без входа, кэш на минуту |
+| GET | `/api/feed/search?q=an` | поиск ленты: `{ authors: [{ handle, name, avatarUrl, verified, star }], tags: [{ tag, posts, authors }] }`, до 5 авторов и 5 тегов. Авторы те же, что на странице Authors (живой публичный профиль, не скрытый админом), порядок как там: с галочкой, потом имена на это начинающиеся, потом остальные. Без входа, кэш на минуту, 120 запросов в минуту с адреса |
+| GET | `/api/feed?handle=anna` | посты автора; в ответе ещё `author: { handle, name, bio, avatarUrl, verified }` для шапки страницы автора. 404 если профиль не живой |
 
 Админ (`/api/admin/hashtags`, тот же вход, что остальная админка, всё пишется в аудит):
 
@@ -77,4 +80,4 @@ do {
 
 ## Код
 
-`functions/api/lib/hashtags.ts` (правила, индекс, выборки), `functions/api/tags/{trending,search}.ts`, `functions/api/admin/hashtags.ts`, `functions/api/feed/index.ts` (параметр `tag`), `functions/api/posts/create.ts` (хук), `functions/_middleware.ts` (маршрут `/tag/<тег>`), `public/assets/hashtags.js`, `public/assets/feed.js` и `public/feed.html` (страница, тренды, поиск), `public/assets/insights.js` (подсказки в композиторе), `functions/api/lib/publicprofile.ts` (ссылки на публичной странице). Тесты: `scripts/hashtags-unit.mjs`.
+`functions/api/lib/hashtags.ts` (правила, индекс, выборки), `functions/api/lib/feedsearch.ts` и `functions/api/feed/search.ts` (общий поиск авторов и тегов), `functions/api/tags/{trending,search}.ts`, `functions/api/admin/hashtags.ts`, `functions/api/feed/index.ts` (параметр `tag`), `functions/api/posts/create.ts` (хук), `functions/_middleware.ts` (маршруты `/tag/<тег>` и `/author/<handle>`), `public/_routes.json` (в нём должны быть `/tag/*` и `/author/*`, иначе эти адреса не доходят до функции), `public/assets/hashtags.js`, `public/assets/feed.js` и `public/feed.html` (страница, тренды, поиск), `public/assets/insights.js` (подсказки в композиторе), `functions/api/lib/publicprofile.ts` (ссылки на публичной странице). Тесты: `scripts/hashtags-unit.mjs`, `scripts/feedsearch-unit.mjs`.
