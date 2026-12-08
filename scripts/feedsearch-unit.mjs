@@ -150,5 +150,16 @@ console.log('\nthe page');
   check('the motion respects prefers-reduced-motion (the page-wide switch comes after the search styles)', html.indexOf('.sug.open') > 0 && html.indexOf('.sug.open') < html.indexOf('@media(prefers-reduced-motion:reduce)'));
 }
 
+console.log('\nthe page: one name, one meaning');
+{
+  // feed.js is one function: a second "function show" at its top level replaces the first, and every call of the first reaches the second.
+  // That is how the search box once broke opening a post ("typed.charAt is not a function"). Names are listed per line start at 2 spaces.
+  const js = read('public/assets/feed.js');
+  const names = [...js.matchAll(/^ {2}(?:async )?function (\w+)\(/gm)].map((m) => m[1]).concat([...js.matchAll(/^ {2}(?:var|let|const) (\w+)\b/gm)].map((m) => m[1]));
+  const dup = names.filter((n, i) => names.indexOf(n) !== i);
+  check('no name is declared twice at the top of feed.js', dup.length === 0, [...new Set(dup)].join(', '));
+  check('opening a post and showing the search results are different functions', /function show\(p, o\)/.test(js) && /function showFound\(typed, d, failed\)/.test(js) && !/function show\(typed/.test(js));
+}
+
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }
