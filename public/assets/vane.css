@@ -340,6 +340,11 @@ html.is-leaving #app { opacity: 0 !important; transform: translateY(-8px); trans
 .an-kpi-dot { display: inline-block; width: .5rem; height: .5rem; margin-right: .45rem; border-radius: 9999px; vertical-align: .06em; }
 .an-spark { display: block; width: 100%; height: 2.1rem; margin-top: auto; padding-top: .6rem; box-sizing: content-box; overflow: visible; }
 .an-kpi-d { margin-bottom: .1rem; }
+/* What happens inside Vane (the user's own profile) is always drawn in this indigo, never in a network colour */
+.an-vane { background-image: linear-gradient(135deg, rgba(99,102,241,.2), rgba(99,102,241,.04) 65%); border: 1px solid rgba(99,102,241,.5); box-shadow: 0 0 0 1px rgba(99,102,241,.08), 0 10px 32px -14px rgba(99,102,241,.55); animation: an-rise .5s ease both; }
+.an-vane-l { color: #a5b4fc; font-weight: 600; }
+.an-vane-spark { width: 15rem; max-width: 100%; }
+.an-kpi .an-vane-n { color: #a5b4fc; font-weight: 600; margin-top: .15rem; }
 .an-split { display: grid; gap: 1.5rem; align-items: center; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 @media (min-width: 768px) { .an-split { grid-template-columns: 11rem minmax(0, 1fr); justify-items: stretch; } }
 .an-split > div:last-child { width: 100%; min-width: 0; }

@@ -2,7 +2,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { FREE_DAYS, followerSeries, isAnalyticsPro, PRO_DAYS } from '../lib/analyticsdata';
-import { FREE_PAGE, listChannels, pickChannels, PRO_PAGE, queryDaily, queryPosts, queryTotals, SORTS, type Filter, type Sort } from '../lib/analyticsquery';
+import { FREE_PAGE, listChannels, NO_VANE, pickChannels, PRO_PAGE, queryDaily, queryPosts, queryTotals, SORTS, type Filter, type Sort } from '../lib/analyticsquery';
 import { json, methodNotAllowed } from '../lib/http';
 import { nowSeconds } from '../lib/usage';
 
@@ -33,7 +33,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const series = pro && selected.length ? (await followerSeries(env, auth.userId, dayOf(since))).filter((p) => selected.includes(p.channel_id)) : [];
     return json({ ok: true, ...base, page, channels, selected, totals, prev, daily, posts: posts.items, postsTotal: posts.total, top: top.items.filter((x) => (x.likes ?? 0) + (x.replies ?? 0) + (x.reposts ?? 0) > 0), series });
   } catch {
-    return json({ ok: true, ...base, page: 1, channels: [], selected: [], totals: { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0 }, prev: { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0 }, daily: [], posts: [], postsTotal: 0, top: [], series: [] });
+    return json({ ok: true, ...base, page: 1, channels: [], selected: [], totals: { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0, ...NO_VANE }, prev: { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0, ...NO_VANE }, daily: [], posts: [], postsTotal: 0, top: [], series: [] });
   }
 };
 

@@ -319,6 +319,13 @@ console.log('\nThe Vane profile as a channel');
   check('mixed: network numbers from post_metrics, Vane numbers from the profile', both.posts === 2 && both.likes === 9 && both.views === 100, JSON.stringify(both));
   check('best-times style queries (which need hour/day snapshots) still leave the profile out', (await query.queryBestTimes(env, { ...f, channels: [VN] }, 'UTC')).top.length === 0);
 
+  // the Overview figures say how much of each total is Vane's (it is part of the total, not added to it)
+  check('totals carry the Vane share: 1 post, 2 likes, 2 comments, 1 repost out of the mixed 2 posts and 9 likes', both.vane_posts === 1 && both.vane_likes === 2 && both.vane_replies === 2 && both.vane_reposts === 1 && both.posts === 2, JSON.stringify(both));
+  check('with no Vane channel chosen the share is zero', (await query.queryTotals(env, { ...f, channels: [TG] })).vane_posts === 0 && (await query.queryTotals(env, { ...f, channels: [TG] })).vane_likes === 0);
+  const mixedDaily = await query.queryDaily(env, { ...f, channels: [VN, TG] });
+  check('daily rows carry the Vane share too, never more than the day’s total', mixedDaily.reduce((a, r) => a + r.vane_likes, 0) === 2 && mixedDaily.every((r) => r.vane_likes <= r.likes && r.vane_posts <= r.posts), JSON.stringify(mixedDaily));
+  const ov = await call(env, overview.onRequestGet, { path: '/api/analytics/overview?days=30&channels=' + VN + ',' + TG });
+  check('the Overview endpoint returns it for the period and the one before', ov.data.totals.vane_likes === 2 && ov.data.prev.vane_likes === 0 && ov.data.daily.every((r) => typeof r.vane_posts === 'number'), JSON.stringify(ov.data.totals));
   // activity: Vane's share of what was published
   put(db, { ch: VN, at: ago(2) }); put(db, { ch: TG, at: ago(2) }); put(db, { ch: TG, at: ago(3), status: 'failed', error: 'x' });
   const af = { userId: 'u1', since: ago(30), until: NOW + 1, channels: [VN, TG] };

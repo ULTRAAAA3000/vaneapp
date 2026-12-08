@@ -5,7 +5,7 @@
   var fmt = function (n) { return n === null || n === undefined ? '–' : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n); };
   var NS = 'http://www.w3.org/2000/svg';
   var COLORS = ['#7dd3fc', '#86efac', '#fcd34d', '#f9a8d4', '#c4b5fd', '#fdba74'];
-  var VANE_COLOR = '#3b82f6';   // brand blue: activity inside Vane stands out from the other networks wherever it is drawn
+  var VANE_COLOR = '#6366f1', VANE_RGB = '99,102,241';   // indigo: nothing else on these pages is this colour, so what happens inside Vane stands out wherever it is drawn
   var LABEL = { vane: 'Vane profile', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode', x: 'X', linkedin: 'LinkedIn', threads: 'Threads', discord: 'Discord', reddit: 'Reddit', pinterest: 'Pinterest', facebook: 'Facebook', webhook: 'Webhook' };
   var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
   var STAGES = { 1: '1 hour', 2: '24 hours', 3: '7 days', 4: '30 days' };
@@ -77,8 +77,10 @@
     var byDay = {}; daily.forEach(function (r) { byDay[r.day] = r; });
     var today = Math.floor(Date.now() / 86400000), out = [], step = days > 90 ? 7 : 1;
     for (var i = days - 1; i >= 0; i -= step) {
-      var agg = { label: '', likes: 0, replies: 0, reposts: 0, posts: 0, views: 0 };
-      for (var k = 0; k < step && i - k >= 0; k++) { var day = new Date((today - (i - k)) * 86400000).toISOString().slice(0, 10); if (k === 0) agg.label = day; var r = byDay[day]; if (r) { agg.likes += r.likes; agg.replies += r.replies; agg.reposts += r.reposts; agg.posts += r.posts; agg.views += r.views || 0; } }
+      var agg = { label: '', likes: 0, replies: 0, reposts: 0, posts: 0, views: 0, vLikes: 0, vReplies: 0, vReposts: 0, vPosts: 0 };
+      for (var k = 0; k < step && i - k >= 0; k++) { var day = new Date((today - (i - k)) * 86400000).toISOString().slice(0, 10); if (k === 0) agg.label = day; var r = byDay[day]; if (r) { agg.likes += r.likes; agg.replies += r.replies; agg.reposts += r.reposts; agg.posts += r.posts; agg.views += r.views || 0; agg.vLikes += r.vane_likes || 0; agg.vReplies += r.vane_replies || 0; agg.vReposts += r.vane_reposts || 0; agg.vPosts += r.vane_posts || 0; } }
+      agg.vane = agg.vLikes + agg.vReplies + agg.vReposts;   // everything that happened on the Vane profile
+      agg.oLikes = agg.likes - agg.vLikes; agg.oReplies = agg.replies - agg.vReplies; agg.oReposts = agg.reposts - agg.vReposts;   // the same, on the other networks
       out.push(agg);
     }
     return out;
@@ -156,8 +158,15 @@
     });
     wrap.insertBefore(s, wrap.firstChild); return wrap;
   }
-  function barChart(daily, days) {
-    return stackedBars(bucket(daily, days), [['likes', COLORS[0], 'Likes'], ['replies', COLORS[1], 'Replies'], ['reposts', COLORS[2], 'Reposts']], 'Reactions per day', days > 90);
+  // With the Vane profile among the chosen channels, what it gathered is its own segment at the bottom of each bar; likes, replies and reposts above it are the other networks.
+  function barSeries(rows, split) {
+    if (!split) return [['likes', COLORS[0], 'Likes'], ['replies', COLORS[1], 'Replies'], ['reposts', COLORS[2], 'Reposts']];
+    return [['vane', VANE_COLOR, 'On Vane'], ['oLikes', COLORS[0], 'Likes'], ['oReplies', COLORS[1], 'Replies'], ['oReposts', COLORS[2], 'Reposts']]
+      .filter(function (x) { return x[0] === 'vane' || rows.some(function (r) { return r[x[0]] > 0; }); });
+  }
+  function barChart(daily, days, split) {
+    var rows = bucket(daily, days);
+    return stackedBars(rows, barSeries(rows, split), 'Reactions per day', days > 90);
   }
   // A tiny smooth area under a KPI number (values = one number per day or week).
   function spark(values, color) {
@@ -214,9 +223,9 @@
     s.addEventListener('pointermove', at); s.addEventListener('pointerdown', at); s.addEventListener('pointerleave', function () { s.classList.remove('is-hover'); tip.hide(); });
     wrap.insertBefore(s, wrap.firstChild); return wrap;
   }
-  function legend() {
+  function legend(series) {
     var l = el('div', 'flex flex-wrap gap-4 text-xs text-white/55');
-    [['Likes', COLORS[0]], ['Replies', COLORS[1]], ['Reposts', COLORS[2]]].forEach(function (c) { var i = el('span', 'inline-flex items-center gap-1.5'); var d = el('span', 'h-2.5 w-2.5 rounded-sm'); d.style.background = c[1]; i.appendChild(d); i.appendChild(document.createTextNode(c[0])); l.appendChild(i); });
+    series.forEach(function (c) { var i = el('span', 'inline-flex items-center gap-1.5' + (c[0] === 'vane' ? ' font-semibold text-white' : '')); var d = el('span', 'h-2.5 w-2.5 rounded-sm'); d.style.background = c[1]; i.appendChild(d); i.appendChild(document.createTextNode(c[2])); l.appendChild(i); });
     return l;
   }
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -289,6 +298,31 @@
   function section(title, hint) { var h = el('div', 'flex items-baseline justify-between gap-3'); h.appendChild(el('h2', 'text-sm font-semibold uppercase tracking-wide text-white/50', title)); if (hint) h.appendChild(el('span', 'text-xs text-white/35', hint)); return h; }
 
   // ── tabs
+  // The card that is about Vane itself: what the profile gathered in the period, against the one before, and how it went day by day.
+  function vaneCard(d, rows) {
+    var t = d.totals, pv = d.prev || null;
+    var vr = function (x) { return (x.vane_likes || 0) + (x.vane_replies || 0) + (x.vane_reposts || 0); };
+    var all = t.likes + t.replies + t.reposts, now = vr(t), dl = pv ? delta(now, vr(pv)) : null;
+    var c = el('div', 'an-vane rounded-2xl p-4 sm:p-5'), row = el('div', 'flex flex-wrap items-center justify-between gap-4');
+    var left = el('div', 'min-w-0 flex-1 basis-60'), lab = el('p', 'an-kpi-l an-vane-l'); var dot = el('i', 'an-kpi-dot'); dot.style.background = VANE_COLOR; lab.appendChild(dot); lab.appendChild(document.createTextNode('On Vane · your profile')); left.appendChild(lab);
+    var big = el('div', 'mt-2 flex flex-wrap items-baseline gap-3'); big.appendChild(el('p', 'an-big', fmt(now))); big.appendChild(el('span', 'text-sm text-white/55', 'reactions'));
+    if (dl) { var kind = /emerald/.test(dl.cls) ? 'up' : /rose/.test(dl.cls) ? 'down' : 'flat'; var pill = el('span', 'an-delta ' + kind, (dl.text.charAt(0) === '+' ? '▲ ' : dl.text.charAt(0) === '-' ? '▼ ' : '') + dl.text.replace(/^[+-]/, '')); pill.title = 'Compared with the previous period of the same length'; big.appendChild(pill); big.appendChild(el('span', 'an-kpi-vs', 'vs prev.')); }
+    left.appendChild(big);
+    left.appendChild(el('p', 'mt-2 text-sm text-white/70', t.vane_posts ? (t.vane_likes || 0) + ' likes · ' + (t.vane_replies || 0) + ' replies · ' + (t.vane_reposts || 0) + ' reposts, from ' + t.vane_posts + (t.vane_posts === 1 ? ' post' : ' posts') + ' on Vane' : 'No posts on your Vane profile in this period yet.'));
+    if (all && now) left.appendChild(el('p', 'mt-1 text-xs text-white/45', Math.round(now / all * 100) + '% of all the reactions you got in this period came from Vane.'));
+    row.appendChild(left);
+    var values = rows.map(function (r) { return r.vane; });
+    if (values.length > 1 && values.some(function (v) { return v > 0; })) {
+      var right = el('div', 'an-vane-spark'); right.appendChild(spark(values, VANE_COLOR)); right.appendChild(el('p', 'mt-1 text-right text-[11px] text-white/40', 'Vane reactions ' + (d.days > 90 ? 'per week' : 'per day'))); row.appendChild(right);
+    }
+    c.appendChild(row); return c;
+  }
+  // A KPI tile says how much of its number is Vane's, in Vane's colour, right under the number.
+  function markVane(tile, n) {
+    var v = tile.querySelector('.an-kpi-v'); if (!v) return;
+    var p = el('p', 'an-kpi-s an-vane-n'), dot = el('i', 'an-kpi-dot'); dot.style.background = VANE_COLOR; p.appendChild(dot); p.appendChild(document.createTextNode(fmt(n) + ' on Vane')); v.parentNode.insertBefore(p, v.nextSibling);
+  }
+
   function renderOverview() {
     var d = S.d, root = $('tab-overview'); root.textContent = '';
     if (!d.selected.length) {
@@ -299,10 +333,13 @@
     var t = d.totals, pv = d.prev, avg = t.posts ? avgOf(t) : null;
     var rows = bucket(d.daily, d.days), sr = function (f) { return rows.map(f); };
     var SP = { Posts: { color: '#c4b5fd', values: sr(function (r) { return r.posts; }) }, Views: { color: '#f9a8d4', values: sr(function (r) { return r.views; }) }, Likes: { color: COLORS[0], values: sr(function (r) { return r.likes; }) }, Replies: { color: COLORS[1], values: sr(function (r) { return r.replies; }) }, Reposts: { color: COLORS[2], values: sr(function (r) { return r.reposts; }) }, 'Per post': { color: '#fdba74', values: sr(function (r) { return r.posts ? Math.round((r.likes + r.replies + r.reposts) / r.posts * 10) / 10 : 0; }) } };
-    var g = el('div', 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6'); [['Posts', t.posts, pv && pv.posts], ['Views', t.views, pv && pv.views], ['Likes', t.likes, pv && pv.likes], ['Replies', t.replies, pv && pv.replies], ['Reposts', t.reposts, pv && pv.reposts], ['Per post', avg, pv && pv.posts ? avgOf(pv) : 0]].forEach(function (x, i) { var k = stat(x[0], x[1], x[0] === 'Per post' ? 'average reactions' : null, pv ? delta(x[1] || 0, x[2]) : null, SP[x[0]]); k.style.setProperty('--d', i * 50 + 'ms'); g.appendChild(k); });
+    var split = d.channels.some(function (c) { return c.type === 'vane' && d.selected.indexOf(c.id) >= 0; });
+    var VANE_OF = { Posts: t.vane_posts, Likes: t.vane_likes, Replies: t.vane_replies, Reposts: t.vane_reposts };
+    var g = el('div', 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6'); [['Posts', t.posts, pv && pv.posts], ['Views', t.views, pv && pv.views], ['Likes', t.likes, pv && pv.likes], ['Replies', t.replies, pv && pv.replies], ['Reposts', t.reposts, pv && pv.reposts], ['Per post', avg, pv && pv.posts ? avgOf(pv) : 0]].forEach(function (x, i) { var k = stat(x[0], x[1], x[0] === 'Per post' ? 'average reactions' : null, pv ? delta(x[1] || 0, x[2]) : null, SP[x[0]]); k.style.setProperty('--d', i * 50 + 'ms'); if (split && VANE_OF[x[0]] !== undefined) markVane(k, VANE_OF[x[0]] || 0); g.appendChild(k); });
     root.appendChild(g);
-    var c = el('div', 'glass-d rounded-2xl p-4 sm:p-5'); var h = el('div', 'mb-3 flex flex-wrap items-center justify-between gap-2'); h.appendChild(el('p', 'text-sm font-medium', 'Reactions' + (d.days > 90 ? ' per week' : ' per day'))); h.appendChild(legend()); c.appendChild(h);
-    if (t.posts) c.appendChild(barChart(d.daily, d.days)); else c.appendChild(el('p', 'py-8 text-center text-sm text-white/50', 'No published posts here in the last ' + d.days + ' days yet. Results show up an hour after a post goes out.'));
+    if (split) root.appendChild(vaneCard(d, rows));
+    var c = el('div', 'glass-d rounded-2xl p-4 sm:p-5'); var h = el('div', 'mb-3 flex flex-wrap items-center justify-between gap-2'); h.appendChild(el('p', 'text-sm font-medium', 'Reactions' + (d.days > 90 ? ' per week' : ' per day'))); h.appendChild(legend(barSeries(rows, split))); c.appendChild(h);
+    if (t.posts) c.appendChild(barChart(d.daily, d.days, split)); else c.appendChild(el('p', 'py-8 text-center text-sm text-white/50', 'No published posts here in the last ' + d.days + ' days yet. Results show up an hour after a post goes out.'));
     root.appendChild(c);
     if (d.top.length) { var top = el('div', 'space-y-2'); top.appendChild(section('Best posts', 'by reactions')); d.top.forEach(function (p, i) { var row = postRow(p), rk = el('span', 'an-rank an-rank-' + (i + 1), String(i + 1)); row.insertBefore(rk, row.firstChild); top.appendChild(row); }); root.appendChild(top); }
     var more = el('div', 'text-center'); var all = el('a', 'text-sm text-white/55 underline underline-offset-4', 'All posts →'); all.href = '#posts'; more.appendChild(all); root.appendChild(more);
