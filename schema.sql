@@ -982,15 +982,16 @@ CREATE TABLE IF NOT EXISTS ai_prices (
   updated_at            INTEGER NOT NULL DEFAULT (unixepoch())
 );
 -- developers.cloudflare.com/workers-ai/platform/pricing (page updated 2026-10-20, checked 2026-10-21). Set AI_MODEL to any of these (or add a row in /admin → AI).
+-- Cloudflare retired llama-3.1-8b-instruct (2026-05-30), llama-3.1-8b-instruct-fp8 and qwen3-30b-a3b-fp8 (2026-11-20): those rows stay only so ai_usage keeps its prices for the history.
 INSERT OR IGNORE INTO ai_prices (model, input_usd_per_m, output_usd_per_m, input_neurons_per_m, output_neurons_per_m) VALUES
-  ('@cf/meta/llama-3.1-8b-instruct-fp8',      0.152, 0.287, 13778,  26128),   -- the model the AI tools run on (lib/ai.ts AI_MODEL)
-  ('@cf/meta/llama-3.1-8b-instruct',          0.282, 0.827, 25608,  75147),   -- the previous default, kept for the history
+  ('@cf/meta/llama-3.1-8b-instruct-fp8',      0.152, 0.287, 13778,  26128),   -- the previous default, retired by Cloudflare on 2026-11-20, kept for the history
+  ('@cf/meta/llama-3.1-8b-instruct',          0.282, 0.827, 25608,  75147),   -- an older default, retired on 2026-05-30, kept for the history
   ('@cf/meta/llama-3.1-8b-instruct-fp8-fast', 0.045, 0.384,  4119,  34868),
   ('@cf/meta/llama-3.3-70b-instruct-fp8-fast',0.293, 2.253, 26668, 204805),
   ('@cf/meta/llama-4-scout-17b-16e-instruct', 0.270, 0.850, 24545,  77273),
   ('@cf/openai/gpt-oss-20b',                  0.200, 0.300, 18182,  27273),
   ('@cf/openai/gpt-oss-120b',                 0.350, 0.750, 31818,  68182),
-  ('@cf/google/gemma-4-26b-a4b-it',           0.100, 0.300,  9091,  27273),
+  ('@cf/google/gemma-4-26b-a4b-it',           0.100, 0.300,  9091,  27273),   -- the model the AI tools run on (lib/ai.ts AI_MODEL)
   ('@cf/qwen/qwen3-30b-a3b-fp8',              0.051, 0.335,  4625,  30475);
 
 -- Vane Studio AI: what the user chose to do when the plan's generations run out (default: stop), and what the extra ones cost.
