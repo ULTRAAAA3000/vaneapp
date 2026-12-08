@@ -134,6 +134,7 @@ UNION ALL SELECT 'channel type not allowed', 'pinterest', 'migrations/0004-chann
 UNION ALL SELECT 'channel type not allowed', 'slack', 'migrations/0005-channel-types-slack-hashnode.sql' WHERE (SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'channels') NOT LIKE '%''slack''%'
 UNION ALL SELECT 'channel type not allowed', 'hashnode', 'migrations/0005-channel-types-slack-hashnode.sql' WHERE (SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'channels') NOT LIKE '%''hashnode''%'
 UNION ALL SELECT 'channel type not allowed', 'vane', 'migrations/0013-profile-posts.sql' WHERE (SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'channels') NOT LIKE '%''vane''%'
+UNION ALL SELECT 'channel type not allowed', 'instagram', 'migrations/0021-channel-types-instagram.sql' WHERE (SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'channels') NOT LIKE '%''instagram''%'
 )
 SELECT problem, what, fix FROM problems
 UNION ALL SELECT 'ok', 'nothing is missing', '' WHERE NOT EXISTS (SELECT 1 FROM problems);

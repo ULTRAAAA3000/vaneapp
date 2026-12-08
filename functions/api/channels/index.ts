@@ -25,8 +25,9 @@ import { quickConnectAvailable, VERIFIED_VALID_SECONDS } from './quick';
 import { loadLinkedinCreds } from './linkedin';
 import { normalizeChatId, sendTelegramPost, validateTelegramBot } from './telegram';
 import { loadThreadsCreds } from './threads';
+import { loadInstagramCreds } from './instagram';
 
-const CHANNEL_TYPES: readonly ChannelType[] = ['telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane'];
+const CHANNEL_TYPES: readonly ChannelType[] = ['telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'instagram', 'vane'];
 const CONNECTABLE: readonly ChannelType[] = ['telegram', 'bluesky', 'discord', 'devto', 'slack', 'hashnode', 'webhook'];
 const MAX_NAME_LEN = 80;
 
@@ -45,14 +46,14 @@ export async function channelsForUser(env: Env, userId: string): Promise<Channel
   // The one exception: LinkedIn and Threads sign-ins expire (60 days), so for those two the saved sign-in is opened here, on the server,
   // only to read WHEN it expires. Nothing from it leaves this function except that number.
   const { results } = await env.DB
-    .prepare(`SELECT id, type, name, is_active, created_at, CASE WHEN type IN ('linkedin', 'threads') THEN credentials END AS expiring
+    .prepare(`SELECT id, type, name, is_active, created_at, CASE WHEN type IN ('linkedin', 'threads', 'instagram') THEN credentials END AS expiring
               FROM channels WHERE user_id = ?1 ORDER BY created_at DESC`)
     .bind(userId)
     .all<Pick<ChannelRow, 'id' | 'type' | 'name' | 'is_active' | 'created_at'> & { expiring: string | null }>();
   return Promise.all(results.map(async (r) => {
     const pub = toPublic(r);
     if (r.expiring) {
-      const c = r.type === 'linkedin' ? await loadLinkedinCreds(r.expiring, env.ENCRYPTION_KEY) : await loadThreadsCreds(r.expiring, env.ENCRYPTION_KEY);
+      const c = r.type === 'linkedin' ? await loadLinkedinCreds(r.expiring, env.ENCRYPTION_KEY) : r.type === 'instagram' ? await loadInstagramCreds(r.expiring, env.ENCRYPTION_KEY) : await loadThreadsCreds(r.expiring, env.ENCRYPTION_KEY);
       if (c && c.expiresAt) pub.expiresAt = c.expiresAt;
     }
     return pub;
@@ -97,7 +98,7 @@ export const handleAddChannel: PagesFunction<Env> = async ({ request, env }) => 
   const betaLocked = await betaNetworkBlock(env, auth.userId, platform);   // locked for Beta accounts in /admin → Beta
   if (betaLocked) return betaLocked;
   if (platform === 'mastodon') return fail(400, 'Mastodon connects through a sign-in on your server: POST /api/channels/mastodon/start { instance }.');
-  if (platform === 'linkedin' || platform === 'threads' || platform === 'reddit' || platform === 'facebook' || platform === 'pinterest') return fail(400, `${({ linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', pinterest: 'Pinterest' } as Record<string, string>)[platform]} connects through a sign-in on its own page: POST /api/channels/${platform}/start.`);
+  if (platform === 'linkedin' || platform === 'threads' || platform === 'reddit' || platform === 'facebook' || platform === 'pinterest' || platform === 'instagram') return fail(400, `${({ linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', pinterest: 'Pinterest', instagram: 'Instagram' } as Record<string, string>)[platform]} connects through a sign-in on its own page: POST /api/channels/${platform}/start.`);
   if (!CONNECTABLE.includes(platform as ChannelType)) {
     return fail(501, `Platform "${platform}" is not supported yet. Available: ${CONNECTABLE.join(', ')}.`);
   }
