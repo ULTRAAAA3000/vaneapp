@@ -9,7 +9,7 @@
  *
  * Data: GET /api/feed (limit, before), GET /api/feed/post?id=, GET/POST /api/profile/comments (a reply sends parentId, the replies of one
  * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/profile/like and /api/profile/repost.
- * The flag on a post opens a small dialog and sends POST /api/feed/report.
+ * The flag on a post opens a small dialog and sends POST /api/feed/report. Your own post has a bin instead: DELETE /api/feed/post.
  * Keys: J / K next and previous post, L like, C reply, Esc close. Counters roll, hearts spark, reposts spin; prefers-reduced-motion switches it all off.
  * Hashtags (documentation/HASHTAGS.md): #tags in a post are links; /tag/<tag> is this same page showing only the posts with that tag
  * (GET /api/feed?tag=); the home page has the trending tags (GET /api/tags/trending).
@@ -114,7 +114,8 @@
       '<button type="button" class="act cbtn" aria-label="Replies"><span class="ic">' + ic('comment') + '</span><span class="n">' + (p.comments > 0 ? p.comments : '') + '</span></button>' +
       '<button type="button" class="act repost' + (p.reposted ? ' on' : '') + '" aria-pressed="' + (p.reposted ? 'true' : 'false') + '" aria-label="' + (p.reposted ? 'Undo repost' : 'Repost') + '"><span class="ic">' + ic('repost') + '</span><span class="n">' + (p.reposts > 0 ? p.reposts : '') + '</span></button>' +
       '<span class="sp"></span>' +
-      '<button type="button" class="act flag" aria-label="Report this post" title="Report"><span class="ic">' + ic('flag') + '</span></button>' +
+      (p.mine ? '<button type="button" class="act del" aria-label="Delete this post" title="Delete"><span class="ic">' + ic('trash') + '</span></button>'
+        : '<button type="button" class="act flag" aria-label="Report this post" title="Report"><span class="ic">' + ic('flag') + '</span></button>') +
       '<button type="button" class="act shr" aria-label="Copy link to this post"><span class="ic">' + ic('share') + '</span></button>' +
     '</div>';
   }
@@ -228,6 +229,42 @@
       });
     });
     dlg.showModal();
+  }
+
+  // ───────────────────────── deleting your own post (DELETE /api/feed/post) ─────────────────────────
+  function deletePost(id) {
+    var dlg = document.createElement('dialog');
+    if (!dlg.showModal) return;
+    dlg.className = 'rdlg';
+    dlg.setAttribute('aria-label', 'Delete this post');
+    dlg.innerHTML = '<form method="dialog"><h3>Delete this post?</h3><p>It disappears from your page and the feed, with its likes, replies and reposts. Copies sent to other networks stay. This cannot be undone.</p>' +
+      '<div class="rrow"><button type="button" class="rcancel">Cancel</button><button type="submit" class="rsend">Delete</button></div></form>';
+    document.body.appendChild(dlg);
+    var send = dlg.querySelector('.rsend');
+    dlg.querySelector('.rcancel').addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    dlg.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      send.disabled = true;
+      Vane.api('DELETE', '/api/feed/post?id=' + encodeURIComponent(id), undefined, { noRedirect: true }).then(function (r) {
+        if (r.status === 401) { dlg.close(); login(); return; }
+        if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not delete the post.'); return; }
+        dlg.close();
+        dropPost(id);
+        toast('ok', 'Post deleted');
+      });
+    });
+    dlg.showModal();
+  }
+
+  function dropPost(id) {
+    if (D.id === id) closePost();
+    var card = list.querySelector('.post[data-pid="' + id + '"]');
+    if (card) card.remove();
+    var i = ORDER.indexOf(id);
+    if (i >= 0) ORDER.splice(i, 1);
+    delete P[id];
   }
 
   // ───────────────────────── a card in the feed ─────────────────────────
@@ -934,6 +971,7 @@
     if ((b = t.closest('.like'))) { var lid = rootId(b); if (lid) toggleLike(lid); return; }
     if ((b = t.closest('.repost'))) { var rid = rootId(b); if (rid) toggleRepost(rid); return; }
     if ((b = t.closest('.flag'))) { var fid = rootId(b); if (fid) reportPost(fid); return; }
+    if ((b = t.closest('.del'))) { var xid = rootId(b); if (xid) deletePost(xid); return; }
     if ((b = t.closest('.shr'))) { var sid = rootId(b); if (sid) sharePost(sid); return; }
     if ((b = t.closest('.cbtn'))) {
       var cid = rootId(b);
