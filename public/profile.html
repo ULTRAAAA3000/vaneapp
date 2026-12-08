@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/vane.css?v=a3f57e9672" />
+  <link rel="stylesheet" href="/assets/vane.css?v=9377054dd6" />
   <link rel="stylesheet" href="/assets/app.css?v=53b05621b6" />
   <style>
     body { margin: 0; background: #05060a; }
@@ -366,7 +366,12 @@
         </label>
 
         <label class="pf-opt">
-          <span class="min-w-0 flex-1"><b>Public page</b><small>Show your page at vaneapp.dev/@handle and let search engines index it. It goes live only while at least one channel is connected.</small></span>
+          <span class="min-w-0 flex-1"><b>Show my page in search engines</b><small>Google and other search engines may list your page, so people who search your name find vaneapp.dev/@handle. Switch off and the page still opens by its link, but search engines are asked not to list it (they can take a few days to drop it).</small></span>
+          <span class="pf-sw"><input id="eShowInSearch" type="checkbox" role="switch" /><i></i></span>
+        </label>
+
+        <label class="pf-opt">
+          <span class="min-w-0 flex-1"><b>Public page</b><small>Show your page at vaneapp.dev/@handle. It goes live only while at least one channel is connected.</small></span>
           <span class="pf-sw"><input id="eEnabled" type="checkbox" role="switch" /><i></i></span>
         </label>
       </div>
@@ -397,8 +402,9 @@
   </div>
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
+  <script src="/assets/hashtags.js?v=6a7c479f40"></script>
   <script src="/assets/profile-links.js?v=148a960ebf"></script>
-  <script src="/assets/profile.js?v=e5f38f4bfc"></script>
+  <script src="/assets/profile.js?v=5cc40158c4"></script>
   <script src="/assets/messages-fab.js?v=ca5776be43" defer></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 /**
  * The public page at vaneapp.dev/@handle. Server-rendered HTML, no client JS, modelled on lib/postpreview.ts.
  * 404 (not indexed) unless the profile is enabled AND the author has at least one active channel.
+ * Search engines may list it unless the author switched that off (lib/profilesearch.ts): then noindex, in a meta tag and in the X-Robots-Tag header.
  */
 import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
@@ -9,6 +10,8 @@ import { followerCount } from './follows';
 import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
 import { getPromo } from './profilepromo';
 import { featureMissing, likedPosts, profilePosts, repostCounts, repostedPosts, showLiked, showReposted, type FeedPost } from './profileposts';
+import { tagUrl, tokenize } from './hashtags';
+import { showInSearch } from './profilesearch';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
@@ -72,14 +75,18 @@ const pageHeaders = async (withScript: boolean): Promise<Record<string, string>>
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-/** Text of a post: escaped, with https addresses made clickable (and marked as user content so search engines do not follow them). */
+/**
+ * Text of a post: escaped, with https addresses made clickable (and marked as user content so search engines do not follow them) and
+ * #hashtags linked to their page on the feed (documentation/HASHTAGS.md; what counts as a tag is decided in lib/hashtags.ts).
+ */
 export function linkifyPost(text: string): string {
-  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
-    if (i % 2 === 0) return esc(part);
-    const m = /^(.*?)([.,;:!?)\]]*)$/.exec(part) as RegExpExecArray;
+  return tokenize(text).map((t) => {
+    if (t.kind === 'tag' && t.tag) return `<a class="tag" href="${esc(tagUrl(t.tag))}" rel="ugc">${esc(t.text)}</a>`;
+    if (t.kind !== 'url') return esc(t.text);
+    const m = /^(.*?)([.,;:!?)\]]*)$/.exec(t.text) as RegExpExecArray;
     let url = '';
     try { const u = new URL(m[1]); if (u.protocol === 'https:') url = u.toString(); } catch { /* not a link */ }
-    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(m[1])}</a>${esc(m[2])}` : esc(part);
+    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer ugc nofollow">${esc(m[1])}</a>${esc(m[2])}` : esc(t.text);
   }).join('');
 }
 
@@ -125,8 +132,9 @@ const gone = (): Response => new Response(
   { status: 404, headers: { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } },
 );
 
-export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; bio: string; avatar: string | null; verified: boolean; star: boolean }[]; site: string; verified?: boolean; followers?: number; feed?: FeedView }): string {
-  const title = `${o.name || `@${o.handle}`} on Vane`;
+export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; bio: string; avatar: string | null; verified: boolean; star: boolean }[]; site: string; verified?: boolean; followers?: number; feed?: FeedView ; /** false = the author keeps the page out of search engines (default true) */ indexable?: boolean }): string {
+  // The name comes first (people search for the name), then the handle (people search for that too).
+  const title = o.name && o.name !== o.handle ? `${o.name} (@${o.handle}) on Vane` : `@${o.handle} on Vane`;
   const desc = (o.bio || `${o.name || o.handle} publishes on multiple networks, all in one place.`).replace(/\s+/g, ' ').trim().slice(0, 200);
   const address = `${o.site}/@${o.handle}`;
   const shown = o.name || `@${o.handle}`;
@@ -139,9 +147,14 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
   const tick = '<svg class="ok" viewBox="0 0 24 24" width="14" height="14" role="img" aria-label="Verified by Vane"><title>Verified by Vane</title><path fill="currentColor" d="M12 1.8l2.6 1.9 3.2-.1 1 3 2.6 1.9-1 3 1 3-2.6 1.9-1 3-3.2-.1L12 22.2l-2.6-1.9-3.2.1-1-3-2.6-1.9 1-3-1-3 2.6-1.9 1-3 3.2.1z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8 12.2l2.6 2.6L16.2 9"/></svg>';
   const similar = o.similar.map((s) => `<div class="sc" data-h="${esc(s.handle.toLowerCase())}"><a class="sl" href="/@${esc(s.handle)}" aria-label="${esc(s.name || `@${s.handle}`)}"></a>${s.star ? `<span class="ss" tabindex="0" role="img" aria-label="Joined the Vane promotion. Want in? See how."><span aria-hidden="true">★</span><span class="st" role="tooltip">Joined the Vane promotion. Want in? <a href="${esc(o.site)}/profile#promo">See how</a></span></span>` : ''}${s.avatar ? `<img class="av" src="${esc(s.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="av ph" aria-hidden="true">${esc((s.name || s.handle).slice(0, 1).toUpperCase())}</span>`}<b>${esc(s.name || `@${s.handle}`)}${s.verified ? tick : ''}</b>${s.bio ? `<p>${esc(s.bio)}</p>` : `<small>@${esc(s.handle)}</small>`}</div>`).join('');
   const followers = o.followers ?? 0;
+  const indexable = o.indexable !== false;
   const ld = {
-    '@context': 'https://schema.org', '@type': 'ProfilePage',
-    mainEntity: { '@type': 'Person', name: o.name || o.handle, description: o.bio || undefined, sameAs: o.links.map((l) => l.url) },
+    '@context': 'https://schema.org', '@type': 'ProfilePage', url: address,
+    mainEntity: {
+      '@type': 'Person', name: o.name || o.handle, alternateName: `@${o.handle}`, url: address, description: o.bio || undefined, image: o.avatar ?? undefined,
+      sameAs: o.links.map((l) => l.url),
+      interactionStatistic: followers > 0 ? { '@type': 'InteractionCounter', interactionType: 'https://schema.org/FollowAction', userInteractionCount: followers } : undefined,
+    },
   };
   return `<!DOCTYPE html>
 <html lang="en">
@@ -152,7 +165,7 @@ export function renderProfile(o: { handle: string; name: string; bio: string; av
 <meta name="description" content="${esc(desc)}" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#0a0a0b" />
-${o.feed?.tab !== 'posts' || o.feed?.paged ? '<meta name="robots" content="noindex, follow" />\n' : ''}<link rel="canonical" href="${esc(address)}" />
+${!indexable || o.feed?.tab !== 'posts' || o.feed?.paged ? '<meta name="robots" content="noindex, follow" />\n' : ''}<link rel="canonical" href="${esc(address)}" />
 <link rel="icon" href="${esc(o.site)}/favicon.svg" type="image/svg+xml" />
 <meta property="og:type" content="profile" />
 <meta property="og:site_name" content="Vane" />
@@ -161,7 +174,7 @@ ${o.feed?.tab !== 'posts' || o.feed?.paged ? '<meta name="robots" content="noind
 <meta property="og:url" content="${esc(address)}" />
 <meta property="og:image" content="${esc(o.avatar ?? o.background ?? `${o.site}/assets/og.png`)}" />
 <meta name="twitter:card" content="summary" />
-<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+${indexable ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}
 body{margin:0;min-height:100vh;background-color:#050608;background-image:radial-gradient(1000px 620px at 50% -12%,rgba(29,155,240,.22),transparent 62%),radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.6px);background-size:auto,26px 26px;background-position:center top,0 0;background-repeat:no-repeat,repeat;background-attachment:fixed,fixed;color:#e7e9ea;font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
@@ -262,6 +275,7 @@ export async function profilePage(env: Env, rawHandle: string, search = ''): Pro
   const similar = await similarAuthors(env, row.user_id, 6);
   const promo = await getPromo(env, row.user_id);
   const followers = await followerCount(env, row.user_id);
+  const searchable = await showInSearch(env, row.user_id);
   // posts and the Liked tab (a database without the profile-posts migration simply shows the profile without them)
   const q = new URLSearchParams(search);
   let feed: FeedView | undefined;
@@ -294,6 +308,7 @@ export async function profilePage(env: Env, rawHandle: string, search = ''): Pro
     verified: promo?.verified === 1,
     followers,
     feed,
+    indexable: searchable,
   });
-  return new Response(html, { status: 200, headers: { ...(await pageHeaders(!!feed && feed.posts.length > 0)), 'Cache-Control': `public, max-age=${feed ? 60 : 300}` } });
+  return new Response(html, { status: 200, headers: { ...(await pageHeaders(!!feed && feed.posts.length > 0)), ...(searchable ? {} : { 'X-Robots-Tag': 'noindex' }), 'Cache-Control': `public, max-age=${feed ? 60 : 300}` } });
 }

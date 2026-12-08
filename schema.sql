@@ -1392,11 +1392,14 @@ CREATE TABLE IF NOT EXISTS profile_post_likes (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
 
--- Whether the "Liked" and "Reposted" tabs of a profile are public. No row = both public; the owner always sees their own.
+-- What a profile shows and who may find it: whether the "Liked" and "Reposted" tabs are public, and whether search engines may list the page
+-- (show_in_search, migrations/0018-profile-search.sql; 0 = the page says noindex and is left out of the sitemap).
+-- No row = all public and searchable; the owner always sees their own.
 CREATE TABLE IF NOT EXISTS profile_feed_prefs (
   user_id        TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   show_liked     INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
   show_reposted  INTEGER NOT NULL DEFAULT 1 CHECK (show_reposted IN (0, 1)),
+  show_in_search INTEGER NOT NULL DEFAULT 1 CHECK (show_in_search IN (0, 1)),
   updated_at     INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -1466,3 +1469,23 @@ CREATE TABLE IF NOT EXISTS user_api_extra (
   note        TEXT,
   updated_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- ───────────────────────── Hashtags (migrations/0019-hashtags.sql) ─────────────────────────
+-- One row per (post, tag), only for posts on the author's own page (the 'vane' channel). `tag` is the normalised form (NFKC, lower case, no '#').
+-- `at` is when the post goes live (its scheduled time): the order of a tag's page and the window of "trending". Whether the post is public
+-- (sent, its author live and not hidden) is decided when it is read, never stored here. Removing a post removes its rows.
+CREATE TABLE IF NOT EXISTS post_hashtags (
+  post_id  TEXT    NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  tag      TEXT    NOT NULL,
+  at       INTEGER NOT NULL,
+  PRIMARY KEY (post_id, tag)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_post_hashtags_tag ON post_hashtags(tag, at DESC, post_id DESC);
+CREATE INDEX IF NOT EXISTS idx_post_hashtags_at  ON post_hashtags(at);
+
+-- Tags the admin hid: they are not shown in trending, suggestions or as a page (404), and their posts stay on their authors' profiles.
+CREATE TABLE IF NOT EXISTS hashtag_blocks (
+  tag         TEXT    PRIMARY KEY,
+  reason      TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+) WITHOUT ROWID;

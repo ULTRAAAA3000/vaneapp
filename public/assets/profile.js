@@ -180,6 +180,7 @@
     $('eBio').value = p.bio || '';
     $('eShowLiked').checked = p.showLiked !== false;
     $('eShowReposted').checked = p.showReposted !== false;
+    $('eShowInSearch').checked = p.showInSearch !== false;
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
     renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
@@ -236,6 +237,7 @@
       enabled: $('eEnabled').checked,
       showLiked: $('eShowLiked').checked,
       showReposted: $('eShowReposted').checked,
+      showInSearch: $('eShowInSearch').checked,
     });
     btn.disabled = false; btn.textContent = 'Save';
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }
@@ -404,12 +406,14 @@
   var BUBBLE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
   var REPOST = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
   var fmtDate = function (t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  /** The text of a post: escaped, https addresses made clickable, #hashtags linked to their page on the feed (assets/hashtags.js). */
   function linkify(text) {
-    return text.split(/(https?:\/\/[^\s<>"']+)/g).map(function (part, i) {
-      if (i % 2 === 0) return esc(part);
-      var m = /^(.*?)([.,;:!?)\]]*)$/.exec(part), ok = false;
+    return Vane.hashtags.tokenize(text).map(function (t) {
+      if (t.kind === 'tag') return '<a href="' + esc(Vane.hashtags.url(t.tag)) + '" rel="ugc" style="color:#1d9bf0;text-decoration:none">' + esc(t.text) + '</a>';
+      if (t.kind !== 'url') return esc(t.text);
+      var m = /^(.*?)([.,;:!?)\]]*)$/.exec(t.text), ok = false;
       try { ok = new URL(m[1]).protocol === 'https:'; } catch (x) { /* not a link */ }
-      return ok ? '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener noreferrer nofollow" style="color:#1d9bf0">' + esc(m[1]) + '</a>' + esc(m[2]) : esc(part);
+      return ok ? '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener noreferrer nofollow" style="color:#1d9bf0">' + esc(m[1]) + '</a>' + esc(m[2]) : esc(t.text);
     }).join('');
   }
   function postHtml(p) {

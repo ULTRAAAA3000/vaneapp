@@ -4,20 +4,29 @@ import { likeEscape } from './range';
 
 export const SUPPORTED_RESULTS = ['bluesky', 'mastodon', 'devto'];
 export const SUPPORTED_FOLLOWERS = ['bluesky', 'mastodon', 'telegram'];
+/** The channel type of a person's own Vane profile (their public page). */
+export const VANE = 'vane';
 export const SORTS = ['new', 'old', 'reactions', 'likes', 'replies', 'reposts', 'views'] as const;
 export type Sort = (typeof SORTS)[number];
 
 export const FREE_PAGE = 10;
 export const PRO_PAGE = 20;
 
-const SCORE = '(COALESCE(m.likes, 0) + COALESCE(m.replies, 0) + COALESCE(m.reposts, 0))';
+// A post on the Vane profile has no network to ask: its likes, comments and reposts are counted from the profile tables, live (the author's own
+// reactions are left out). Every other channel keeps the numbers the cron took from its network (post_metrics, `m`). Needs `p`, `c` and `m` from FROM.
+const own = (table: string): string => `(SELECT COUNT(*) FROM ${table} x WHERE x.post_id = p.id AND x.user_id <> p.user_id)`;
+const LIKES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_likes')} ELSE m.likes END)`;
+const REPLIES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_comments')} ELSE m.replies END)`;
+const REPOSTS = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_reposts')} ELSE m.reposts END)`;
+const STAGE = `(CASE WHEN c.type = '${VANE}' THEN 0 ELSE m.stage END)`;   // 0 = live count: there are no hour/day snapshots to wait for
+const SCORE = `(COALESCE(${LIKES}, 0) + COALESCE(${REPLIES}, 0) + COALESCE(${REPOSTS}, 0))`;
 const ORDER: Record<Sort, string> = {
   new: 'p.sent_at DESC',
   old: 'p.sent_at ASC',
   reactions: `${SCORE} DESC, p.sent_at DESC`,
-  likes: 'COALESCE(m.likes, 0) DESC, p.sent_at DESC',
-  replies: 'COALESCE(m.replies, 0) DESC, p.sent_at DESC',
-  reposts: 'COALESCE(m.reposts, 0) DESC, p.sent_at DESC',
+  likes: `COALESCE(${LIKES}, 0) DESC, p.sent_at DESC`,
+  replies: `COALESCE(${REPLIES}, 0) DESC, p.sent_at DESC`,
+  reposts: `COALESCE(${REPOSTS}, 0) DESC, p.sent_at DESC`,
   views: 'COALESCE(m.views, 0) DESC, p.sent_at DESC',
 };
 
@@ -34,7 +43,10 @@ export async function listChannels(env: Env, userId: string, sinceDay: string): 
     )
     .bind(userId, sinceDay)
     .all<ChannelRow & { posts: number }>();
-  return results.map((r) => ({ ...r, results: SUPPORTED_RESULTS.includes(r.type), followers: SUPPORTED_FOLLOWERS.includes(r.type) }));
+  // The Vane profile joins the list by itself, as soon as it has a post (a profile with nothing on it is not a channel worth a chip), and gives numbers.
+  return results
+    .filter((r) => r.type !== VANE || r.posts > 0)
+    .map((r) => ({ ...r, results: SUPPORTED_RESULTS.includes(r.type) || r.type === VANE, followers: SUPPORTED_FOLLOWERS.includes(r.type) }));
 }
 
 /** channels=all | id,id → the user's own channel ids; nothing valid → the busiest supported channel. */
@@ -70,7 +82,7 @@ export async function queryPosts(env: Env, f: Filter, sort: Sort, limit: number,
   const total = await env.DB.prepare(`SELECT COUNT(*) n ${FROM} WHERE ${w.sql}`).bind(...w.args).first<{ n: number }>();
   const { results } = await env.DB
     .prepare(
-      `SELECT p.id, p.channel_id, c.type, c.name AS channel, substr(p.content, 1, 280) AS content, p.sent_at, m.stage, m.views, m.likes, m.replies, m.reposts
+      `SELECT p.id, p.channel_id, c.type, c.name AS channel, substr(p.content, 1, 280) AS content, p.sent_at, ${STAGE} AS stage, m.views, ${LIKES} AS likes, ${REPLIES} AS replies, ${REPOSTS} AS reposts
          ${FROM} WHERE ${w.sql} ORDER BY ${ORDER[sort]} LIMIT ${limit} OFFSET ${offset}`,
     )
     .bind(...w.args)
@@ -78,23 +90,29 @@ export async function queryPosts(env: Env, f: Filter, sort: Sort, limit: number,
   return { total: total?.n ?? 0, items: results };
 }
 
-export interface Totals { posts: number; views: number; likes: number; replies: number; reposts: number }
+/** `vane_*`: the part of the figures that comes from the user's own Vane profile (it is included in the totals, not added to them). */
+export interface VaneShare { vane_posts: number; vane_likes: number; vane_replies: number; vane_reposts: number }
+export interface Totals extends VaneShare { posts: number; views: number; likes: number; replies: number; reposts: number }
+
+const ON_VANE = (expr: string): string => `COALESCE(SUM(CASE WHEN c.type = '${VANE}' THEN ${expr} ELSE 0 END), 0)`;
+const VANE_COLS = `${ON_VANE('1')} vane_posts, ${ON_VANE(LIKES)} vane_likes, ${ON_VANE(REPLIES)} vane_replies, ${ON_VANE(REPOSTS)} vane_reposts`;
+export const NO_VANE: VaneShare = { vane_posts: 0, vane_likes: 0, vane_replies: 0, vane_reposts: 0 };
 
 export async function queryTotals(env: Env, f: Filter): Promise<Totals> {
   const w = where(f);
   const r = await env.DB
-    .prepare(`SELECT COUNT(*) posts, COALESCE(SUM(m.views),0) views, COALESCE(SUM(m.likes),0) likes, COALESCE(SUM(m.replies),0) replies, COALESCE(SUM(m.reposts),0) reposts ${FROM} WHERE ${w.sql}`)
+    .prepare(`SELECT COUNT(*) posts, COALESCE(SUM(m.views),0) views, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts, ${VANE_COLS} ${FROM} WHERE ${w.sql}`)
     .bind(...w.args)
     .first<Totals>();
-  return r ?? { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0 };
+  return r ?? { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0, ...NO_VANE };
 }
 
-export async function queryDaily(env: Env, f: Filter): Promise<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number }[]> {
+export async function queryDaily(env: Env, f: Filter): Promise<({ day: string; posts: number; likes: number; replies: number; reposts: number; views: number } & VaneShare)[]> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT date(p.sent_at, 'unixepoch') day, COUNT(*) posts, COALESCE(SUM(m.likes),0) likes, COALESCE(SUM(m.replies),0) replies, COALESCE(SUM(m.reposts),0) reposts, COALESCE(SUM(m.views),0) views ${FROM} WHERE ${w.sql} GROUP BY day ORDER BY day`)
+    .prepare(`SELECT date(p.sent_at, 'unixepoch') day, COUNT(*) posts, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts, COALESCE(SUM(m.views),0) views, ${VANE_COLS} ${FROM} WHERE ${w.sql} GROUP BY day ORDER BY day`)
     .bind(...w.args)
-    .all<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number }>();
+    .all<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number } & VaneShare>();
   return results;
 }
 

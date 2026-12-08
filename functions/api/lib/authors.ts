@@ -163,7 +163,7 @@ export async function countLiveAuthors(env: Env): Promise<number> {
  * more topics, then checked, then newest; the ones that only share a network follow, newest first. A pin never lifts an author who does not match.
  * Throws "no such table" before migrations 0008 to 0010 are applied; the caller falls back to the plain network list.
  */
-export async function similarByTopics(env: Env, userId: string, networks: string[], limit: number): Promise<AuthorCard[]> {
+export async function similarByTopics(env: Env, userId: string, networks: string[], limit: number, searchFilter = ''): Promise<AuthorCard[]> {
   let topics: string[] = [];
   const own = await env.DB.prepare('SELECT topics FROM user_interests WHERE user_id = ? AND skipped = 0').bind(userId).first<{ topics: string }>();
   if (own) topics = parseTopics(own.topics);
@@ -176,7 +176,7 @@ export async function similarByTopics(env: Env, userId: string, networks: string
       `SELECT * FROM (
          ${CARD}, ${overlap} AS overlap, ${shares} AS shares, ${PIN} AS pin, ${PIN_PLACE} AS place, p.created_at AS created
            ${FROM}
-          WHERE ${LIVE} AND p.user_id != ?
+          WHERE ${LIVE} AND p.user_id != ? ${searchFilter}
        )
        WHERE overlap > 0 OR shares > 0
        ORDER BY (overlap > 0) DESC, CASE WHEN overlap > 0 THEN pin ELSE 0 END DESC, CASE WHEN overlap > 0 AND pin = 1 THEN place ELSE 0 END ASC,

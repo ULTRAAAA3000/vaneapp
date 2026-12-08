@@ -32,6 +32,7 @@
     "db:migrate:reddit-facebook": "wrangler d1 execute vane-db --remote --file=./migrations/0003-channel-types-reddit-facebook.sql",
     "db:migrate:authors": "wrangler d1 execute vane-db --remote --file=./migrations/0008-authors-hub.sql && wrangler d1 execute vane-db --remote --file=./migrations/0009-authors-apply.sql && wrangler d1 execute vane-db --remote --file=./migrations/0010-authors-page.sql",
     "db:migrate:follows": "wrangler d1 execute vane-db --remote --file=./migrations/0011-follows.sql",
+    "db:migrate:hashtags": "wrangler d1 execute vane-db --remote --file=./migrations/0019-hashtags.sql",
     "db:migrate:activity": "wrangler d1 execute vane-db --remote --file=./migrations/0014-activity.sql",
     "db:migrate:activity-alerts": "wrangler d1 execute vane-db --remote --file=./migrations/0015-activity-alerts.sql",
     "db:migrate:api-extra": "wrangler d1 execute vane-db --remote --file=./migrations/0016-api-extra.sql",
@@ -40,6 +41,7 @@
     "db:migrate:profile-post-comments": "wrangler d1 execute vane-db --remote --file=./migrations/0016-profile-post-comments.sql",
     "db:migrate:profile-post-reposts": "wrangler d1 execute vane-db --remote --file=./migrations/0017-profile-post-reposts.sql",
     "db:migrate:comment-replies": "wrangler d1 execute vane-db --remote --file=./migrations/0019-comment-replies.sql",
+    "db:migrate:profile-search": "wrangler d1 execute vane-db --remote --file=./migrations/0018-profile-search.sql",
     "db:migrate:telegram-link": "wrangler d1 execute vane-db --remote --file=./migrations/0018-telegram-link.sql",
     "db:migrate:networks": "wrangler d1 execute vane-db --remote --file=./migrations/0001-channel-types.sql",
     "check:integrations": "node scripts/check-integrations.mjs",
@@ -56,6 +58,7 @@
     "test:integrations": "node scripts/integrations-e2e.mjs",
     "build:obsidian": "node scripts/build-obsidian-plugin.mjs",
     "build:assets": "node scripts/stamp-assets.mjs",
+    "seo:indexnow": "node scripts/indexnow.mjs",
     "build:css": "tailwindcss -c tailwind.config.cjs -i scripts/site.tailwind.css -o public/assets/site.css --minify && tailwindcss -c tailwind.app.config.cjs -i scripts/site.tailwind.css -o public/assets/app.css --minify"
   },
   "devDependencies": {

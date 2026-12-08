@@ -6,6 +6,8 @@
  * Only what was read is written: where a tool's page does not say something, the page here does not say it either.
  * `{PRO}` and `{API}` are replaced by scripts/build-site-pages.mjs with the Pro and Developer API prices of the plans snapshot, so the
  * numbers on these pages never drift from /pricing. Used by scripts/build-site-pages.mjs.
+ * The title, the heading and an "Is Vane a … alternative?" question of every page carry the words people search for ("Buffer alternative"):
+ * when one of these English lines changes, the Russian and Ukrainian twins need its line in public/assets/lang-ru.js and lang-uk.js.
  */
 export const CHECKED = 'December 2026';
 
@@ -17,7 +19,7 @@ export const COMPARE_PAGES = [
     id: 'buffer', name: 'Buffer', url: 'https://buffer.com/pricing',
     model: 'Per channel', entry: '$6 per channel / month',
     summary: 'Buffer bills every connected channel. Vane is one flat price for unlimited channels.',
-    h1: 'Vane vs Buffer: one flat price instead of a price per channel',
+    h1: 'A Buffer alternative with one flat price: Vane vs Buffer',
     lead: 'Buffer is a well-known scheduler that charges for each channel you connect. Vane charges one flat monthly price, so ten channels cost what two do. Here is the comparison, line by line.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'Per connected channel: $6 on Essentials, $12 on Team (monthly billing)'],
@@ -39,6 +41,7 @@ export const COMPARE_PAGES = [
       'Buffer has no monthly cap on scheduled posts (fair use); Vane Pro has 1,000 a month.',
     ],
     faq: [
+      ['Is Vane a good Buffer alternative?', 'For publishing to Telegram, Bluesky, Mastodon, Discord, Slack, Dev.to and Hashnode at one flat price, yes: Vane charges once for unlimited channels, where Buffer charges for each one. If your daily networks are Instagram, Facebook, TikTok or X, Buffer connects them today and Vane does not yet.'],
       ['Is Vane cheaper than Buffer?', 'For one or two channels the two are close. From about three channels a month Vane is cheaper, because Buffer charges $6 a month for every channel on Essentials and Vane charges one flat price for unlimited channels.'],
       ['Does Vane charge per channel like Buffer?', 'No. There are no per-channel fees on any Vane plan. You pay for the plan, and only posts beyond your monthly quota are billed per post, if you switch that on.'],
       ['Which networks does Vane post to compared with Buffer?', VANE_NOW + ' Buffer already supports the large ones such as Instagram and TikTok.'],
@@ -48,7 +51,7 @@ export const COMPARE_PAGES = [
     id: 'hootsuite', name: 'Hootsuite', url: 'https://www.hootsuite.com/plans',
     model: 'Per user', entry: '$99 per user / month',
     summary: 'Hootsuite starts at $99 per user a month. Vane Pro is a flat price for unlimited channels.',
-    h1: 'Vane vs Hootsuite: a flat price against a price per user',
+    h1: 'A Hootsuite alternative with a flat price, not a price per user: Vane vs Hootsuite',
     lead: 'Hootsuite is built for large teams and prices every seat. Vane is built for people who want to schedule posts without a sales call: one flat price, no seats, no account cap. Here is the comparison.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'Per user: from $99 per user a month (Standard), $199 (Professional), $399 (Advanced), billed annually'],
@@ -79,7 +82,7 @@ export const COMPARE_PAGES = [
     id: 'publer', name: 'Publer', url: 'https://publer.com/plans',
     model: 'Per account and member', entry: '$5 for 1 account',
     summary: 'Publer’s price grows with every account and member. Vane stays flat.',
-    h1: 'Vane vs Publer: a price that does not grow with every account',
+    h1: 'A Publer alternative whose price does not grow with every account: Vane vs Publer',
     lead: 'Publer is a low-priced scheduler where each extra social account and each extra team member adds to the bill. Vane keeps one flat price. Here is where the two part ways.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'Per social account and per member'],
@@ -102,6 +105,7 @@ export const COMPARE_PAGES = [
       'Publer has a permanent free plan with 3 accounts, where Vane’s free offer is a trial.',
     ],
     faq: [
+      ['Is Vane a Publer alternative?', 'Yes, if you want a price that stays flat as you add accounts and team members: Vane Pro covers unlimited channels and workspaces. If you only need one or two accounts, Publer’s first account costs less, and Publer connects more of the large networks today.'],
       ['Is Vane cheaper than Publer?', 'For one or two accounts, Publer starts lower. As accounts and members are added, Publer’s total grows with each one and Vane’s stays the same, so from a handful of accounts Vane Pro costs less.'],
       ['Does Vane charge for team members?', 'No. Vane has no seat fees and no per-channel fees: the plan price covers unlimited channels and workspaces on Pro.'],
       ['Which is better for developers, Vane or Publer?', 'Vane ships a REST API with an OpenAPI spec, an MCP connector for Claude and Notion, webhooks, Make, Zapier, a WordPress plugin and an Obsidian plugin on the same account.'],
@@ -111,7 +115,7 @@ export const COMPARE_PAGES = [
     id: 'later', name: 'Later', url: 'https://later.com/pricing/',
     model: 'Per social set', entry: '$25 a month for 1 set',
     summary: 'Later sells social sets and seats. Vane is flat, with no sets to count.',
-    h1: 'Vane vs Later: flat pricing instead of social sets',
+    h1: 'A Later alternative with flat pricing instead of social sets: Vane vs Later',
     lead: 'Later sells plans by social set (one profile per network) and by user. Vane has one flat price and no sets to count. Here is the comparison.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'By social set and user: Starter 1 set, Growth 2, Scale 6'],
@@ -141,7 +145,7 @@ export const COMPARE_PAGES = [
     id: 'metricool', name: 'Metricool', url: 'https://metricool.com/pricing/',
     model: 'Per brand', entry: '$20 for up to 5 brands (yearly)',
     summary: 'Metricool is analytics-first and priced by brand. Vane is a fast scheduler at a flat price.',
-    h1: 'Vane vs Metricool: a fast scheduler against an analytics suite',
+    h1: 'A Metricool alternative: Vane, a fast scheduler, against an analytics suite',
     lead: 'Metricool prices by the number of brands and puts analytics and ads in front. Vane is a fast scheduler and publisher with one flat price. Here is where each one fits.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'By the number of brands: more brands, a higher tier'],
@@ -173,7 +177,7 @@ export const COMPARE_PAGES = [
     id: 'socialbee', name: 'SocialBee', url: 'https://socialbee.com/pricing/',
     model: 'Per profile pack', entry: '$29 for 5 profiles',
     summary: 'SocialBee caps profiles per plan. Vane has no profile cap.',
-    h1: 'Vane vs SocialBee: no profile cap, no workspace tiers',
+    h1: 'A SocialBee alternative with no profile cap and no workspace tiers: Vane vs SocialBee',
     lead: 'SocialBee sets how many profiles, users and workspaces each plan includes. Vane has none of those limits on Pro: one flat price, unlimited channels and workspaces. Here is the comparison.',
     glance: [
       ['How the price is built', 'One flat price per plan. No per-channel fees on any plan', 'By plan: each one sets profiles, users and workspaces'],
@@ -195,6 +199,7 @@ export const COMPARE_PAGES = [
       'It connects the large networks such as Instagram and Facebook today.',
     ],
     faq: [
+      ['Is Vane a SocialBee alternative?', 'Yes, if you want no profile cap: Vane Pro has unlimited channels and workspaces at one flat price. SocialBee fits better if you need content categories, done-for-you content or agency workspaces with approvals.'],
       ['Is Vane cheaper than SocialBee?', 'Yes at every size listed above: SocialBee’s cheapest paid plan is $29 a month for 5 profiles, and Vane Pro is one flat price for unlimited channels.'],
       ['Does Vane limit profiles or workspaces?', 'No. Pro has unlimited channels and workspaces. The only monthly limit is 1,000 posts, and posts beyond it are billed per post only if you switch that on.'],
       ['Does Vane have a free plan?', 'Vane has a Free Trial with 30 posts in total and up to 2 channels, with no card needed.'],

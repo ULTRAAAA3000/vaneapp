@@ -32,7 +32,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       activityDaily(env, f),
       activityByChannel(env, f),
     ]);
-    const body: Record<string, unknown> = { ok: true, ...base, channels, selected, totals, prev: { sent: prev.sent, failed: prev.failed }, upcoming, daily, streak: streaks(daily, now) };
+    const body: Record<string, unknown> = { ok: true, ...base, channels, selected, totals, prev: { sent: prev.sent, failed: prev.failed, vane: prev.vane }, upcoming, daily, streak: streaks(daily, now) };
     // Free keeps the per-network counts; the rest of the picture is Pro.
     const byNetwork = new Map<string, { type: string; sent: number; failed: number }>();
     for (const c of byChannel) { const n = byNetwork.get(c.type) ?? { type: c.type, sent: 0, failed: 0 }; n.sent += c.sent; n.failed += c.failed; byNetwork.set(c.type, n); }
@@ -44,7 +44,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     }
     return json(body);
   } catch {
-    return json({ ok: true, ...base, channels: [], selected: [], totals: { sent: 0, failed: 0, media: 0, avgLen: null }, prev: { sent: 0, failed: 0 }, upcoming: 0, daily: [], streak: { current: 0, longest: 0, activeDays: 0 }, byNetwork: [] });
+    return json({ ok: true, ...base, channels: [], selected: [], totals: { sent: 0, failed: 0, vane: 0, media: 0, avgLen: null }, prev: { sent: 0, failed: 0, vane: 0 }, upcoming: 0, daily: [], streak: { current: 0, longest: 0, activeDays: 0 }, byNetwork: [] });
   }
 };
 

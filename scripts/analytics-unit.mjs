@@ -281,5 +281,63 @@ console.log('\nRoute: GET /api/analytics/export (kinds)');
   check('the default CSV is still the posts one', p.text.startsWith('"date","network","channel","text"') && p.headers.get('content-disposition').includes('vane-analytics.csv'));
 }
 
+console.log('\nThe Vane profile as a channel');
+{
+  const VN = '55555555-5555-4555-8555-555555555555';
+  const { db, env } = make();
+  db.exec(`INSERT INTO channels (id, user_id, type, name, credentials) VALUES ('${VN}', 'u1', 'vane', '@me', '')`);
+  const names = async () => (await query.listChannels(env, 'u1', '0000')).map((c) => c.type);
+  check('a profile with no post is not listed', !(await names()).includes('vane'));
+  const p1 = put(db, { ch: VN, at: ago(1), content: 'first on my page' });
+  const list = await query.listChannels(env, 'u1', '0000');
+  const v = list.find((c) => c.type === 'vane');
+  check('with one post the profile joins the channels by itself, and gives numbers', !!v && v.results === true && v.posts === 1, JSON.stringify(v));
+  {
+    const x = make();
+    x.db.exec(`INSERT INTO channels (id, user_id, type, name, credentials) VALUES ('${VN}', 'u1', 'vane', '@me', '')`);
+    put(x.db, { ch: VN, status: 'failed' }); put(x.db, { ch: VN, status: 'scheduled', at: NOW + 3600 }); put(x.db, { ch: VN, status: 'cancelled' });
+    check('failed, scheduled and cancelled posts do not make the profile a channel', !(await query.listChannels(x.env, 'u1', '0000')).some((c) => c.type === 'vane'));
+  }
+  check('pickChannels(all) takes the profile along with the networks that give numbers', query.pickChannels('all', list).includes(VN));
+
+  // reactions come from the profile tables; the author's own like and repost do not count
+  db.exec(`INSERT INTO users (id, email, timezone) VALUES ('u3', 'c@example.com', 'UTC'), ('u4', 'd@example.com', 'UTC')`);
+  db.prepare(`INSERT INTO profile_post_likes (post_id, user_id) VALUES (?, 'u2'), (?, 'u3'), (?, 'u1')`).run(p1, p1, p1);
+  db.prepare(`INSERT INTO profile_post_reposts (post_id, user_id) VALUES (?, 'u2'), (?, 'u1')`).run(p1, p1);
+  db.prepare(`INSERT INTO profile_post_comments (id, post_id, user_id, body) VALUES (?, ?, 'u4', 'nice'), (?, ?, 'u2', 'agree'), (?, ?, 'u1', 'thanks')`).run(uuid(), p1, uuid(), p1, uuid(), p1);
+  const f = { userId: 'u1', since: ago(30), channels: [VN], q: '' };
+  const t = await query.queryTotals(env, f);
+  check('totals: 2 likes, 2 comments, 1 repost; the author’s own are left out', t.posts === 1 && t.likes === 2 && t.replies === 2 && t.reposts === 1, JSON.stringify(t));
+  const posts = await query.queryPosts(env, f, 'reactions', 10, 0);
+  check('the post row carries the same numbers and is not "waiting for numbers" (stage 0, not null)', posts.items[0].likes === 2 && posts.items[0].stage === 0, JSON.stringify(posts.items[0]));
+  const daily = await query.queryDaily(env, f);
+  check('daily numbers add up too', daily.reduce((a, r) => a + r.likes, 0) === 2 && daily.reduce((a, r) => a + r.reposts, 0) === 1);
+
+  // a network post and a Vane post side by side: only the network one keeps its snapshot numbers
+  const tgPost = put(db, { ch: TG, at: ago(1) }); metrics(db, tgPost, 2, 7, 1, 0, 100);
+  const both = await query.queryTotals(env, { ...f, channels: [VN, TG] });
+  check('mixed: network numbers from post_metrics, Vane numbers from the profile', both.posts === 2 && both.likes === 9 && both.views === 100, JSON.stringify(both));
+  check('best-times style queries (which need hour/day snapshots) still leave the profile out', (await query.queryBestTimes(env, { ...f, channels: [VN] }, 'UTC')).top.length === 0);
+
+  // the Overview figures say how much of each total is Vane's (it is part of the total, not added to it)
+  check('totals carry the Vane share: 1 post, 2 likes, 2 comments, 1 repost out of the mixed 2 posts and 9 likes', both.vane_posts === 1 && both.vane_likes === 2 && both.vane_replies === 2 && both.vane_reposts === 1 && both.posts === 2, JSON.stringify(both));
+  check('with no Vane channel chosen the share is zero', (await query.queryTotals(env, { ...f, channels: [TG] })).vane_posts === 0 && (await query.queryTotals(env, { ...f, channels: [TG] })).vane_likes === 0);
+  const mixedDaily = await query.queryDaily(env, { ...f, channels: [VN, TG] });
+  check('daily rows carry the Vane share too, never more than the day’s total', mixedDaily.reduce((a, r) => a + r.vane_likes, 0) === 2 && mixedDaily.every((r) => r.vane_likes <= r.likes && r.vane_posts <= r.posts), JSON.stringify(mixedDaily));
+  const ov = await call(env, overview.onRequestGet, { path: '/api/analytics/overview?days=30&channels=' + VN + ',' + TG });
+  check('the Overview endpoint returns it for the period and the one before', ov.data.totals.vane_likes === 2 && ov.data.prev.vane_likes === 0 && ov.data.daily.every((r) => typeof r.vane_posts === 'number'), JSON.stringify(ov.data.totals));
+  // activity: Vane's share of what was published
+  put(db, { ch: VN, at: ago(2) }); put(db, { ch: TG, at: ago(2) }); put(db, { ch: TG, at: ago(3), status: 'failed', error: 'x' });
+  const af = { userId: 'u1', since: ago(30), until: NOW + 1, channels: [VN, TG] };
+  const at = await act.activityTotals(env, af);
+  check('activity totals: 4 sent (2 of them on Vane), 1 failed', at.sent === 4 && at.vane === 2 && at.failed === 1, JSON.stringify(at));
+  const ad = await act.activityDaily(env, af);
+  check('daily rows say how many of the sent posts were on Vane', ad.reduce((a, r) => a + r.vane, 0) === 2 && ad.every((r) => r.vane <= r.sent), JSON.stringify(ad));
+  check('only the Vane channel chosen: everything sent is Vane', (await act.activityTotals(env, { ...af, channels: [VN] })).vane === 2);
+  check('without the Vane channel the share is zero', (await act.activityTotals(env, { ...af, channels: [TG] })).vane === 0);
+  const res = await call(env, activity.onRequestGet, { path: '/api/analytics/activity?days=30' });
+  check('the Activity endpoint returns the Vane share (totals, previous period, each day)', res.data.totals.vane === 2 && res.data.prev.vane === 0 && res.data.daily.every((r) => typeof r.vane === 'number'), JSON.stringify(res.data.totals));
+}
+
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }

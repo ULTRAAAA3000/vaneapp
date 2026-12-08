@@ -220,6 +220,24 @@
       #dBody{padding:1rem 1rem 1.2rem}
       .dtxt{font-size:1.125rem}
     }
+    /* a class that sets display beats the hidden attribute: "Show more" stayed on screen after the last page */
+    [hidden]{display:none!important}
+    .tag{color:#1d9bf0;text-decoration:none}.tag:hover{text-decoration:underline}
+    .srch{position:relative;padding:.1rem 1rem .75rem}
+    .srch>svg{position:absolute;left:1.95rem;top:1.05rem;width:18px;height:18px;color:#71767b;pointer-events:none}
+    .srch input{display:block;width:100%;padding:.65rem 1rem .65rem 2.7rem;border:1px solid transparent;border-radius:999px;background:#16181c;color:#e7e9ea;font:inherit;font-size:.9375rem;outline:0;-webkit-appearance:none;appearance:none;transition:border-color .15s,background .15s}
+    .srch input::placeholder{color:#71767b}.srch input:focus{background:#000;border-color:#1d9bf0}
+    .sug{position:absolute;left:1rem;right:1rem;top:calc(100% - .55rem);z-index:6;margin:0;padding:.35rem 0;list-style:none;background:#0a0a0b;border:1px solid #2f3336;border-radius:1rem;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+    .sug li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.6rem 1rem;cursor:pointer}
+    .sug li[aria-selected="true"],.sug li:hover{background:rgba(255,255,255,.06)}.sug b{font-weight:700}.sug small{color:#71767b;font-size:.8125rem;white-space:nowrap}
+    .trend{padding:.1rem 0 .4rem;border-bottom:1px solid #2f3336}
+    .trend h2{margin:0;padding:.7rem 1rem .3rem;font-size:1.0625rem;font-weight:800}
+    .trend a{display:flex;align-items:center;gap:.85rem;padding:.55rem 1rem;color:inherit;text-decoration:none}.trend a:hover{background:rgba(255,255,255,.04)}
+    .trend .n{flex:none;width:1.1rem;text-align:right;color:#71767b;font-size:.8125rem}
+    .trend b{display:block;font-size:.9375rem;overflow-wrap:anywhere}.trend small{color:#71767b;font-size:.8125rem}
+    .tagbar{padding:.5rem 1rem 1rem;border-bottom:1px solid #2f3336}
+    .tagbar h2{margin:0;font-size:1.6rem;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
+    .tagbar p{margin:.25rem 0 0;color:#71767b;font-size:.875rem}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
       .post.pre{opacity:1}.pic{opacity:1;transform:none}
@@ -246,9 +264,17 @@
     <main class="col" id="col">
       <header class="top">
         <a class="icon" href="/" data-site-home aria-label="Back to Vane"><svg class="i"><use href="#i-back"/></svg></a>
-        <h1><span class="live" aria-hidden="true"></span>Feed<small>Newest from every author</small></h1>
+        <h1><span class="live" aria-hidden="true"></span><span id="title">Feed</span><small id="sub">Newest from every author</small></h1>
         <a class="icon fwd" href="/authors" data-authors-link aria-label="Browse authors" title="Authors"><svg class="i"><use href="#i-user"/></svg></a>
       </header>
+
+    <form id="tagSearch" class="srch" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="search" placeholder="Search hashtags" aria-label="Search hashtags" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list" maxlength="66" spellcheck="false" autocapitalize="none" />
+      <ul id="sug" class="sug" role="listbox" aria-label="Hashtag suggestions" hidden></ul>
+    </form>
+    <div id="tagbar" class="tagbar" hidden><h2 id="tagName"></h2><p id="tagStats"></p></div>
+    <section id="trending" class="trend" aria-labelledby="trendTitle" hidden><h2 id="trendTitle">Trending</h2><div id="trendList"></div></section>
 
       <div id="list" aria-live="polite">
         <div class="skel" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i><i></i></span></div>
@@ -263,6 +289,7 @@
   <button type="button" class="totop" id="toTop" aria-label="Back to the top"><svg class="i"><use href="#i-up"/></svg></button>
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
-  <script src="/assets/feed.js?v=a55adf701b"></script>
+  <script src="/assets/hashtags.js?v=6a7c479f40"></script>
+  <script src="/assets/feed.js?v=39e6d9cf58"></script>
 </body>
 </html>

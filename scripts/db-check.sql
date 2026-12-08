@@ -113,7 +113,9 @@ WITH expected(name, fix) AS (VALUES
   ('user_api_extra', 'migrations/0016-api-extra.sql'),
   ('profile_post_reposts', 'migrations/0017-profile-post-reposts.sql'),
   ('telegram_link_codes', 'migrations/0018-telegram-link.sql'),
-  ('telegram_accounts', 'migrations/0018-telegram-link.sql')
+  ('telegram_accounts', 'migrations/0018-telegram-link.sql'),
+  ('post_hashtags', 'migrations/0019-hashtags.sql'),
+  ('hashtag_blocks', 'migrations/0019-hashtags.sql')
 ),
 problems(problem, what, fix) AS (
   SELECT 'missing table', name, fix FROM expected WHERE name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')
