@@ -1,7 +1,9 @@
 /**
  * The Activity tab of the chat (the /messages page). The rules are in lib/chatactivity.ts.
  *
- * GET /api/activity?filter=all|visits|follows|likes&cursor=   one page (30) of who followed, liked or visited, newest first:
+ * GET /api/activity?filter=all|visits|follows|likes&cursor=   one page (30) of who followed, liked, commented, reposted or visited, newest
+ *                                                              first (comments and reposts only ever show under "all", there is no filter
+ *                                                              of their own for them yet):
  *                                                              { ok, items, more, cursor, seenAt, visits: { on, gapDays } }
  *                                                              `seenAt` is when Activity was last opened: entries after it are new.
  * PUT /api/activity { showMyVisits?: boolean, visitGapDays?: number }

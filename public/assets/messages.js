@@ -35,11 +35,13 @@
     bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
     follow: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6"/></svg>',
     like: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/></svg>',
-    visit: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+    visit: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 9 9 0 0 1-3.2-.6L3.5 21l1.6-4.7A8.3 8.3 0 0 1 3.5 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z"/></svg>',
+    repost: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>'
   };
-  var WHAT = { follow: ' started following you', like: ' liked your post', visit: ' visited your profile' };
+  var WHAT = { follow: ' started following you', like: ' liked your post', visit: ' visited your profile', comment: ' commented on your post', repost: ' reposted your post' };
 
-  var KIND_NAME = { like: 'likes', follow: 'new followers', visit: 'visits' };
+  var KIND_NAME = { like: 'likes', follow: 'new followers', visit: 'visits', comment: 'comments', repost: 'reposts' };
 
   /** The pinned card at the top of the list: Activity, the latest entry, and (while there is something new) chips by kind and who it was. */
   function pinned() {
@@ -48,7 +50,7 @@
     var sub = a.latest ? shown(a.latest) + WHAT[a.latest.kind] : 'Followers, likes and profile visits';
     var dot = a.unread ? '<span class="ms-dot" aria-label="' + a.unread + ' new">' + (a.unread >= 99 ? '99+' : a.unread) + '</span>' : '';
     var c = a.counts || {}, chips = '';
-    ['like', 'follow', 'visit'].forEach(function (k) {
+    ['like', 'comment', 'repost', 'follow', 'visit'].forEach(function (k) {
       if (c[k]) chips += '<span class="ms-chip ' + k + '" title="' + c[k] + ' ' + KIND_NAME[k] + '">' + ICON[k] + c[k] + '</span>';
     });
     var stack = (a.recent || []).slice(0, 3).map(function (p) { return avatar(p); }).join('');
@@ -432,16 +434,17 @@
   function eventRow(it, i) {
     var text = '<b>' + esc(shown(it)) + '</b>' + esc(WHAT[it.kind]) + (it.kind === 'visit' && it.visits > 1 ? ' · ' + it.visits + ' visits' : '') +
       '<time datetime="' + new Date(it.at * 1000).toISOString() + '">' + esc(ago(it.at)) + '</time>' +
-      (it.kind === 'like' && it.text ? '<q>\u201C' + esc(it.text) + '\u201D</q>' : '');
+      ((it.kind === 'like' || it.kind === 'repost' || it.kind === 'comment') && it.text ? '<q>\u201C' + esc(it.text) + '\u201D</q>' : '');
     var btn = it.kind !== 'follow' ? '' : it.youFollow
       ? '<button type="button" class="ms-fb on" disabled>Following</button>'
       : '<button type="button" class="ms-fb" data-follow="' + esc(it.handle) + '">Follow back</button>';
-    return '<div class="ms-ev' + (it.at > S.actBase ? ' new' : '') + (S.actAnimate ? ' rise' : '') + '" style="' + tint(it) + ';--i:' + (i || 0) + '"><a class="ms-ev-main" href="' + esc(profileUrl(it.handle)) + '">' +
+    var href = it.postId ? profileUrl(it.handle) + '#p-' + encodeURIComponent(it.postId) : profileUrl(it.handle);
+    return '<div class="ms-ev' + (it.at > S.actBase ? ' new' : '') + (S.actAnimate ? ' rise' : '') + '" style="' + tint(it) + ';--i:' + (i || 0) + '"><a class="ms-ev-main" href="' + esc(href) + '">' +
       '<span class="ms-avk">' + avatar(it) + '<span class="ms-kind ' + it.kind + '" aria-hidden="true">' + ICON[it.kind] + '</span></span>' +
       '<span class="ms-ev-text">' + text + '</span></a>' + btn + '</div>';
   }
   var EMPTY = {
-    all: 'Nothing yet.<br />When someone follows you, likes a post of your profile or visits it, you will see it here.',
+    all: 'Nothing yet.<br />When someone follows you, likes, comments on or reposts a post of your profile, or visits it, you will see it here.',
     visits: 'Nobody visited your profile in the last 30 days.<br />A visit shows when a signed-in author with a live page of their own opens your profile.',
     follows: 'No new followers yet.',
     likes: 'No likes on your posts yet.'
