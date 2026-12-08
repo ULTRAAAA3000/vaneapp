@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -1282,6 +1282,61 @@
     });
   };
 
+  // ── Reports: posts of the feed somebody reported. Dismiss, remove the post, or block the author from posting (lib/postmoderation.ts).
+  var POST_REASON = { spam: 'Spam or scam', offensive: 'Insults or hate', adult: 'Sexual content', violence: 'Violence', illegal: 'Illegal content', other: 'Something else' };
+  var POST_STATUS = { open: ['Open', 'warn'], dismissed: ['Dismissed', ''], removed: ['Removed', 'bad'] };
+  function reportedCard(p) {
+    var st = POST_STATUS[p.status] || [p.status, ''];
+    var btn = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-act="' + act + '" data-id="' + esc(p.postId) + '" data-user="' + esc(p.authorId) + '">' + label + '</button>'; };
+    var list = p.reports.map(function (r) {
+      return '<div class="mt-1 text-xs"><span class="text-white/80">' + esc(POST_REASON[r.reason] || r.reason) + '</span> <span class="text-white/40">' + esc(r.reporter) + ' · ' + esc(when(r.createdAt)) + '</span>' + (r.details ? '<div class="break-words text-white/65">“' + esc(r.details) + '”</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5' + (p.status === 'open' ? '' : ' opacity-60') + '">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 text-sm">' + who(p) + ' ' + tag(st[0], st[1]) + (p.authorBlocked ? ' ' + tag('Posting blocked', 'bad') : '') + '</div>' +
+        '<div class="text-[11px] text-white/45">' + num(p.reports.length) + (p.reports.length === 1 ? ' report' : ' reports') + '</div></div>' +
+      '<div class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-sm text-white/85">' + esc(p.content) + '</div>' +
+      (p.image ? '<a href="' + esc(p.image) + '" target="_blank" rel="noopener"><img src="' + esc(p.image) + '" alt="The picture of the post" class="mt-2 rounded-xl" style="max-height:14rem" loading="lazy" /></a>' : '') +
+      '<div class="mt-2">' + list + '</div>' +
+      '<div class="mt-3 flex flex-wrap gap-2">' +
+        (p.status === 'open' ? btn('postrep-dismiss', 'Dismiss') : '') +
+        (p.exists ? btn('postrep-remove', 'Delete post', 'btn-danger') : '') +
+        (p.exists && !p.authorBlocked ? btn('postrep-removeblock', 'Delete and block author', 'btn-danger') : '') +
+        (p.authorBlocked ? btn('postrep-unblock', 'Unblock author') : btn('postrep-block', 'Block author')) +
+      '</div></div>';
+  }
+  VIEWS.reports = function (seq) {
+    call('GET', '/api/admin/post-reports').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      var blocked = r.data.blocked.map(function (b) {
+        return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><div class="min-w-0">' + who({ handle: b.handle, name: '', email: b.email }) + '<div class="text-xs text-white/45">' + esc(when(b.createdAt)) + (b.reason ? ' · ' + esc(b.reason) : '') + '</div></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="postrep-unblock" data-user="' + esc(b.userId) + '">Unblock</button></div>';
+      }).join('');
+      show(seq, title('Reports', 'Posts of the feed that people reported. The author is told in Activity when a post is deleted or posting is switched off, with the reason you give.') +
+        '<div class="mb-4 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.posts.length) + '</div>' +
+        '<div class="space-y-3">' + (r.data.posts.map(reportedCard).join('') || empty('No reports.')) + '</div>' +
+        '<div class="mt-6">' + card('Blocked from posting', blocked || empty('Nobody is blocked.')) + '</div>');
+    });
+  };
+  function putPostReport(body, okText) {
+    call('PUT', '/api/admin/post-reports', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); route(); });
+  }
+  /** Asks for the reason (the author reads it) before deleting or blocking. */
+  function askReason(text, actLabel, body, okText) {
+    openModal('<h3 class="text-lg font-semibold">Are you sure?</h3><p class="mt-2 text-sm text-white/65">' + esc(text) + '</p>' +
+      '<div class="mt-4">' + field('repReason', 'Reason (the author will see it, optional)', '', { attrs: 'maxlength="300"' }) + '</div>' +
+      '<div class="mt-6 flex justify-end gap-2"><button class="btn btn-ghost" type="button" data-act="modal-close">Cancel</button><button id="confirmYes" class="btn btn-danger" type="button">' + esc(actLabel) + '</button></div>');
+    $('confirmYes').addEventListener('click', function () { body.reason = $('repReason').value.trim(); closeModal(); putPostReport(body, okText); });
+  }
+  function postReportAction(a, el) {
+    var postId = el.dataset.id, userId = el.dataset.user;
+    if (a === 'postrep-dismiss') putPostReport({ action: 'dismiss', postId: postId }, 'Reports dismissed.');
+    else if (a === 'postrep-remove') askReason('The post is deleted from the feed and the author’s page. This cannot be undone.', 'Delete post', { action: 'remove', postId: postId }, 'Post deleted.');
+    else if (a === 'postrep-removeblock') askReason('The post is deleted and the author can no longer post to the Vane feed.', 'Delete and block', { action: 'remove', postId: postId, block: true }, 'Post deleted, author blocked.');
+    else if (a === 'postrep-block') askReason('The author can no longer post to the Vane feed. Their other networks keep working.', 'Block author', { action: 'block', userId: userId }, 'Author blocked.');
+    else if (a === 'postrep-unblock') putPostReport({ action: 'unblock', userId: userId }, 'Author unblocked.');
+  }
+
   // ── Chats: reports from the chat between profiles. Only reported chats are ever shown here, with their last messages.
   var CH_REASON = { spam: 'Spam or ads', abuse: 'Insults or threats', sexual: 'Sexual content', other: 'Something else' };
   VIEWS.chats = function (seq) {
@@ -1528,7 +1583,8 @@
     var el = e.target.closest('[data-act]');
     if (!el) { if (e.target.id === 'drawerBackdrop') closeDrawer(); if (e.target.id === 'modalBackdrop') closeModal(); return; }
     var a = el.dataset.act;
-    if (a === 'range') { S.days = Number(el.dataset.days); route(); }
+    if (a.indexOf('postrep-') === 0) postReportAction(a, el);
+    else if (a === 'range') { S.days = Number(el.dataset.days); route(); }
     else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }

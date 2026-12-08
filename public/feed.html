@@ -21,7 +21,7 @@
       --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.34,1.56,.64,1);
       --glass: rgba(12,14,20,.72);
     }
-    *{box-sizing:border-box}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}   /* no blue flash over a post or a link when it is tapped on a phone */
     html{color-scheme:dark;-webkit-text-size-adjust:100%}
     html.lock,html.lock body{overflow:hidden}
     body{margin:0;min-height:100vh;background:var(--bg);color:var(--tx);font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
@@ -323,10 +323,19 @@
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
       .post.pre{opacity:1}.pic{opacity:1;transform:none}
     }
+    /* the report dialog */
+    .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
+    .rdlg::backdrop{background:rgba(0,0,0,.66);backdrop-filter:blur(4px)}
+    .rdlg h3{margin:0;font-size:1.05rem}.rdlg p{margin:.35rem 0 .7rem;color:var(--mut);font-size:.8125rem}
+    .rdlg label{display:flex;gap:.55rem;align-items:center;padding:.32rem 0;font-size:.9rem;cursor:pointer}
+    .rdlg textarea{box-sizing:border-box;width:100%;margin-top:.5rem;padding:.6rem .75rem;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(0,0,0,.35);color:var(--tx);font:inherit;font-size:.875rem;resize:vertical}
+    .rrow{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
+    .rrow button{border:0;border-radius:999px;padding:.55rem 1rem;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+    .rcancel{background:rgba(255,255,255,.08);color:var(--tx)}.rsend{background:#fff;color:#010101}.rsend:disabled{opacity:.45;cursor:default}
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12H5.5"/><path d="M11.5 5.8 5.3 12l6.2 6.2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4C6.1 16.5 2.9 13.2 2.9 9.4 2.9 6.7 4.9 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.9 1.2-1.9 2.8-2.9 4.7-2.9 2.4 0 4.4 1.9 4.4 4.6 0 3.8-3.2 7.1-9.1 11z"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path d="M6.2 4.6h11.6a3.2 3.2 0 0 1 3.2 3.2v6.4a3.2 3.2 0 0 1-3.2 3.2h-5.1l-4.4 3.4c-.5.4-1.2 0-1.2-.6v-2.8h-.9A3.2 3.2 0 0 1 3 14.2V7.8a3.2 3.2 0 0 1 3.2-3.2z"/></symbol><symbol id="i-repost" viewBox="0 0 24 24"><path d="M4.8 11.2V9.8A3.8 3.8 0 0 1 8.6 6H19.2"/><path d="M16.2 2.9 19.3 6l-3.1 3.1"/><path d="M19.2 12.8v1.4A3.8 3.8 0 0 1 15.4 18H4.8"/><path d="M7.8 21.1 4.7 18l3.1-3.1"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.8V3.6"/><path d="M7.6 7.8 12 3.4l4.4 4.4"/><path d="M5.2 12.6v5.2a2.2 2.2 0 0 0 2.2 2.2h9.2a2.2 2.2 0 0 0 2.2-2.2v-5.2"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M20.4 3.6 10.6 13.4"/><path d="M20.4 3.6 14.1 20.3l-3.5-6.9-6.9-3.5z"/></symbol><symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.6 6 4.4 11.2l5.2 5.2"/><path d="M4.8 11.2h9.1a5.7 5.7 0 0 1 5.7 5.7V19"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.2 9.4l5.8 5.8 5.8-5.8"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.4V4.8"/><path d="M5.8 10.8 12 4.6l6.2 6.2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></symbol><symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m20.2 20.2-4.7-4.7"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.6 4.2 7.8 19.8"/><path d="M16.2 4.2l-1.8 15.6"/><path d="M4.8 9.2h14.8"/><path d="M4.4 14.8h14.8"/></symbol><symbol id="i-go" viewBox="0 0 24 24"><path d="M5.2 12h13.6"/><path d="m13 6.2 5.8 5.8-5.8 5.8"/></symbol><symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2.4l2.6 2 3.3-.3 1 3.1 2.8 1.8-1.1 3.1 1.1 3.1-2.8 1.8-1 3.1-3.3-.3-2.6 2-2.6-2-3.3.3-1-3.1-2.8-1.8 1.1-3.1-1.1-3.1 2.8-1.8 1-3.1 3.3.3z"/></symbol></defs></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12H5.5"/><path d="M11.5 5.8 5.3 12l6.2 6.2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4C6.1 16.5 2.9 13.2 2.9 9.4 2.9 6.7 4.9 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.9 1.2-1.9 2.8-2.9 4.7-2.9 2.4 0 4.4 1.9 4.4 4.6 0 3.8-3.2 7.1-9.1 11z"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path d="M6.2 4.6h11.6a3.2 3.2 0 0 1 3.2 3.2v6.4a3.2 3.2 0 0 1-3.2 3.2h-5.1l-4.4 3.4c-.5.4-1.2 0-1.2-.6v-2.8h-.9A3.2 3.2 0 0 1 3 14.2V7.8a3.2 3.2 0 0 1 3.2-3.2z"/></symbol><symbol id="i-repost" viewBox="0 0 24 24"><path d="M4.8 11.2V9.8A3.8 3.8 0 0 1 8.6 6H19.2"/><path d="M16.2 2.9 19.3 6l-3.1 3.1"/><path d="M19.2 12.8v1.4A3.8 3.8 0 0 1 15.4 18H4.8"/><path d="M7.8 21.1 4.7 18l3.1-3.1"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.4 21V4.2"/><path d="M5.4 4.8c4.4-2.2 8.4 2.2 13.2 0v9c-4.8 2.2-8.8-2.2-13.2 0"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.8V3.6"/><path d="M7.6 7.8 12 3.4l4.4 4.4"/><path d="M5.2 12.6v5.2a2.2 2.2 0 0 0 2.2 2.2h9.2a2.2 2.2 0 0 0 2.2-2.2v-5.2"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M20.4 3.6 10.6 13.4"/><path d="M20.4 3.6 14.1 20.3l-3.5-6.9-6.9-3.5z"/></symbol><symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.6 6 4.4 11.2l5.2 5.2"/><path d="M4.8 11.2h9.1a5.7 5.7 0 0 1 5.7 5.7V19"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.2 9.4l5.8 5.8 5.8-5.8"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.4V4.8"/><path d="M5.8 10.8 12 4.6l6.2 6.2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></symbol><symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m20.2 20.2-4.7-4.7"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.6 4.2 7.8 19.8"/><path d="M16.2 4.2l-1.8 15.6"/><path d="M4.8 9.2h14.8"/><path d="M4.4 14.8h14.8"/></symbol><symbol id="i-go" viewBox="0 0 24 24"><path d="M5.2 12h13.6"/><path d="m13 6.2 5.8 5.8-5.8 5.8"/></symbol><symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2.4l2.6 2 3.3-.3 1 3.1 2.8 1.8-1.1 3.1 1.1 3.1-2.8 1.8-1 3.1-3.3-.3-2.6 2-2.6-2-3.3.3-1-3.1-2.8-1.8 1.1-3.1-1.1-3.1 2.8-1.8 1-3.1 3.3.3z"/></symbol></defs></svg>
   <div class="bg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i></div>
 
   <div class="shell" id="shell">
@@ -376,6 +385,6 @@
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=9d6ca992f8"></script>
+  <script src="/assets/feed.js?v=9cb383d8c3"></script>
 </body>
 </html>

@@ -41,6 +41,7 @@ import { enqueueWebhookEvent } from '../../functions/api/lib/webhooks';
 import { pausedNetworks } from '../../functions/api/lib/networks';
 import { refundIdleOverage } from '../../functions/api/lib/overagerefund';
 import { paidUsersSql } from '../../functions/api/lib/paidsql';
+import { BLOCKED_MESSAGE, feedBlocked } from '../../functions/api/lib/postmoderation';
 
 export const BATCH_SIZE = 20;               // per run and lane: keeps us inside Workers' subrequest limits
 export const PRIORITY_BATCH_SIZE = 40;      // the priority lane is for paid accounts only, so it can afford a bigger batch
@@ -236,7 +237,11 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     if (ch.type === 'discord') return deliverDiscord(post, ch);
     if (ch.type === 'devto') return deliverDevto(post, ch);
     // A post on the author's own public profile: the row itself is the post, nothing leaves Vane, so it is simply marked sent.
-    if (ch.type === 'vane') return finish(post, 'sent', null, { externalId: post.id, network: 'Vane' });
+    // Unless moderation blocked the author after the post was scheduled (lib/postmoderation.ts).
+    if (ch.type === 'vane') {
+      if (await feedBlocked(env, post.user_id)) return finish(post, 'failed', BLOCKED_MESSAGE);
+      return finish(post, 'sent', null, { externalId: post.id, network: 'Vane' });
+    }
     if (ch.type === 'slack') return deliverSlack(post, ch);
     if (ch.type === 'hashnode') return deliverHashnode(post, ch);
     if (ch.type === 'webhook') return deliverWebhook(post, ch);

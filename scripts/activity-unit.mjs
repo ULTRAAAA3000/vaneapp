@@ -243,7 +243,7 @@ console.log('\nNew, and the number on the chat button');
   const lst = await call(env, list.onRequestGet, { path: '/api/messages' });
   check('the chat list carries the pinned row: its number and the latest entry', lst.data.activity.enabled === true && lst.data.activity.unread === 2 && lst.data.activity.latest.handle === 'cleo' && lst.data.activity.latest.kind === 'like', JSON.stringify(lst.data.activity));
   check('the list total counts it too', lst.data.unread.total === 2);
-  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0, comment: 0, repost: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
+  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0, comment: 0, repost: 0, moderation: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
   const g = await getFeed(env);
   check('the feed tells when it was last opened (never: 0), so the page can mark what is new', g.data.seenAt === 0);
   const s = await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
