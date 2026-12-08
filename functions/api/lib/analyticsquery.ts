@@ -90,23 +90,29 @@ export async function queryPosts(env: Env, f: Filter, sort: Sort, limit: number,
   return { total: total?.n ?? 0, items: results };
 }
 
-export interface Totals { posts: number; views: number; likes: number; replies: number; reposts: number }
+/** `vane_*`: the part of the figures that comes from the user's own Vane profile (it is included in the totals, not added to them). */
+export interface VaneShare { vane_posts: number; vane_likes: number; vane_replies: number; vane_reposts: number }
+export interface Totals extends VaneShare { posts: number; views: number; likes: number; replies: number; reposts: number }
+
+const ON_VANE = (expr: string): string => `COALESCE(SUM(CASE WHEN c.type = '${VANE}' THEN ${expr} ELSE 0 END), 0)`;
+const VANE_COLS = `${ON_VANE('1')} vane_posts, ${ON_VANE(LIKES)} vane_likes, ${ON_VANE(REPLIES)} vane_replies, ${ON_VANE(REPOSTS)} vane_reposts`;
+export const NO_VANE: VaneShare = { vane_posts: 0, vane_likes: 0, vane_replies: 0, vane_reposts: 0 };
 
 export async function queryTotals(env: Env, f: Filter): Promise<Totals> {
   const w = where(f);
   const r = await env.DB
-    .prepare(`SELECT COUNT(*) posts, COALESCE(SUM(m.views),0) views, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts ${FROM} WHERE ${w.sql}`)
+    .prepare(`SELECT COUNT(*) posts, COALESCE(SUM(m.views),0) views, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts, ${VANE_COLS} ${FROM} WHERE ${w.sql}`)
     .bind(...w.args)
     .first<Totals>();
-  return r ?? { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0 };
+  return r ?? { posts: 0, views: 0, likes: 0, replies: 0, reposts: 0, ...NO_VANE };
 }
 
-export async function queryDaily(env: Env, f: Filter): Promise<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number }[]> {
+export async function queryDaily(env: Env, f: Filter): Promise<({ day: string; posts: number; likes: number; replies: number; reposts: number; views: number } & VaneShare)[]> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT date(p.sent_at, 'unixepoch') day, COUNT(*) posts, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts, COALESCE(SUM(m.views),0) views ${FROM} WHERE ${w.sql} GROUP BY day ORDER BY day`)
+    .prepare(`SELECT date(p.sent_at, 'unixepoch') day, COUNT(*) posts, COALESCE(SUM(${LIKES}),0) likes, COALESCE(SUM(${REPLIES}),0) replies, COALESCE(SUM(${REPOSTS}),0) reposts, COALESCE(SUM(m.views),0) views, ${VANE_COLS} ${FROM} WHERE ${w.sql} GROUP BY day ORDER BY day`)
     .bind(...w.args)
-    .all<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number }>();
+    .all<{ day: string; posts: number; likes: number; replies: number; reposts: number; views: number } & VaneShare>();
   return results;
 }
 
