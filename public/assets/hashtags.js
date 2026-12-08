@@ -6,6 +6,9 @@
  *   addresses are never searched; the first 10 different tags of a post count; #Vane and #vane are one tag.
  * Pure functions plus two ways to put a post's text on the page: fill() builds nodes (no HTML to escape), html() returns a string with the
  * text escaped by the caller's escape function.
+ * Addresses in a post are links too: https only (like the public profile page, lib/publicprofile.ts linkifyPost), opened in a new tab so the
+ * feed stays where it is, marked as user content (`ugc nofollow`) and never given the page as the referrer's opener (`noopener`). The
+ * punctuation that closes a sentence ("see https://a.com/x.") stays outside the link. http:// and any other scheme stay plain text.
  */
 (function () {
   'use strict';
@@ -86,19 +89,45 @@
     return a;
   }
 
-  /** Puts the text into `el` as text and links (nothing is parsed as HTML). */
+  var EXTERNAL_REL = 'noopener noreferrer ugc nofollow';
+
+  /** An address piece as { href, text, rest }: the link, what it shows, and the closing punctuation that stays outside it. null: not a link (not https). */
+  function link(piece) {
+    var m = /^(.*?)([.,;:!?)\]]*)$/.exec(piece), href = null;
+    try { var u = new URL(m[1]); if (u.protocol === 'https:') href = u.toString(); } catch (e) { /* not a link */ }
+    return href ? { href: href, text: m[1], rest: m[2] } : null;
+  }
+
+  function external(l) {
+    var a = document.createElement('a');
+    a.href = l.href;
+    a.target = '_blank';
+    a.rel = EXTERNAL_REL;
+    a.textContent = l.text;
+    return a;
+  }
+
+  /** Puts the text into `el` as text and links (nothing is parsed as HTML): #tags open their page, https addresses open in a new tab. */
   function fill(el, text, cls) {
     el.textContent = '';
-    tokenize(text).forEach(function (t) { el.appendChild(t.kind === 'tag' ? anchor(t, cls) : document.createTextNode(t.text)); });
+    tokenize(text).forEach(function (t) {
+      var l = t.kind === 'url' ? link(t.text) : null;
+      if (l) {
+        el.appendChild(external(l));
+        if (l.rest) el.appendChild(document.createTextNode(l.rest));
+      } else el.appendChild(t.kind === 'tag' ? anchor(t, cls) : document.createTextNode(t.text));
+    });
     return el;
   }
 
-  /** The text as an HTML string: every piece goes through `esc`, tags become links. */
+  /** The text as an HTML string: every piece goes through `esc`, tags and https addresses become links (the same markup as lib/publicprofile.ts). */
   function html(text, esc, cls) {
     return tokenize(text).map(function (t) {
-      return t.kind === 'tag' ? '<a class="' + (cls || 'tag') + '" href="' + esc(url(t.tag)) + '" rel="ugc">' + esc(t.text) + '</a>' : esc(t.text);
+      if (t.kind === 'tag') return '<a class="' + (cls || 'tag') + '" href="' + esc(url(t.tag)) + '" rel="ugc">' + esc(t.text) + '</a>';
+      var l = t.kind === 'url' ? link(t.text) : null;
+      return l ? '<a href="' + esc(l.href) + '" target="_blank" rel="' + EXTERNAL_REL + '">' + esc(l.text) + '</a>' + esc(l.rest) : esc(t.text);
     }).join('');
   }
 
-  Vane.hashtags = { MAX_TAGS: MAX_TAGS, MAX_LEN: MAX_LEN, normalize: normalize, tokenize: tokenize, tags: tags, url: url, fill: fill, html: html };
+  Vane.hashtags = { MAX_TAGS: MAX_TAGS, MAX_LEN: MAX_LEN, normalize: normalize, tokenize: tokenize, tags: tags, url: url, link: link, fill: fill, html: html };
 })();
