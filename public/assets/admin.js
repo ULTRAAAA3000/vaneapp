@@ -1097,7 +1097,7 @@
   function openAiPrice(el) {
     var d = el.dataset, adding = !d.model;
     openModal('<form id="aiPriceForm"><h3 class="text-lg font-semibold">' + (adding ? 'Add a model price' : 'Price of ' + esc(d.model)) + '</h3>' +
-      '<div class="mt-5 grid gap-4 sm:grid-cols-2">' + field('apModel', 'Model id', d.model, { ph: '@cf/meta/llama-3.1-8b-instruct', cls: 'sm:col-span-2', attrs: adding ? '' : 'disabled' }) +
+      '<div class="mt-5 grid gap-4 sm:grid-cols-2">' + field('apModel', 'Model id', d.model, { ph: '@cf/google/gemma-4-26b-a4b-it', cls: 'sm:col-span-2', attrs: adding ? '' : 'disabled' }) +
       field('apIn', '$ per 1M input tokens', d.i, { type: 'number', attrs: 'min="0" step="0.001"' }) + field('apOut', '$ per 1M output tokens', d.o, { type: 'number', attrs: 'min="0" step="0.001"' }) +
       field('apNIn', 'Neurons per 1M input tokens', d.ni, { type: 'number', attrs: 'min="0" step="1"' }) + field('apNOut', 'Neurons per 1M output tokens', d.no, { type: 'number', attrs: 'min="0" step="1"' }) + '</div>' +
       '<p class="mt-3 text-xs text-white/40">Applies to calls made from now on; the cost of earlier calls is not rewritten.</p>' +
