@@ -2,7 +2,7 @@
  * Vane Feed (feed.vaneapp.dev): the newest public posts of every live profile, one stream, newest first.
  *
  * Opening a post (a click on its card, or on its reply button):
- *   - wide screen: the post opens in a pane on the LEFT and the feed moves to the right, so you read the replies and keep scrolling the feed;
+ *   - wide screen: the post opens in a pane on the RIGHT and the feed stays on the left, so you read the replies and keep scrolling the feed;
  *   - phone: the post is a page that slides in (swipe from the left edge or the browser's Back closes it) with the replies below it
  *     and the composer pinned at the bottom.
  * The open post is in the address (#post-<id>), so it can be shared, reloaded and closed with Back.

@@ -198,12 +198,12 @@
     .totop.show{opacity:1;transform:none;pointer-events:auto}.totop:hover .i{transform:translateY(-3px)}
     html.has-open .totop{display:none}
 
-    /* ───────── wide screens: the pane opens on the left, the feed moves to the right ───────── */
+    /* ───────── wide screens: the feed stays on the left, the pane opens on the right ───────── */
     @media(min-width:1000px){
       .shell{padding:0 24px}
-      .detail{display:block;position:sticky;top:0;height:100vh;flex:0 0 0;min-width:0;margin-right:0;overflow:hidden;opacity:0;transform:translateX(-28px);pointer-events:none;
+      .detail{display:block;order:2;position:sticky;top:0;height:100vh;flex:0 0 0;min-width:0;margin-left:0;overflow:hidden;opacity:0;transform:translateX(28px);pointer-events:none;
         transition:flex-basis .6s var(--ease),margin .6s var(--ease),opacity .4s ease,transform .6s var(--ease)}
-      .shell.has-detail .detail{flex-basis:min(600px,46vw);margin-right:22px;opacity:1;transform:none;pointer-events:auto}
+      .shell.has-detail .detail{flex-basis:min(600px,46vw);margin-left:22px;opacity:1;transform:none;pointer-events:auto}
       .dwrap{width:min(600px,46vw);height:calc(100vh - 24px);margin-top:12px;border:1px solid var(--line2);border-radius:28px;overflow:hidden;box-shadow:0 30px 80px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.06)}
       .shell.has-detail .col{flex-basis:520px}
       .totop{right:22px}
@@ -290,6 +290,6 @@
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
   <script src="/assets/hashtags.js?v=6a7c479f40"></script>
-  <script src="/assets/feed.js?v=39e6d9cf58"></script>
+  <script src="/assets/feed.js?v=195f1d40f0"></script>
 </body>
 </html>
