@@ -9,6 +9,7 @@ import { textProblem } from './moderation';
 import { type AuthorCard, similarByTopics } from './authors';
 import { normalizeLinkInput, platformOf } from './profilelinks';
 import { getPromo, withHiddenFilter } from './profilepromo';
+import { withSearchFilter } from './profilesearch';
 import { isMissingTable } from './socials';
 
 export const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
@@ -115,7 +116,7 @@ export async function isPublishable(env: Env, row: Pick<ProfileRow, 'enabled' | 
 }
 
 /** The plain list: other live profiles that share at least one network with this author, newest first. Works before the Authors tables exist. */
-async function similarByNetwork(env: Env, userId: string, types: string[], limit: number): Promise<AuthorCard[]> {
+async function similarByNetwork(env: Env, userId: string, types: string[], limit: number, searchFilter = ''): Promise<AuthorCard[]> {
   if (!types.length) return [];
   // the join itself requires a matching active channel to exist, so every row is already publishable on that count
   const placeholders = types.map((_, i) => `?${i + 3}`).join(', ');
@@ -123,7 +124,7 @@ async function similarByNetwork(env: Env, userId: string, types: string[], limit
     .prepare(
       `SELECT DISTINCT p.handle, p.name, p.avatar_key, p.created_at
          FROM profiles p JOIN channels c ON c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane'
-        WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders}) ${hidden}
+        WHERE p.enabled = 1 AND p.user_id != ?1 AND c.type IN (${placeholders}) ${hidden} ${searchFilter}
         ORDER BY p.created_at DESC LIMIT ?2`,
     )
     .bind(userId, limit, ...types)
@@ -138,12 +139,15 @@ async function similarByNetwork(env: Env, userId: string, types: string[], limit
 export async function similarAuthors(env: Env, userId: string, limit = 6): Promise<AuthorCard[]> {
   const mine = await env.DB.prepare('SELECT DISTINCT type FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\'').bind(userId).all<{ type: string }>();
   const types = mine.results.map((r) => r.type);
-  try {
-    return await similarByTopics(env, userId, types, limit);
-  } catch (err) {
-    if (!isMissingTable(err)) throw err;
-    return similarByNetwork(env, userId, types, limit);
-  }
+  // Authors who switched off "show my page in search engines" are left out: these cards are plain HTML on pages a crawler reads.
+  return withSearchFilter(async (search) => {
+    try {
+      return await similarByTopics(env, userId, types, limit, search);
+    } catch (err) {
+      if (!isMissingTable(err)) throw err;
+      return similarByNetwork(env, userId, types, limit, search);
+    }
+  });
 }
 
 

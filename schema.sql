@@ -1392,11 +1392,14 @@ CREATE TABLE IF NOT EXISTS profile_post_likes (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_post_likes_user ON profile_post_likes(user_id, created_at DESC);
 
--- Whether the "Liked" and "Reposted" tabs of a profile are public. No row = both public; the owner always sees their own.
+-- What a profile shows and who may find it: whether the "Liked" and "Reposted" tabs are public, and whether search engines may list the page
+-- (show_in_search, migrations/0018-profile-search.sql; 0 = the page says noindex and is left out of the sitemap).
+-- No row = all public and searchable; the owner always sees their own.
 CREATE TABLE IF NOT EXISTS profile_feed_prefs (
   user_id        TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   show_liked     INTEGER NOT NULL DEFAULT 1 CHECK (show_liked IN (0, 1)),
   show_reposted  INTEGER NOT NULL DEFAULT 1 CHECK (show_reposted IN (0, 1)),
+  show_in_search INTEGER NOT NULL DEFAULT 1 CHECK (show_in_search IN (0, 1)),
   updated_at     INTEGER NOT NULL DEFAULT (unixepoch())
 );
 

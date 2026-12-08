@@ -180,6 +180,7 @@
     $('eBio').value = p.bio || '';
     $('eShowLiked').checked = p.showLiked !== false;
     $('eShowReposted').checked = p.showReposted !== false;
+    $('eShowInSearch').checked = p.showInSearch !== false;
     $('eEnabled').checked = p.handle ? !!p.enabled : true;   // a first-time profile starts as public: the page still waits for a channel
     renderLinks(); paintPics(); counters(); checkHandle();
     $('editOv').classList.add('open');
@@ -236,6 +237,7 @@
       enabled: $('eEnabled').checked,
       showLiked: $('eShowLiked').checked,
       showReposted: $('eShowReposted').checked,
+      showInSearch: $('eShowInSearch').checked,
     });
     btn.disabled = false; btn.textContent = 'Save';
     if (!r.ok) { Vane.toast('err', r.error || 'Could not save the profile.'); return; }

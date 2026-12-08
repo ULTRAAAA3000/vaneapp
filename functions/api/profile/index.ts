@@ -5,6 +5,7 @@
  *                      While the profile is live the account also has a 'vane' channel, so a post can be published to the profile (lib/profileposts.ts).
  *                      `showLiked` (boolean) makes the Liked tab public (default) or private.
  *                      `showReposted` (boolean) makes the Reposted tab public (default) or private.
+ *                      `showInSearch` (boolean) lets search engines list the page (default) or asks them not to (lib/profilesearch.ts).
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -13,6 +14,7 @@ import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../l
 import { ROOT_DOMAIN, siteOf } from '../lib/hosts';
 import { platformCatalog, platformOf, suggestLinks } from '../lib/profilelinks';
 import { setShowLiked, setShowReposted, showLiked, showReposted, syncProfileChannel } from '../lib/profileposts';
+import { setShowInSearch, showInSearch } from '../lib/profilesearch';
 import {
   bioProblem, connectedNetworks, getOwnProfile, handleProblem, handleTaken, hasConnectedChannel, normalizeHandle, ownedImageKey, parseLinks, type ProfileRow,
 } from '../lib/profiles';
@@ -40,6 +42,7 @@ function view(row: ProfileRow | null, request: Request) {
     enabled: row?.enabled === 1,
     showLiked: true,
     showReposted: true,
+    showInSearch: true,
     publicUrl: row?.enabled === 1 ? `${site}/@${row.handle}` : null,
   };
 }
@@ -50,7 +53,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const row = await getOwnProfile(env, auth.userId);
   const hasChannel = await hasConnectedChannel(env, auth.userId);
   const channels = await env.DB.prepare('SELECT type, name FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\' ORDER BY created_at').bind(auth.userId).all<{ type: string; name: string }>();
-  const profile = { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId) };
+  const profile = { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId), showInSearch: await showInSearch(env, auth.userId) };
   return json({
     ok: true, profile, hasChannel, networks: await connectedNetworks(env, auth.userId),
     platforms: platformCatalog(), suggestions: suggestLinks(channels.results),
@@ -88,6 +91,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   // for one ("Waiting for a channel" on /profile). Saving 0 here instead lost the choice silently: the switch came back off after Save.
   const enabled = b.enabled === true;
 
+  // First, before anything is saved: a switch that cannot be stored must not look as if it were, and "keep me out of search" is that kind.
+  if (typeof b.showInSearch === 'boolean' && !(await setShowInSearch(env, auth.userId, b.showInSearch))) return fail(503, 'The search switch needs one database update first (npm run db:migrate:profile-search). Nothing was saved.');
   await env.DB
     .prepare(
       `INSERT INTO profiles (user_id, handle, name, bio, avatar_key, background_key, links, enabled, updated_at)
@@ -105,7 +110,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const row = await getOwnProfile(env, auth.userId);
   return json({
     ok: true,
-    profile: { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId) },
+    profile: { ...view(row, request), showLiked: await showLiked(env, auth.userId), showReposted: await showReposted(env, auth.userId), showInSearch: await showInSearch(env, auth.userId) },
     hasChannel: await hasConnectedChannel(env, auth.userId),
   });
 };
