@@ -789,7 +789,7 @@
     sug.setAttribute('aria-busy', 'true');
     openPanel();
   }
-  function show(typed, d, failed) {
+  function showFound(typed, d, failed) {
     sug.removeAttribute('aria-busy');
     sug.textContent = ''; rows = [];
     qShown = typed;
@@ -828,8 +828,8 @@
       if (r.ok && r.data) {
         if (Object.keys(SC).length > 40) SC = {};
         SC[typed] = { authors: r.data.authors || [], tags: r.data.tags || [] };
-        show(typed, SC[typed]);
-      } else show(typed, { authors: [], tags: [] }, r.status === 429 ? 'Too many searches' : 'Search is not available right now');
+        showFound(typed, SC[typed]);
+      } else showFound(typed, { authors: [], tags: [] }, r.status === 429 ? 'Too many searches' : 'Search is not available right now');
     });
     return pending;
   }
@@ -840,7 +840,7 @@
     sfield.classList.toggle('has', qin.value.length > 0);
     qClear.hidden = !qin.value.length;
     if (!typed) { seq++; pending = null; closePanel(); return; }
-    if (SC[typed]) { seq++; pending = null; show(typed, SC[typed]); return; }
+    if (SC[typed]) { seq++; pending = null; showFound(typed, SC[typed]); return; }
     if (!rows.length) skeleton();   // nothing on screen yet: placeholders instead of an empty box (the rows on screen stay until the new answer replaces them)
     timer = setTimeout(function () { timer = 0; ask(typed); }, 140);
   }
