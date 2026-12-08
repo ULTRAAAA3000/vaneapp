@@ -22,9 +22,10 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as postRoute from '${root}/functions/api/analytics/post.ts';`,
   `export * as exportRoute from '${root}/functions/api/analytics/export.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
+  `export * as data from '${root}/functions/api/lib/analyticsdata.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { act, query, overview, insights, activity, postRoute, exportRoute, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { act, query, overview, insights, activity, postRoute, exportRoute, session, data } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -337,6 +338,72 @@ console.log('\nThe Vane profile as a channel');
   check('without the Vane channel the share is zero', (await act.activityTotals(env, { ...af, channels: [TG] })).vane === 0);
   const res = await call(env, activity.onRequestGet, { path: '/api/analytics/activity?days=30' });
   check('the Activity endpoint returns the Vane share (totals, previous period, each day)', res.data.totals.vane === 2 && res.data.prev.vane === 0 && res.data.daily.every((r) => typeof r.vane === 'number'), JSON.stringify(res.data.totals));
+}
+
+console.log('\nThe Vane profile in every tab');
+{
+  const VN = '55555555-5555-4555-8555-555555555555';
+  const dayOf = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const { db, env } = make({ pro: true });
+  db.exec(`INSERT INTO channels (id, user_id, type, name, credentials) VALUES ('${VN}', 'u1', 'vane', '@me', '')`);
+  db.exec(`INSERT INTO users (id, email, timezone) VALUES ('u3', 'c@example.com', 'UTC'), ('u4', 'd@example.com', 'UTC')`);
+  const like = (post, user, at) => db.prepare(`INSERT INTO profile_post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)`).run(post, user, at);
+  const repost = (post, user, at) => db.prepare(`INSERT INTO profile_post_reposts (post_id, user_id, created_at) VALUES (?, ?, ?)`).run(post, user, at);
+  const comment = (post, user, at) => db.prepare(`INSERT INTO profile_post_comments (id, post_id, user_id, body, created_at) VALUES (?, ?, ?, 'hi', ?)`).run(uuid(), post, user, at);
+
+  // 4 posts old enough to count (3 of them in the same weekday and 3-hour slot) and one that is 10 minutes old
+  const p10 = put(db, { ch: VN, at: ago(10) });
+  const p7 = put(db, { ch: VN, at: ago(7) }), p14 = put(db, { ch: VN, at: ago(14) }), p21 = put(db, { ch: VN, at: ago(21) });
+  const fresh = put(db, { ch: VN, at: NOW - 600 });
+  like(p7, 'u2', ago(7) + 60); like(p7, 'u3', ago(7) + 90); like(p14, 'u2', ago(14) + 60); like(fresh, 'u2', NOW - 300);
+
+  // followers: three people, one 10 days ago and two 3 days ago
+  const follow = (who, at) => db.prepare(`INSERT INTO profile_follows (follower_id, followee_id, created_at) VALUES (?, 'u1', ?)`).run(who, at);
+  follow('u2', ago(10)); follow('u3', ago(3)); follow('u4', ago(3));
+  const list = await query.listChannels(env, 'u1', dayOf(ago(5)));
+  const v = list.find((c) => c.type === 'vane');
+  check('the profile counts followers: 3 now, 1 at the start of a 5-day window', !!v && v.followers === true && v.now === 3 && v.first === 1, JSON.stringify(v));
+  const series = (await data.followerSeries(env, 'u1', dayOf(ago(12)))).filter((p) => p.channel_id === VN);
+  const at = (d) => series.find((p) => p.day === dayOf(ago(d)))?.followers;
+  check('its history is rebuilt day by day from the dates of the follows', series.length >= 12 && at(12) === 0 && at(10) === 1 && at(4) === 1 && at(3) === 3 && series[series.length - 1].followers === 3, JSON.stringify(series.map((p) => p.followers)));
+  check('the history never goes down', series.every((p, i) => i === 0 || p.followers >= series[i - 1].followers));
+  const csv = await data.followerRows(env, 'u1', dayOf(ago(12)), [VN]);
+  check('the followers CSV has the profile, with its name', csv.length === series.length && csv.every((r) => r.type === 'vane' && r.name === '@me'));
+  check('the weekly summary lists the profile like the other networks', (await data.followerSummary(env, 'u1', dayOf(ago(5)))).some((r) => r.type === 'vane' && r.now === 3 && r.first === 1));
+  
+  // best times and formats: the posts that are at least an hour old, counted by their live reactions
+  const f = { userId: 'u1', since: ago(60), channels: [VN], q: '' };
+  const bt = await query.queryBestTimes(env, f, 'UTC');
+  const nTotal = bt.grid.reduce((a, row) => a + row.reduce((b, c) => b + c.n, 0), 0);
+  check('Best times reads the profile: 4 posts counted, the one that is 10 minutes old is not', nTotal === 4, String(nTotal));
+  check('the weekday slot with 3 posts is the best one, with their average reactions', bt.top.length === 1 && bt.top[0].n === 3 && bt.top[0].avg === 1, JSON.stringify(bt.top));
+  const fm = await query.queryFormats(env, f);
+  check('Formats reads the profile too (4 posts)', fm.n === 4 && fm.groups.length > 0, JSON.stringify(fm.n));
+
+  // compare: the profile is a row of its own
+  const cmp = await query.queryCompare(env, f);
+  check('Compare has the profile: 5 posts and 4 reactions (a fresh post counts here, with its live number)', cmp.length === 1 && cmp[0].type === 'vane' && cmp[0].posts === 5 && cmp[0].reactions === 4, JSON.stringify(cmp));
+
+  // growth of one post, read back from the dates of its reactions
+  like(p10, 'u2', ago(10) + 600); like(p10, 'u3', ago(10) + 7200); comment(p10, 'u4', ago(10) + 3 * DAY); repost(p10, 'u2', ago(10) + 8 * DAY); like(p10, 'u1', ago(10) + 60);
+  const gr = await call(env, postRoute.onRequestGet, { path: `/api/analytics/post?id=${p10}` });
+  const st = gr.data.stages;
+  check('growth: stages 1 to 3 have passed for a 10-day-old post, stage 4 (30 days) has not', gr.status === 200 && st.length === 3 && st.map((x) => x.stage).join() === '1,2,3', JSON.stringify(st));
+  check('growth: reactions are counted up to each stage (the author’s own like is left out)', st[0].likes === 1 && st[1].likes === 2 && st[2].likes === 2 && st[2].replies === 1 && st[2].reposts === 0 && st[2].views === null, JSON.stringify(st));
+
+  // the numbers about the profile itself, in the Overview
+  db.prepare(`INSERT INTO profile_visits (profile_user_id, visitor_id, first_at, last_at, visits) VALUES ('u1', 'u2', ?, ?, 3), ('u1', 'u3', ?, ?, 1), ('u1', 'u4', ?, ?, 1)`).run(ago(2), ago(1), ago(40), ago(1), ago(50), ago(45));
+  const st2 = await data.vaneProfileStats(env, 'u1', ago(30));
+  check('profile stats: 3 followers (all new in 30 days), 2 visitors in the period (1 of them new)', st2.followers === 3 && st2.newFollowers === 3 && st2.visitors === 2 && st2.newVisitors === 1, JSON.stringify(st2));
+  const ov = await call(env, overview.onRequestGet, { path: `/api/analytics/overview?days=30&channels=${VN}` });
+  check('the Overview carries them when the profile is chosen', ov.data.vane && ov.data.vane.followers === 3 && ov.data.vane.visitors === 2, JSON.stringify(ov.data.vane));
+  const ov2 = await call(env, overview.onRequestGet, { path: `/api/analytics/overview?days=30&channels=${TG}` });
+  check('and not when it is not', ov2.data.vane === null);
+  check('the followers chart of the Overview has the profile line only when the profile is chosen', ov.data.series.filter((p) => p.channel_id === VN).length >= 12 && ov2.data.series.filter((p) => p.channel_id === VN).length === 0);
+  const ins = await call(env, insights.onRequestGet, { path: `/api/analytics/insights?days=60&channels=${VN}` });
+  check('the Insights endpoint (Compare, Best times, Formats) answers for the profile', ins.data.compare.some((c) => c.type === 'vane') && ins.data.best.top.length === 1 && ins.data.formats.n === 4, JSON.stringify(ins.data.best.top));
+  const fx = await call(env, exportRoute.onRequestGet, { path: `/api/analytics/export?kind=followers&days=14&channels=${VN}` });
+  check('the followers CSV export has the profile', fx.status === 200 && fx.text.includes('"vane","\'@me"'), fx.text.slice(0, 120));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

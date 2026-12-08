@@ -22,7 +22,7 @@
   // ── Free vs Pro table (also shown to visitors who are not signed in)
   var ROWS = [
     ['Results of every post you publish through Vane', true, true],
-    ['Your Vane profile, Bluesky, Mastodon, Dev.to results · followers on Bluesky, Mastodon, Telegram', true, true],
+    ['Your Vane profile, Bluesky, Mastodon, Dev.to results · followers of your Vane profile, Bluesky, Mastodon, Telegram', true, true],
     ['Filter by network, period and sort', true, true],
     ['Reactions per day chart and best posts', true, true],
     ['Comparison with the previous period', true, true],
@@ -270,7 +270,7 @@
     var nums = el('div', 'flex gap-4 text-sm tabular-nums text-white/75');
     [['views', p.views], ['likes', p.likes], ['replies', p.replies], ['reposts', p.reposts]].forEach(function (x) { var c = el('div', 'text-center'); c.appendChild(el('p', 'font-medium', fmt(x[1]))); c.appendChild(el('p', 'text-[10px] uppercase tracking-wide text-white/40', x[0])); nums.appendChild(c); });
     r.appendChild(nums);
-    if (S.d && S.d.pro && p.stage !== null && p.type !== 'vane') {
+    if (S.d && S.d.pro && p.stage !== null) {
       var g = el('button', 'btn btn-ghost btn-sm', 'Growth'); g.type = 'button'; var panel = null;
       g.addEventListener('click', function () {
         if (panel) { panel.remove(); panel = null; g.textContent = 'Growth'; return; }
@@ -310,6 +310,14 @@
     left.appendChild(big);
     left.appendChild(el('p', 'mt-2 text-sm text-white/70', t.vane_posts ? (t.vane_likes || 0) + ' likes · ' + (t.vane_replies || 0) + ' replies · ' + (t.vane_reposts || 0) + ' reposts, from ' + t.vane_posts + (t.vane_posts === 1 ? ' post' : ' posts') + ' on Vane' : 'No posts on your Vane profile in this period yet.'));
     if (all && now) left.appendChild(el('p', 'mt-1 text-xs text-white/45', Math.round(now / all * 100) + '% of all the reactions you got in this period came from Vane.'));
+    var pr = d.vane;
+    if (pr) {
+      var ps = el('div', 'mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm');
+      var pstat = function (label, value, sub) { var x = el('span', 'inline-flex items-baseline gap-1.5'); x.appendChild(el('span', 'text-white/55', label)); x.appendChild(el('span', 'font-semibold tabular-nums text-white', fmt(value))); if (sub) x.appendChild(el('span', 'text-xs text-emerald-300', sub)); return x; };
+      ps.appendChild(pstat('Followers', pr.followers, pr.newFollowers ? '+' + pr.newFollowers + ' in ' + d.days + ' days' : ''));
+      ps.appendChild(pstat('Profile visitors', pr.visitors, pr.newVisitors ? pr.newVisitors + ' new' : ''));
+      left.appendChild(ps);
+    }
     row.appendChild(left);
     var values = rows.map(function (r) { return r.vane; });
     if (values.length > 1 && values.some(function (v) { return v > 0; })) {
@@ -385,13 +393,15 @@
   function renderFollowers() {
     var d = S.d, root = $('tab-followers'); root.textContent = '';
     var chans = d.channels.filter(function (c) { return d.selected.indexOf(c.id) >= 0 && c.followers; });
-    if (!chans.length) { root.appendChild(empty(d.selected.length ? 'Followers are tracked for Bluesky, Mastodon and Telegram. Pick one of them above.' : 'Pick at least one network above.')); return; }
+    if (!chans.length) { root.appendChild(empty(d.selected.length ? 'Followers are tracked for your Vane profile, Bluesky, Mastodon and Telegram. Pick one of them above.' : 'Pick at least one network above.')); return; }
     var grid = el('div', 'grid gap-3 sm:grid-cols-2');
+    chans.sort(function (a, b) { return (b.type === 'vane') - (a.type === 'vane'); });   // Vane first
     chans.forEach(function (n) {
-      var c = el('div', 'glass-d rounded-2xl p-4'), top = el('div', 'flex items-center gap-2'); var dot = el('span', 'h-2.5 w-2.5 rounded-full'); dot.style.background = colorOf(n.id); top.appendChild(dot); top.appendChild(el('p', 'min-w-0 flex-1 truncate text-sm font-medium', n.name)); top.appendChild(el('span', 'text-xs text-white/45', LABEL[n.type] || n.type)); c.appendChild(top);
+      var c = el('div', n.type === 'vane' ? 'an-vane rounded-2xl p-4' : 'glass-d rounded-2xl p-4'), top = el('div', 'flex items-center gap-2'); var dot = el('span', 'h-2.5 w-2.5 rounded-full'); dot.style.background = colorOf(n.id); top.appendChild(dot); top.appendChild(el('p', 'min-w-0 flex-1 truncate text-sm font-medium', n.name)); top.appendChild(el('span', 'text-xs text-white/45', LABEL[n.type] || n.type)); c.appendChild(top);
       if (n.now === null) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'The first number appears after the next daily check.')); grid.appendChild(c); return; }
       var delta = n.first === null ? 0 : n.now - n.first, row = el('div', 'mt-3 flex items-baseline gap-2'); row.appendChild(el('p', 'text-3xl font-semibold tabular-nums', fmt(n.now))); row.appendChild(el('p', 'text-sm tabular-nums ' + (delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-white/45'), (delta > 0 ? '+' : '') + delta + ' in ' + d.days + ' days')); c.appendChild(row);
       if (d.pro) { var pts = d.series.filter(function (p) { return p.channel_id === n.id; }); if (pts.length > 1) { var w = el('div', 'mt-3'); w.appendChild(line(pts, colorOf(n.id))); var ax = el('div', 'flex justify-between text-[11px] text-white/35'); ax.appendChild(el('span', '', shortDay(pts[0].day))); ax.appendChild(el('span', '', shortDay(pts[pts.length - 1].day))); w.appendChild(ax); c.appendChild(w); c.appendChild(forecast(pts)); } else c.appendChild(el('p', 'mt-3 text-xs text-white/45', 'The chart appears after two daily checks.')); }
+      if (n.type === 'vane') c.appendChild(el('p', 'mt-2 text-xs text-white/40', 'The people who follow your Vane profile now. Earlier days are rebuilt from the dates they followed.'));
       grid.appendChild(c);
     });
     root.appendChild(grid);

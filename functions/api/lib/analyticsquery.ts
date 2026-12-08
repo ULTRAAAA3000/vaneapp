@@ -14,11 +14,11 @@ export const PRO_PAGE = 20;
 
 // A post on the Vane profile has no network to ask: its likes, comments and reposts are counted from the profile tables, live (the author's own
 // reactions are left out). Every other channel keeps the numbers the cron took from its network (post_metrics, `m`). Needs `p`, `c` and `m` from FROM.
-const own = (table: string): string => `(SELECT COUNT(*) FROM ${table} x WHERE x.post_id = p.id AND x.user_id <> p.user_id)`;
-const LIKES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_likes')} ELSE m.likes END)`;
-const REPLIES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_comments')} ELSE m.replies END)`;
-const REPOSTS = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_reposts')} ELSE m.reposts END)`;
-const STAGE = `(CASE WHEN c.type = '${VANE}' THEN 0 ELSE m.stage END)`;   // 0 = live count: there are no hour/day snapshots to wait for
+export const own = (table: string): string => `(SELECT COUNT(*) FROM ${table} x WHERE x.post_id = p.id AND x.user_id <> p.user_id)`;
+export const LIKES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_likes')} ELSE m.likes END)`;
+export const REPLIES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_comments')} ELSE m.replies END)`;
+export const REPOSTS = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_reposts')} ELSE m.reposts END)`;
+export const STAGE = `(CASE WHEN c.type = '${VANE}' THEN 0 ELSE m.stage END)`;   // 0 = live count: there are no hour/day snapshots to wait for
 const SCORE = `(COALESCE(${LIKES}, 0) + COALESCE(${REPLIES}, 0) + COALESCE(${REPOSTS}, 0))`;
 const ORDER: Record<Sort, string> = {
   new: 'p.sent_at DESC',
@@ -30,14 +30,23 @@ const ORDER: Record<Sort, string> = {
   views: 'COALESCE(m.views, 0) DESC, p.sent_at DESC',
 };
 
+// The followers of a Vane profile are the people who follow it, counted from the follows themselves (they are dated, so the history can be rebuilt day by day);
+// the other networks are asked once a day and keep a snapshot. `now` / `first` are the number today and at the start of the period (?2 = its first day).
+export const FOLLOWERS_NOW = `(CASE WHEN c.type = '${VANE}' THEN (SELECT COUNT(*) FROM profile_follows WHERE followee_id = c.user_id)
+              ELSE (SELECT followers FROM channel_followers WHERE channel_id = c.id ORDER BY day DESC LIMIT 1) END)`;
+export const FOLLOWERS_FIRST = `(CASE WHEN c.type = '${VANE}' THEN (SELECT COUNT(*) FROM profile_follows WHERE followee_id = c.user_id AND created_at < COALESCE(CAST(strftime('%s', ?2) AS INTEGER), 0))
+              ELSE (SELECT followers FROM channel_followers WHERE channel_id = c.id AND day >= ?2 ORDER BY day ASC LIMIT 1) END)`;
+/** A post counts for Best times and Formats once it has its numbers: a snapshot from the network, or (Vane profile) an hour of life, like the first snapshot. */
+const HAS_NUMBERS = `(m.stage IS NOT NULL OR (c.type = '${VANE}' AND p.sent_at <= unixepoch() - 3600))`;
+
 export interface ChannelRow { id: string; type: string; name: string; now: number | null; first: number | null }
 
 export async function listChannels(env: Env, userId: string, sinceDay: string): Promise<(ChannelRow & { results: boolean; followers: boolean; posts: number })[]> {
   const { results } = await env.DB
     .prepare(
       `SELECT c.id, c.type, c.name,
-              (SELECT followers FROM channel_followers WHERE channel_id = c.id ORDER BY day DESC LIMIT 1) AS now,
-              (SELECT followers FROM channel_followers WHERE channel_id = c.id AND day >= ?2 ORDER BY day ASC LIMIT 1) AS first,
+              ${FOLLOWERS_NOW} AS now,
+              ${FOLLOWERS_FIRST} AS first,
               (SELECT COUNT(*) FROM posts p WHERE p.channel_id = c.id AND p.status = 'sent') AS posts
          FROM channels c WHERE c.user_id = ?1 ORDER BY posts DESC, c.created_at`,
     )
@@ -46,7 +55,7 @@ export async function listChannels(env: Env, userId: string, sinceDay: string): 
   // The Vane profile joins the list by itself, as soon as it has a post (a profile with nothing on it is not a channel worth a chip), and gives numbers.
   return results
     .filter((r) => r.type !== VANE || r.posts > 0)
-    .map((r) => ({ ...r, results: SUPPORTED_RESULTS.includes(r.type) || r.type === VANE, followers: SUPPORTED_FOLLOWERS.includes(r.type) }));
+    .map((r) => ({ ...r, results: SUPPORTED_RESULTS.includes(r.type) || r.type === VANE, followers: SUPPORTED_FOLLOWERS.includes(r.type) || r.type === VANE }));
 }
 
 /** channels=all | id,id → the user's own channel ids; nothing valid → the busiest supported channel. */
@@ -129,7 +138,7 @@ export async function queryCompare(env: Env, f: Filter): Promise<{ channel_id: s
 export async function queryBestTimes(env: Env, f: Filter, timeZone: string): Promise<{ grid: { n: number; avg: number }[][]; top: { day: number; slot: number; avg: number; n: number }[] }> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT p.sent_at, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND m.stage IS NOT NULL ORDER BY p.sent_at DESC LIMIT 5000`)
+    .prepare(`SELECT p.sent_at, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
     .bind(...w.args)
     .all<{ sent_at: number; score: number }>();
   let fmt: Intl.DateTimeFormat;
@@ -177,7 +186,7 @@ const FORMAT_TITLES: [string, string][] = [['media', 'Media'], ['length', 'Lengt
 export async function queryFormats(env: Env, f: Filter): Promise<{ n: number; groups: FormatGroup[] }> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT p.content, p.media_keys, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND m.stage IS NOT NULL ORDER BY p.sent_at DESC LIMIT 5000`)
+    .prepare(`SELECT p.content, p.media_keys, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
     .bind(...w.args)
     .all<{ content: string; media_keys: string; score: number }>();
   const acc = new Map<string, Map<string, { n: number; sum: number }>>();

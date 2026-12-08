@@ -2,7 +2,7 @@ import type { CronEnv, Env } from '../../../types';
 import { followerSummary, listPostResults } from './analyticsdata';
 import { emailConfigured, sendMail } from './mail';
 
-const LABEL: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to' };
+const LABEL: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', vane: 'Vane profile' };
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 const dayOf = (t: number): string => new Date(t * 1000).toISOString().slice(0, 10);
 
