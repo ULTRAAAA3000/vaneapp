@@ -1,6 +1,6 @@
 /**
- * GET  /api/admin/users?q=&page=1            → list (e-mail / name search, 25 per page)
- * GET  /api/admin/users?id=<uuid>            → everything about one user
+ * GET  /api/admin/users?q=&page=1            → list (e-mail / name search, 25 per page); each user has signup_method: 'email' | 'google' | 'github' | null
+ * GET  /api/admin/users?id=<uuid>            → everything about one user (signup_method, and linkedSignIns: the Google/GitHub sign-ins linked to the account)
  * POST /api/admin/users  { action, … }
  *        grant   { userId, planId, days?, addon?, overage?, note? }   give a plan by hand (same as `npm run plan:set`):
  *                                                   days empty = no end date (the Beta plan: the length set in /admin → Beta), addon = Pro + API add-on; never counted as revenue
@@ -34,6 +34,7 @@ import { libraryUsage, userStorageMb } from '../lib/library';
 import { adjustBalance, centsToMicro, getBalanceMicro } from '../lib/balance';
 import { likeEscape } from '../lib/range';
 import { isMissingTable } from '../lib/socials';
+import { linkedSignIns, withSignup } from '../lib/signup';
 
 const PAGE = 25;
 
@@ -85,11 +86,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const id = url.searchParams.get('id');
   if (id) {
     if (!UUID_RE.test(id)) return fail(400, 'Invalid user id.');
-    const user = await env.DB
-      .prepare(`SELECT u.id, u.email, u.name, u.timezone, u.created_at, COALESCE(f.disabled,0) disabled, f.reason disabled_reason
+    const user = await withSignup((signup) => env.DB
+      .prepare(`SELECT u.id, u.email, u.name, u.timezone, u.created_at, COALESCE(f.disabled,0) disabled, f.reason disabled_reason, ${signup} AS signup_method
                   FROM users u LEFT JOIN user_flags f ON f.user_id = u.id WHERE u.id = ?1`)
       .bind(id)
-      .first<Record<string, unknown>>();
+      .first<Record<string, unknown>>());
     if (!user) return fail(404, 'User not found.');
     const email = String(user.email);
     const d = await env.DB.batch([
@@ -108,6 +109,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return json({
       ok: true,
       user,
+      linkedSignIns: await linkedSignIns(env, id),
       plan: { id: sub.plan, name: spec.label, apiAddon: sub.apiAddon, overageEnabled: sub.overageEnabled, status: sub.status, lapsed: sub.lapsed, endsAt: sub.currentPeriodEnd, provider: (d[0].results[0] as { provider?: string } | undefined)?.provider ?? null },
       aiPass: await loadAiPass(env, id, now),
       apiExtra: await apiExtraView(env, id, sub, now),
@@ -125,10 +127,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const page = Math.max(1, Math.min(10_000, Number(url.searchParams.get('page')) || 1));
   const like = `%${likeEscape(search)}%`;
   const where = `(?1 = '' OR u.email LIKE ?2 ESCAPE '\\' OR u.name LIKE ?2 ESCAPE '\\')`;
-  const [list, count] = await env.DB.batch([
+  const [list, count] = await withSignup((signup) => env.DB.batch([
     env.DB
       .prepare(
-        `SELECT u.id, u.email, u.name, u.created_at, COALESCE(f.disabled,0) disabled,
+        `SELECT u.id, u.email, u.name, u.created_at, ${signup} AS signup_method, COALESCE(f.disabled,0) disabled,
                 (SELECT COUNT(*) FROM channels c WHERE c.user_id = u.id AND c.type != 'vane') channels,
                 (SELECT COUNT(DISTINCT group_id) FROM posts p WHERE p.user_id = u.id AND p.status NOT IN ('draft','cancelled')) posts,
                 (SELECT MAX(created_at) FROM sessions s WHERE s.user_id = u.id) last_login,
@@ -141,7 +143,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       )
       .bind(search, like, now, PAGE, (page - 1) * PAGE),
     env.DB.prepare(`SELECT COUNT(*) n FROM users u WHERE ${where}`).bind(search, like),
-  ]);
+  ]));
   const names = new Map((await listPlans(env)).map((p) => [p.id, p.name]));
   const users = (list.results as { plan_id: string; api_addon: number }[]).map((u) => ({
     ...u,

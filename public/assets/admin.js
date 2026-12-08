@@ -47,6 +47,18 @@
   }
   function place(country, city) { return flag(country) + ' ' + esc((city ? city + ', ' : '') + (country || '??')); }
   function tag(text, kind) { return '<span class="tag' + (kind ? ' tag-' + kind : '') + '">' + esc(text) + '</span>'; }
+  // How the account was created: the e-mail form, Google or GitHub (null: unknown, e.g. an account made by hand).
+  var SIGNUP = { email: ['E-mail', '#a78bfa'], google: ['Google', '#4285f4'], github: ['GitHub', '#e6edf3'] };
+  function signupName(m) { return SIGNUP[m] ? SIGNUP[m][0] : '—'; }
+  function signupTag(m) {
+    if (!SIGNUP[m]) return '<span class="text-white/30">—</span>';
+    return '<span class="tag"><i style="display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:' + SIGNUP[m][1] + '"></i>' + SIGNUP[m][0] + '</span>';
+  }
+  // "also linked: GitHub": a Google/GitHub sign-in the person added later, next to the way they signed up
+  function alsoLinked(method, linked) {
+    var others = (linked || []).filter(function (x) { return x.provider !== method; });
+    return others.length ? '<span class="text-xs text-white/40">also linked: ' + others.map(function (x) { return esc(signupName(x.provider)); }).join(', ') + '</span>' : '';
+  }
   function money0(c) { return money(c).replace(/\.00$/, ''); }
 
   // ───────────────────────── building blocks ─────────────────────────
@@ -278,6 +290,7 @@
       var d = r.data, pages = Math.max(1, Math.ceil(d.total / d.pageSize));
       box.innerHTML = table([
         { h: 'User', r: function (u) { return '<div class="font-medium">' + esc(u.email) + '</div><div class="text-xs text-white/40">' + esc(u.name || '—') + '</div>'; } },
+        { h: 'Signed up with', r: function (u) { return signupTag(u.signup_method); } },
         { h: 'Plan', r: function (u) { return tag(u.plan, u.plan_id === 'free' ? '' : 'info'); } },
         { h: 'Channels', cls: 'text-right', r: function (u) { return num(u.channels); } },
         { h: 'Posts', cls: 'text-right', r: function (u) { return num(u.posts); } },
@@ -342,7 +355,8 @@
       var postTotal = Object.keys(d.posts).reduce(function (x, k) { return x + d.posts[k]; }, 0);
       openDrawer(
         '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h2 class="truncate text-xl font-semibold">' + esc(u.email) + '</h2>' +
-        '<p class="mt-0.5 text-sm text-white/50">' + esc(u.name || 'No name') + ' · joined ' + esc(when(u.created_at)) + ' · ' + esc(u.timezone) + '</p></div>' +
+        '<p class="mt-0.5 text-sm text-white/50">' + esc(u.name || 'No name') + ' · joined ' + esc(when(u.created_at)) + ' · ' + esc(u.timezone) + '</p>' +
+        '<p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/50">Signed up with ' + signupTag(u.signup_method) + alsoLinked(u.signup_method, d.linkedSignIns) + '</p></div>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-act="drawer-close">Close</button></div>' +
         (u.disabled ? '<div class="mt-4 rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">Account disabled' + (u.disabled_reason ? ': ' + esc(u.disabled_reason) : '') + '</div>' : '') +
         '<div class="mt-5 grid grid-cols-3 gap-3">' + stat('Plan', esc(d.plan.name) + (d.plan.apiAddon ? ' + API' : ''), d.plan.lapsed ? 'lapsed, on Free limits' : d.plan.provider === 'manual' ? 'given by hand' : d.plan.provider ? 'paid · ' + esc(d.plan.provider) : 'default') +
