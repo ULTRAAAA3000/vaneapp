@@ -10,7 +10,7 @@ export interface Bot {
   hot_threshold: number; digest: 'off' | 'daily' | 'weekly'; metrics_wm: number; followers_day: string | null; digest_day: string | null;
 }
 
-const NET: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to' };
+const NET: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', vane: 'Vane profile' };
 const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
 const BOT_COLS = 'user_id, chat_id, lang, a_results, a_milestones, a_followers, a_hot, hot_threshold, digest, metrics_wm, followers_day, digest_day';
 
