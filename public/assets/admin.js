@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profView: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -126,7 +126,7 @@
 
   // ───────────────────────── modal + drawer ─────────────────────────
   function openModal(html) { $('modal').innerHTML = html; $('modalWrap').classList.remove('hidden'); $('modalWrap').classList.add('flex'); }
-  function closeModal() { $('modalWrap').classList.add('hidden'); $('modalWrap').classList.remove('flex'); $('modal').innerHTML = ''; }
+  function closeModal() { $('modalWrap').classList.add('hidden'); $('modalWrap').classList.remove('flex'); $('modal').innerHTML = ''; $('modal').style.maxWidth = ''; }
   function openDrawer(html) { $('drawer').innerHTML = html; $('drawerWrap').classList.remove('hidden'); }
   function closeDrawer() { $('drawerWrap').classList.add('hidden'); $('drawer').innerHTML = ''; }
   function confirmBox(text, actLabel, onYes, danger) {
@@ -1310,11 +1310,95 @@
 
   // ── Profiles (public author profiles: the check mark, hiding, pinning, and what people are into)
   var PIN_DAYS = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [0, 'No end']];
+  // ── which profiles a browser can open, which search engines may list, and a preview of both ──
+  var WHY = { off: 'switched off by the author', 'no-channel': 'no connected channel', hidden: 'hidden by an admin' };
+  var PV_VIEWS = [['', 'All'], ['visible', 'Visible'], ['indexed', 'Indexed'], ['unindexed', 'Visible, not indexed'], ['offline', 'Not visible']];
+  var PV = { id: '', tab: 'search', dev: 'desktop' };
+  function whyText(p) { return p.why.map(function (w) { return WHY[w] || w; }).join(', '); }
+  function profSearch(p) {
+    if (p.indexed) return tag('indexed', 'ok');
+    if (p.searchOff) return tag('no index', 'warn') + '<div class="mt-0.5 text-[11px] text-white/40">search switched off by the author</div>';
+    return tag('not visible', 'bad') + '<div class="mt-0.5 text-[11px] text-white/40">' + esc(whyText(p)) + '</div>';
+  }
+  /** A number that is also a filter of the list below. */
+  function pvStat(label, value, sub, view) {
+    var on = S.profView === view;
+    return '<button type="button" class="glass-d rounded-2xl p-4 text-left transition hover:bg-white/[0.06]" style="' + (on ? 'box-shadow:0 0 0 1.5px rgba(255,255,255,.55)' : '') + '" data-act="pview" data-view="' + view + '" aria-pressed="' + on + '">' +
+      '<div class="text-[11px] font-medium uppercase tracking-wider text-white/40">' + esc(label) + '</div><div class="mt-1.5 text-2xl font-semibold tracking-tight">' + num(value) + '</div><div class="mt-0.5 text-xs text-white/45">' + esc(sub) + '</div></button>';
+  }
+  /** Cut like a search engine does: at a word, with an ellipsis. */
+  function clip(text, n) {
+    text = String(text || '');
+    if (text.length <= n) return text;
+    var cut = text.slice(0, n - 1), sp = cut.lastIndexOf(' ');
+    return (sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:–—-]+$/, '') + '…';
+  }
+  function notice(kind, html) {
+    var c = kind === 'bad' ? 'border-red-400/25 bg-red-500/10 text-red-300' : 'border-amber-400/25 bg-amber-500/10 text-amber-200';
+    return '<div class="mb-3 rounded-xl border px-3.5 py-2.5 text-sm ' + c + '">' + html + '</div>';
+  }
+  /** The search result, drawn like Google draws it. */
+  function serpHtml(p, mobile) {
+    var m = p.meta, tMax = 60, dMax = mobile ? 120 : 160;
+    var out = '';
+    if (!p.indexed) out += notice('warn', p.live ? 'Not in search results: the author switched search off. This is how it would look if it were.' : 'Not in search results: nobody can see the page (' + esc(whyText(p)) + '). This is how it would look if they could.');
+    out += '<div style="background:#fff;color:#202124;border-radius:14px;padding:' + (mobile ? '14px 16px' : '18px 22px') + ';max-width:' + (mobile ? '390px' : '640px') + ';margin:0 auto;font-family:arial,sans-serif' + (p.indexed ? '' : ';opacity:.6') + '">' +
+      '<div style="display:flex;align-items:center;gap:10px"><span style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;background:#f1f3f4"><img src="/favicon.svg" alt="" width="16" height="16" /></span>' +
+        '<div style="min-width:0"><div style="font-size:14px;line-height:1.3">Vane</div><div style="font-size:12px;line-height:1.3;color:#4d5156;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">vaneapp.dev › @' + esc(p.handle) + '</div></div></div>' +
+      '<div style="margin-top:8px;font-size:' + (mobile ? '18px' : '20px') + ';line-height:1.3;color:#1a0dab">' + esc(clip(m.title, tMax)) + '</div>' +
+      '<div style="margin-top:4px;font-size:14px;line-height:1.58;color:#4d5156">' + esc(clip(m.description, dMax)) + '</div></div>';
+    var hints = ['Title: ' + m.title.length + ' characters' + (m.title.length > tMax ? ' (search engines cut it around ' + tMax + ')' : ''),
+      'Description: ' + m.description.length + ' characters' + (m.description.length > dMax ? ' (cut around ' + dMax + ' on ' + (mobile ? 'a phone' : 'a computer') + ')' : '')];
+    if (!p.bio) hints.push('No bio, so the page uses our standard line. A bio of their own would read better.');
+    return out + '<ul class="mx-auto mt-4 max-w-[40rem] space-y-1 text-xs text-white/45">' + hints.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul>' +
+      '<p class="mx-auto mt-2 max-w-[40rem] text-xs text-white/35">The text is what the page tells search engines; each one shows its own cut, so this is a close picture, not a promise.</p>';
+  }
+  /** The card a link makes when it is pasted into Telegram, X or Slack (the page asks for the small "summary" card). */
+  function linkCardHtml(p) {
+    var m = p.meta;
+    return '<div style="display:flex;max-width:560px;margin:0 auto;border:1px solid rgba(255,255,255,.14);border-radius:16px;overflow:hidden;background:#16181c">' +
+      '<img src="' + esc(m.image) + '" alt="" width="128" height="128" style="width:128px;height:128px;flex:none;object-fit:cover;background:#222" />' +
+      '<div style="min-width:0;padding:12px 16px"><div style="font-size:12px;color:#8b98a5">vaneapp.dev</div>' +
+        '<div style="margin-top:2px;font-weight:600;color:#e7e9ea;line-height:1.3">' + esc(m.title) + '</div>' +
+        '<div style="margin-top:4px;font-size:14px;line-height:1.4;color:#8b98a5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">' + esc(m.description) + '</div></div></div>' +
+      '<p class="mx-auto mt-3 max-w-[35rem] text-xs text-white/40">The picture is their avatar, then their background, then our standard image' + (/\/assets\/og\.png$/.test(m.image) ? ' (they have neither yet).' : '.') + '</p>';
+  }
+  /** The page itself, in a frame that looks like a browser: the real renderer, so it is what visitors get (or would get). */
+  function pageFrameHtml(p, mobile) {
+    var dot = function (c) { return '<i style="width:9px;height:9px;border-radius:50%;background:' + c + '"></i>'; };
+    return '<div style="width:' + (mobile ? '390px' : '100%') + ';max-width:100%;margin:0 auto;border:1px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden;background:#0b0b0d">' +
+      '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#1a1b1f;border-bottom:1px solid rgba(255,255,255,.08)"><span style="display:flex;gap:5px">' + dot('#ff5f57') + dot('#febc2e') + dot('#28c840') + '</span>' +
+        '<div style="flex:1;min-width:0;border-radius:9999px;background:#0b0b0d;padding:4px 12px;font-size:12px;color:#9aa0a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.meta.url.replace(/^https:\/\//, '')) + '</div></div>' +
+      '<iframe src="/api/admin/profile-preview?handle=' + encodeURIComponent(p.handle) + '" title="Preview of @' + esc(p.handle) + '" style="display:block;width:100%;height:' + (mobile ? 640 : 560) + 'px;border:0;background:#0a0a0b" referrerpolicy="no-referrer"></iframe></div>';
+  }
+  function renderPreview() {
+    var p = S.profiles[PV.id];
+    if (!p) return;
+    var mobile = PV.dev === 'mobile';
+    var tabs = [['search', 'Search result'], ['card', 'Link card'], ['page', 'Page']];
+    var btn = function (act, key, on, label) { return '<button type="button" class="btn btn-sm ' + (on ? 'btn-white' : 'btn-ghost') + '" data-act="' + act + '" data-k="' + key + '" aria-pressed="' + on + '">' + label + '</button>'; };
+    var body = PV.tab === 'search' ? serpHtml(p, mobile) : PV.tab === 'card' ? linkCardHtml(p) : pageFrameHtml(p, mobile);
+    openModal(
+      '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="truncate text-lg font-semibold">Preview · ' + esc(p.name || '@' + p.handle) + '</h3>' +
+        '<p class="mt-0.5 text-xs text-white/50">How this profile looks to the world. Nothing here is public, and nobody is told.</p></div>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="modal-close">Close</button></div>' +
+      '<div class="mt-4 flex flex-wrap items-center justify-between gap-3"><div class="flex flex-wrap gap-1.5" role="group" aria-label="What to preview">' + tabs.map(function (t) { return btn('pv-tab', t[0], PV.tab === t[0], t[1]); }).join('') + '</div>' +
+        (PV.tab === 'card' ? '' : '<div class="flex gap-1.5" role="group" aria-label="Device">' + btn('pv-dev', 'desktop', !mobile, 'Computer') + btn('pv-dev', 'mobile', mobile, 'Phone') + '</div>') + '</div>' +
+      '<div class="mt-4">' + body + '</div>' +
+      '<div class="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-4 text-xs"><span class="text-white/45">In a browser:</span> ' + (p.live ? tag('visible', 'ok') : tag('not visible', 'bad')) + ' <span class="text-white/45">Search engines:</span> ' + (p.indexed ? tag('indexed', 'ok') : p.searchOff ? tag('no index', 'warn') : tag('no', 'bad')) +
+        (p.live ? ' <a class="ml-auto underline text-white/60 hover:text-white" href="/@' + esc(p.handle) + '" target="_blank" rel="noopener">Open the real page</a>' : '<span class="ml-auto text-white/40">' + esc(whyText(p)) + '</span>') + '</div>'
+    );
+    $('modal').style.maxWidth = '60rem';
+  }
+  function openPreview(id, tab) {
+    PV.id = id; PV.tab = tab || 'search';
+    renderPreview();
+  }
   function profStatus(p) {
-    return (p.live ? tag('live', 'ok') : tag(p.enabled ? 'no channel' : 'off')) + (p.hidden ? ' ' + tag('hidden', 'bad') : '') + (p.pinned ? ' ' + tag('pinned', 'info') : '') + (p.participant ? ' ' + tag('program', 'info') : '');
+    return (p.live ? tag('live', 'ok') : p.why.indexOf('off') >= 0 ? tag('off') : p.why.indexOf('no-channel') >= 0 ? tag('no channel') : '') + (p.hidden ? ' ' + tag('hidden', 'bad') : '') + (p.pinned ? ' ' + tag('pinned', 'info') : '') + (p.participant ? ' ' + tag('program', 'info') : '');
   }
   function loadProfiles(seq, reopen) {
-    call('GET', '/api/admin/profiles?q=' + encodeURIComponent(S.profQ) + '&page=' + S.profPage).then(function (r) {
+    call('GET', '/api/admin/profiles?q=' + encodeURIComponent(S.profQ) + '&page=' + S.profPage + (S.profView ? '&view=' + S.profView : '')).then(function (r) {
       if (!alive(seq)) return;
       var box = $('profilesBox'), head = $('profilesHead');
       if (!box) return;
@@ -1331,15 +1415,24 @@
           stat('Pinned', num(t.pinned), 'first in the lists') +
           stat('Hidden', num(t.hidden), 'taken off by moderation') +
         '</div>' +
+        '<div class="mt-4">' + card('Search engines and the browser',
+          '<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">' +
+            pvStat('Visible', t.live, 'the page opens in a browser', 'visible') +
+            pvStat('Indexed', t.indexed, 'in the sitemap, search engines may list it', 'indexed') +
+            pvStat('Visible, not indexed', t.unindexed, 'the author turned search off', 'unindexed') +
+            pvStat('Not visible', t.offline, 'visitors get “Not found”', 'offline') +
+          '</div><p class="mt-3 text-xs text-white/40">This follows our own rules: the sitemap and the noindex tag. It does not say whether Google has picked a page up yet; that is in Overview → Google Search Console. <a class="underline hover:text-white" href="/sitemap-profiles.xml" target="_blank" rel="noopener">Open the sitemap</a>. Click a number to filter the list, open a profile to see a preview.</p>') + '</div>' +
         '<div class="mt-4">' + card('What people are into', picked.length ? picked.map(function (x) { return hbar(esc(x.label), x.count, topMax, num(x.count) + (x.count === 1 ? ' person' : ' people')); }).join('') + '<p class="mt-3 text-xs text-white/40">' + num(it.asked) + ' of ' + num(it.users) + ' accounts have answered the question after sign-up, ' + num(it.skipped) + ' skipped it.</p>' : empty('Nobody has picked topics yet. The question is asked once after sign-up.')) + '</div><div class="mt-4"></div>';
-      box.innerHTML = table([
+      box.innerHTML = '<div class="mb-4 flex flex-wrap items-center gap-2">' + PV_VIEWS.map(function (v) { return '<button type="button" class="btn btn-sm ' + (S.profView === v[0] ? 'btn-white' : 'btn-ghost') + '" data-act="pview" data-view="' + v[0] + '" aria-pressed="' + (S.profView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' + table([
         { h: 'Author', r: function (p) { return '<div class="font-medium">' + esc(p.name || '@' + p.handle) + (p.verified ? ' <span class="text-sky-300" title="Verified">✓</span>' : '') + '</div><div class="text-xs text-white/40">@' + esc(p.handle) + ' · ' + esc(p.email) + '</div>'; } },
         { h: 'Topics', r: function (p) { return p.topics.length ? p.topics.map(function (x) { return tag(topicName(it, x)); }).join(' ') : '<span class="text-white/35">' + (p.skippedTopics ? 'skipped' : 'not asked yet') + '</span>'; } },
         { h: 'Status', r: profStatus },
+        { h: 'Search', r: profSearch },
         { h: 'Promo', r: function (p) { return (p.application ? tag(p.application === 'pending' ? 'applied' : p.application, p.application === 'approved' ? 'ok' : p.application === 'pending' ? 'warn' : 'bad') : '<span class="text-white/35">—</span>') + (p.openReports ? ' ' + tag(p.openReports + (p.openReports === 1 ? ' report' : ' reports'), 'bad') : ''); } },
         { h: 'Verified', cls: 'text-right', r: function (p) { return '<button type="button" class="switch" role="switch" data-act="prof-verify" data-id="' + esc(p.userId) + '" aria-checked="' + p.verified + '" aria-label="Verified: ' + esc(p.handle) + '"></button>'; } },
-        { h: 'Joined', r: function (p) { return esc(when(p.createdAt)); } }
-      ], d.profiles, { row: function (p) { return 'class="clickable" data-act="prof" data-id="' + esc(p.userId) + '"'; }, empty: S.profQ ? 'No profile matches.' : 'Nobody has made a public profile yet.' }) +
+        { h: 'Joined', r: function (p) { return esc(when(p.createdAt)); } },
+        { h: '', cls: 'text-right', r: function (p) { return '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-preview" data-id="' + esc(p.userId) + '">Preview</button>'; } }
+      ], d.profiles, { row: function (p) { return 'class="clickable" data-act="prof" data-id="' + esc(p.userId) + '"'; }, empty: S.profQ || S.profView ? 'No profile matches.' : 'Nobody has made a public profile yet.' }) +
       '<div class="mt-4 flex items-center justify-between text-xs text-white/50"><span>' + num(d.total) + ' profiles · page ' + d.page + ' of ' + pages + '</span><span class="flex gap-2">' +
       '<button class="btn btn-ghost btn-sm" type="button" data-act="ppage" data-dir="-1"' + (d.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
       '<button class="btn btn-ghost btn-sm" type="button" data-act="ppage" data-dir="1"' + (d.page >= pages ? ' disabled' : '') + '>Next</button></span></div>';
@@ -1461,6 +1554,13 @@
         '<div class="min-w-0"><h2 class="truncate text-xl font-semibold">' + esc(p.name || '@' + p.handle) + '</h2><p class="mt-0.5 truncate text-sm text-white/50">@' + esc(p.handle) + ' · ' + esc(p.email) + '</p></div></div>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-act="drawer-close">Close</button></div>' +
       '<div class="mt-4 flex flex-wrap items-center gap-2">' + profStatus(p) + (p.live ? '<a class="text-xs underline text-white/60 hover:text-white" href="/@' + esc(p.handle) + '" target="_blank" rel="noopener">Open the public page</a>' : '<span class="text-xs text-white/40">The public page is not shown right now.</span>') + '</div>' +
+      '<h3 class="mt-7 text-sm font-semibold">Search and browser</h3>' +
+      '<div class="glass-d mt-3 space-y-3 rounded-2xl p-4 text-sm">' +
+        '<div class="flex items-start justify-between gap-3"><div><div class="font-medium">In a browser</div><div class="text-xs text-white/45">' + (p.live ? 'The page opens for everybody.' : 'Visitors get “Not found”: ' + esc(whyText(p)) + '.') + '</div></div>' + (p.live ? tag('visible', 'ok') : tag('not visible', 'bad')) + '</div>' +
+        '<div class="flex items-start justify-between gap-3"><div><div class="font-medium">In search engines</div><div class="text-xs text-white/45">' + (p.indexed ? 'Listed in the sitemap, no noindex.' : p.searchOff ? 'Not listed: the author switched “Show my page in search engines” off. The page itself still opens.' : 'Not listed: nobody can see the page.') + '</div></div>' + (p.indexed ? tag('indexed', 'ok') : p.searchOff ? tag('no index', 'warn') : tag('no', 'bad')) + '</div>' +
+        '<div class="rounded-xl bg-white/[0.04] px-3.5 py-3"><div class="truncate text-[15px] text-sky-300">' + esc(clip(p.meta.title, 60)) + '</div><div class="truncate text-xs text-white/40">vaneapp.dev › @' + esc(p.handle) + '</div><div class="mt-1 text-xs leading-relaxed text-white/60">' + esc(clip(p.meta.description, 160)) + '</div></div>' +
+        '<div class="flex flex-wrap gap-2"><button type="button" class="btn btn-white btn-sm" data-act="prof-preview" data-id="' + esc(p.userId) + '">Preview…</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-preview" data-id="' + esc(p.userId) + '" data-tab="page">Look at the page</button></div></div>' +
       '<h3 class="mt-7 text-sm font-semibold">What they wrote</h3>' +
       '<div class="glass-d mt-3 rounded-2xl p-4 text-sm">' + (p.bio ? '<p class="whitespace-pre-wrap break-words text-white/80">' + esc(p.bio) + '</p>' : '<p class="text-white/40">No bio.</p>') +
         (p.links.length ? '<ul class="mt-3 space-y-1.5">' + p.links.map(function (l) { return '<li class="truncate"><span class="text-white/45">' + esc(l.label || 'Link') + ':</span> <a class="underline text-sky-300 hover:text-sky-200" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.url) + '</a></li>'; }).join('') + '</ul>' : '<p class="mt-3 text-white/40">No links.</p>') +
@@ -1534,6 +1634,10 @@
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
     else if (a === 'user') openUser(el.dataset.id);
     else if (a === 'prof') openProfile(el.dataset.id);
+    else if (a === 'pview') { S.profView = el.dataset.view || ''; S.profPage = 1; loadProfiles(S.seq); }
+    else if (a === 'prof-preview') openPreview(el.dataset.id, el.dataset.tab);
+    else if (a === 'pv-tab') { PV.tab = el.dataset.k; renderPreview(); }
+    else if (a === 'pv-dev') { PV.dev = el.dataset.k; renderPreview(); }
     else if (a === 'ppage') { S.profPage = Math.max(1, S.profPage + Number(el.dataset.dir)); loadProfiles(S.seq); }
     else if (a === 'prof-verify') saveProfile(el.dataset.id, { verified: el.getAttribute('aria-checked') !== 'true' });
     else if (a === 'prof-hide') saveProfile(el.dataset.id, { hidden: el.getAttribute('aria-checked') !== 'true' });

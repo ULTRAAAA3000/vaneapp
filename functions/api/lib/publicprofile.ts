@@ -7,11 +7,12 @@ import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
 import { platformOf, WEBSITE_GLYPH } from './profilelinks';
 import { followerCount } from './follows';
-import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem } from './profiles';
+import { getProfileByHandle, HANDLE_RE, isPublishable, similarAuthors, type LinkItem, type ProfileRow } from './profiles';
 import { getPromo } from './profilepromo';
 import { featureMissing, likedPosts, profilePosts, repostCounts, repostedPosts, showLiked, showReposted, type FeedPost } from './profileposts';
 import { tagUrl, tokenize } from './hashtags';
 import { showInSearch } from './profilesearch';
+import { profileMeta } from './profilemeta';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
@@ -133,10 +134,7 @@ const gone = (): Response => new Response(
 );
 
 export function renderProfile(o: { handle: string; name: string; bio: string; avatar: string | null; background: string | null; links: LinkItem[]; similar: { handle: string; name: string; bio: string; avatar: string | null; verified: boolean; star: boolean }[]; site: string; verified?: boolean; followers?: number; feed?: FeedView ; /** false = the author keeps the page out of search engines (default true) */ indexable?: boolean }): string {
-  // The name comes first (people search for the name), then the handle (people search for that too).
-  const title = o.name && o.name !== o.handle ? `${o.name} (@${o.handle}) on Vane` : `@${o.handle} on Vane`;
-  const desc = (o.bio || `${o.name || o.handle} publishes on multiple networks, all in one place.`).replace(/\s+/g, ' ').trim().slice(0, 200);
-  const address = `${o.site}/@${o.handle}`;
+  const { title, description: desc, url: address } = profileMeta(o);
   const shown = o.name || `@${o.handle}`;
   const initial = esc((o.name || o.handle).slice(0, 1).toUpperCase());
   const glyph = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${d === WEBSITE_GLYPH ? 'none' : 'currentColor'}" ${d === WEBSITE_GLYPH ? 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' : ''}aria-hidden="true"><path d="${d}"/></svg>`;
@@ -259,17 +257,8 @@ ${similar ? `<section id="simsec" class="sec"><h2>Similar authors</h2><div class
 </html>`;
 }
 
-export async function profilePage(env: Env, rawHandle: string, search = ''): Promise<Response> {
-  const handle = rawHandle.toLowerCase();
-  if (!HANDLE_RE.test(handle)) return gone();
-  let row;
-  try {
-    row = await getProfileByHandle(env, handle);
-  } catch {
-    return gone();
-  }
-  if (!row || !(await isPublishable(env, row))) return gone();
-
+/** Everything the page needs, read and rendered. No publishable check here: callers decide who may see it (profilePage: the public; profilePreview: an admin). */
+async function buildProfile(env: Env, row: ProfileRow, search: string): Promise<{ html: string; hasPosts: boolean; searchable: boolean }> {
   const site = `https://${ROOT_DOMAIN}`;
   const mediaUrl = (key: string | null): string | null => (key ? `${site}/api/media/${key}` : null);
   const similar = await similarAuthors(env, row.user_id, 6);
@@ -310,5 +299,38 @@ export async function profilePage(env: Env, rawHandle: string, search = ''): Pro
     feed,
     indexable: searchable,
   });
-  return new Response(html, { status: 200, headers: { ...(await pageHeaders(!!feed && feed.posts.length > 0)), ...(searchable ? {} : { 'X-Robots-Tag': 'noindex' }), 'Cache-Control': `public, max-age=${feed ? 60 : 300}` } });
+  return { html, hasPosts: !!feed && feed.posts.length > 0, searchable };
+}
+
+export async function profilePage(env: Env, rawHandle: string, search = ''): Promise<Response> {
+  const handle = rawHandle.toLowerCase();
+  if (!HANDLE_RE.test(handle)) return gone();
+  let row;
+  try {
+    row = await getProfileByHandle(env, handle);
+  } catch {
+    return gone();
+  }
+  if (!row || !(await isPublishable(env, row))) return gone();
+  const b = await buildProfile(env, row, search);
+  return new Response(b.html, { status: 200, headers: { ...(await pageHeaders(b.hasPosts)), ...(b.searchable ? {} : { 'X-Robots-Tag': 'noindex' }), 'Cache-Control': `public, max-age=${b.hasPosts ? 60 : 300}` } });
+}
+
+/**
+ * The page exactly as it renders, for an admin (admin → Profiles → Preview): also for a profile that is not live yet, which visitors get a 404 for.
+ * `ribbon` (when given) is stuck to the bottom of the page and says so. Never cached, never indexed, and it may be framed by the admin only.
+ * Returns null when there is no such profile.
+ */
+export async function profilePreview(env: Env, rawHandle: string, ribbon: string | null): Promise<Response | null> {
+  const handle = rawHandle.toLowerCase();
+  if (!HANDLE_RE.test(handle)) return null;
+  const row = await getProfileByHandle(env, handle);
+  if (!row) return null;
+  const b = await buildProfile(env, row, '');
+  const strip = ribbon ? `<div style="position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:10px 14px;background:#f59e0b;color:#1a1100;font:600 13px/1.35 system-ui,sans-serif;text-align:center">${esc(ribbon)}</div>` : '';
+  // every link opens in a new tab: inside the admin's frame the public pages (which may not be framed) would be refused
+  const html = b.html.replace(/<head>/i, () => '<head><base target="_blank">').replace(/<\/body>/i, () => `${strip}</body>`);
+  const headers = await pageHeaders(b.hasPosts);
+  const csp = headers['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'").replace("base-uri 'none'", "base-uri 'self'");
+  return new Response(html, { status: 200, headers: { ...headers, 'Content-Security-Policy': csp, 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } });
 }

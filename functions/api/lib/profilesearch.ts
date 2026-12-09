@@ -15,10 +15,13 @@ import type { Env } from '../../../types';
 export const DEFAULT_IN_SEARCH = true;
 
 // SQLite words it "no such column" for a SELECT and "table … has no column named …" for an INSERT.
-const isMissing = (err: unknown): boolean => /no such table|no such column|has no column named/i.test(err instanceof Error ? err.message : '');
+export const isMissing = (err: unknown): boolean => /no such table|no such column|has no column named/i.test(err instanceof Error ? err.message : '');
 
 /** SQL for "the profile `p` allows search engines". Callers fall back to no filter while the column is missing (see withSearchFilter). */
 export const IN_SEARCH = `NOT EXISTS (SELECT 1 FROM profile_feed_prefs sp WHERE sp.user_id = p.user_id AND sp.show_in_search = 0)`;
+
+/** SQL for "the profile `p` allows search engines" as a 1 / 0 column to select. */
+export const SEARCHABLE_COL = `(CASE WHEN ${IN_SEARCH} THEN 1 ELSE 0 END)`;
 
 /** Runs the query with the search filter; on a database without the column yet nobody has switched it off, so it runs the plain one. */
 export async function withSearchFilter<T>(run: (searchFilter: string) => Promise<T>): Promise<T> {
