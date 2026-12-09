@@ -226,6 +226,38 @@ export async function listActivity(
   };
 }
 
+/** What the feed shows as a toast: what people do to you, not that they looked (visits stay in Activity). */
+export const TOAST_MAX = 20;
+export const TOAST_LOOKBACK = 3600;   // however long ago the page asked last, nothing older than this is announced
+
+/** An entry of the toast list: the same as the Activity one, and its `key` so the page can tell an entry it has already shown. */
+export type ActivityToast = ActivityItem & { key: string };
+
+/**
+ * The follows, likes, comments and reposts newer than `since` (unix seconds), newest first, at most TOAST_MAX. Nothing that Activity
+ * already shows as seen: what was opened there (in another tab, say) is no news any more, so the later of `since` and the last time
+ * Activity was opened decides. The same people as Activity: live, not hidden, not blocked.
+ */
+export async function listSince(env: Env, me: string, since: number, state: ActivityState): Promise<ActivityToast[]> {
+  const after = Math.max(since, state.seenAt, nowSec() - TOAST_LOOKBACK);
+  const { results } = await withHiddenFilter((hidden) => env.DB
+    .prepare(
+      `SELECT e.kind, e.at, e.text, e.n, e.k, e.post_id, p.handle, p.name, p.avatar_key,
+              EXISTS (SELECT 1 FROM profile_follows b WHERE b.follower_id = ?1 AND b.followee_id = e.actor) AS you_follow
+         FROM (${EVENTS}) e JOIN profiles p ON p.user_id = e.actor
+        WHERE ${WHO(hidden)} AND e.at > ?2
+        ORDER BY e.at DESC, e.k DESC
+        LIMIT ?3`,
+    )
+    .bind(me, after, TOAST_MAX, 0, cutoff())   // ?4 = 0: no visits
+    .all<FeedRow>());
+  return results.map((r): ActivityToast => ({
+    kind: r.kind, at: r.at, handle: r.handle, name: r.name, avatarKey: r.avatar_key,
+    youFollow: r.you_follow === 1, text: (r.text ?? '').replace(/\s+/g, ' ').trim(), visits: r.n,
+    postId: r.post_id, key: r.k,
+  }));
+}
+
 /** The entries newer than the last time Activity was opened, counted by kind (at most UNREAD_CAP of them, the newest, are looked at). */
 export async function unreadKinds(env: Env, me: string, state: ActivityState): Promise<Record<Kind, number>> {
   const { results } = await withHiddenFilter((hidden) => env.DB

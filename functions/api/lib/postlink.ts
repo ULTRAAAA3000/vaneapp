@@ -46,6 +46,10 @@ export function postUrl(platform: string, externalId: string | null, telegramCha
       const url = httpsUrl(externalId);
       return url && /(^|\.)threads\.(net|com)$/.test(new URL(url).hostname) ? url : null;
     }
+    case 'instagram': {
+      const url = httpsUrl(externalId);
+      return url && /(^|\.)instagram\.com$/.test(new URL(url).hostname) ? url : null;
+    }
     case 'reddit': {
       const url = httpsUrl(externalId);
       return url && /(^|\.)reddit\.com$/.test(new URL(url).hostname) ? url : null;

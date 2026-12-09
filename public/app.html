@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=9377054dd6" />
-  <link rel="stylesheet" href="/assets/app.css?v=a9ba6dd909" />
+  <link rel="stylesheet" href="/assets/app.css?v=abece95fe6" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -871,6 +871,32 @@
         </form>
       </div>
 
+      <div data-step="instagram" class="hidden">
+        <ol class="mt-6 space-y-3 text-sm text-white/65">
+          <li class="flex gap-3"><span class="pixel mt-0.5 text-white/90">1</span><span>Press <b class="font-semibold text-white">Continue with Instagram</b>. Instagram asks you to sign in if needed and to press <b class="font-semibold text-white">Allow</b>.</span></li>
+          <li class="flex gap-3"><span class="pixel mt-0.5 text-white/90">2</span><span>You come back here and your profile is connected.</span></li>
+        </ol>
+        <p class="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/50">Works with Business and Creator accounts only. Every post needs a JPEG picture or a video. Vane may only publish posts for you and read your username; you can remove the access any time in Instagram settings.</p>
+
+        <form id="igForm" class="mt-6 space-y-4" novalidate autocomplete="off">
+          <div>
+            <label for="igName" class="lbl">Display name (optional)</label>
+            <input id="igName" type="text" maxlength="80" placeholder="Same as your account" class="field" />
+            <p class="mt-1.5 text-xs text-white/40">Optional, shown only in Vane. You choose the account itself on the next page, on the network's own site.</p>
+          </div>
+
+          <div id="igErr" role="alert" class="hidden rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300"></div>
+
+          <div class="flex items-center justify-end gap-3 pt-1">
+            <button type="button" id="igCancel" class="btn btn-ghost">Cancel</button>
+            <button type="submit" id="igSubmit" class="btn btn-white">
+              <span id="igSpin" class="spinner spinner-dark hidden"></span>
+              <span id="igLabel">Continue with Instagram</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
       <div data-step="reddit" class="hidden">
         <ol class="mt-6 space-y-3 text-sm text-white/65">
           <li class="flex gap-3"><span class="pixel mt-0.5 text-white/90">1</span><span>Type the subreddit to post to, for example <code class="rounded bg-white/10 px-1.5 py-0.5 text-xs">r/webdev</code>. Check its rules first: many subreddits ban self-promotion or require a flair. Use an account that is allowed to post there.</span></li>
@@ -1318,12 +1344,12 @@
   </dialog>
 
   <script src="/assets/status.js?v=5951604964" defer></script>
-  <script src="/assets/vane.js?v=1bfc06f4fe"></script>
+  <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/usage-meter.js?v=3f55d4917b"></script>
   <script src="/assets/media-picker.js?v=4c4df7c965"></script>
   <script src="/assets/insights.js?v=392ca169b9"></script>
   <script src="/assets/heatmap.js?v=bddba8daa0"></script>
-  <script src="/assets/dashboard.js?v=75f5bb33b7"></script>
+  <script src="/assets/dashboard.js?v=2c515d5d0c"></script>
   <script src="/assets/ai.js?v=2f03b6b718"></script>
   <script src="/assets/lightbox.js?v=d992104045"></script>
   <script src="/assets/library.js?v=308fa5b449"></script>
@@ -1332,11 +1358,12 @@
   <script src="/assets/feeds.js?v=bce71eb587"></script>
   <script src="/assets/drafts.js?v=9ce82a983a"></script>
   <script src="/assets/csv-import.js?v=95941ee259"></script>
-  <script src="/assets/aistudio.js?v=39adbe9fb7"></script>
+  <script src="/assets/aistudio.js?v=99c35862a4"></script>
   <script src="/assets/aihistory.js?v=72fff6ab0e"></script>
   <script src="/assets/onboarding.js?v=76d0855c09"></script>
   <script src="/assets/feedback.js?v=a73da90bb5" defer></script>
   <script src="/assets/messages-fab.js?v=ca5776be43" defer></script>
+  <script src="/assets/activity-toast.js?v=c7ce107ab4" defer></script>
   <script src="/assets/preflight.js?v=bb1897537c"></script>
   <script src="/assets/modules.js?v=7add69139a"></script>
   <script src="/assets/agentlog.js?v=5d3a036e56"></script>
