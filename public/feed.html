@@ -117,6 +117,15 @@
     .dauth{display:flex;align-items:center;gap:.8rem}
     .dauth .av{width:52px;height:52px}
     .dauth .who2{display:block;font-size:1.0625rem}.dauth .who2 small{display:block;margin:0;font-size:.9rem}
+    /* the check mark next to an author's name (card and open post): the mark never gets cut off, a long name gives way first (the handle goes first, as before: it only takes what the name leaves) */
+    .ph2 .who2{display:flex;align-items:baseline;gap:.27em}   /* .27em = one space of this font, so a card without the mark looks as it did */
+    .ph2 .who2 b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .ph2 .who2 small{flex:1 1 0;min-width:0;margin-left:.15rem;overflow:hidden;text-overflow:ellipsis}
+    .who2 .vf{align-self:center;position:relative;top:.06em}
+    .dauth>div{min-width:0}   /* so a long name is cut with an ellipsis inside the pane instead of running out of it */
+    .dauth .who2 .nm{display:flex;align-items:center;gap:.3rem;min-width:0}
+    .dauth .who2 .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .dauth .who2 .vf{width:17px;height:17px}
     .dtxt{margin:.95rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1875rem;line-height:1.55;letter-spacing:-.005em}
     .dpost .picw{margin-top:.95rem;border-radius:20px}
     .dpost .pic{max-height:620px}
@@ -366,6 +375,6 @@
 
   <script src="/assets/vane.js?v=1bfc06f4fe"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=9718f87c9a"></script>
+  <script src="/assets/feed.js?v=0aa0e29478"></script>
 </body>
 </html>

@@ -28,6 +28,8 @@ export interface PostDto {
   likes: number;
   comments: number;
   reposts: number;
+  /** the author has the check mark (given by hand in the admin) */
+  verified: boolean;
   /** only present when somebody is signed in */
   liked?: boolean;
   /** only present when somebody is signed in */
@@ -36,12 +38,12 @@ export interface PostDto {
 
 export function toDto(
   p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null,
-  reposts: Record<string, number> | null = null, reposted: Set<string> | null = null,
+  reposts: Record<string, number> | null = null, reposted: Set<string> | null = null, verified: Set<string> | null = null,
 ): PostDto {
   const dto: PostDto = {
     id: p.id, handle: p.handle, name: p.name, avatarUrl: p.avatarKey ? `${site}/api/media/${p.avatarKey}` : null,
     content: p.content, imageUrl: p.image, sentAt: p.sentAt, likes: p.likes,
-    comments: comments ? (comments[p.id] ?? 0) : 0, reposts: reposts ? (reposts[p.id] ?? 0) : 0,
+    comments: comments ? (comments[p.id] ?? 0) : 0, reposts: reposts ? (reposts[p.id] ?? 0) : 0, verified: verified ? verified.has(p.handle) : false,
   };
   if (liked) dto.liked = liked.has(p.id);
   if (reposted) dto.reposted = reposted.has(p.id);

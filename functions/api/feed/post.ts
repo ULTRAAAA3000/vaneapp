@@ -7,6 +7,7 @@ import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed, UUID_RE } from '../lib/http';
 import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { commentCounts, featureMissing, likedByViewer, publicPostById, repostCounts, repostedByViewer } from '../lib/profileposts';
+import { verifiedHandles } from '../lib/profilepromo';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const id = new URL(request.url).searchParams.get('id') ?? '';
@@ -15,13 +16,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   try {
     const post = await publicPostById(env, id);
     if (!post) return fail(404, 'This post is not available.');
-    const [liked, comments, reposts, reposted] = await Promise.all([
+    const [liked, comments, reposts, reposted, verified] = await Promise.all([
       viewer ? likedByViewer(env, viewer, [id]) : Promise.resolve(null),
       commentCounts(env, [id]),
       repostCounts(env, [id]),
       viewer ? repostedByViewer(env, viewer, [id]) : Promise.resolve(null),
+      verifiedHandles(env, [post.handle]),
     ]);
-    return json({ ok: true, post: toDto(post, siteOrigin(request), liked, comments, reposts, reposted) }, 200, { 'Cache-Control': 'private, no-store' });
+    return json({ ok: true, post: toDto(post, siteOrigin(request), liked, comments, reposts, reposted, verified) }, 200, { 'Cache-Control': 'private, no-store' });
   } catch (err) {
     if (featureMissing(err)) return fail(404, 'This post is not available.');
     throw err;
