@@ -15,6 +15,7 @@
  * (./videopublishers.ts); this file knows nothing about YouTube or TikTok.
  */
 import type { Env, VideoPrivacy, VideoPublicationPublic, VideoPublicationStatus } from '../../../types';
+import { activeBan, BANNED_POST_ERROR } from './bans';
 import { fail, failCode, isRecord, json, UUID_RE } from './http';
 import { networkOff } from './networks';
 import { bump, retryAfter } from './throttle';
@@ -101,6 +102,7 @@ export async function runDueVideoPublications(env: PublishEnv, now: number, only
 async function runOne(env: PublishEnv, row: Claimed, active: Map<string, boolean>): Promise<void> {
   const done = (outcome: { ok: true; externalId: string; url: string | null; note?: string } | { ok: false; retryable: boolean; error: string }) => settle(env, row, outcome);
 
+  if (await activeBan(env, row.user_id)) return done({ ok: false, retryable: false, error: BANNED_POST_ERROR });
   if (!active.has(row.user_id)) active.set(row.user_id, (await loadVideoSubscription(env, row.user_id)).active);
   if (!active.get(row.user_id)) return done({ ok: false, retryable: false, error: 'Vane Studio is not active on your account.' });
 

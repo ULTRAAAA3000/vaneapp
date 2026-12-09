@@ -19,6 +19,7 @@ import type { Env } from '../../../types';
 import { productUrl } from './hosts';
 import { withHiddenFilter } from './profilepromo';
 import { clampLimit, CURSOR, LIVE, ONE_PER_GROUP, paged, POST_SELECT, type Page, type PostRow } from './profileposts';
+import { siteRe } from './sitecheck';
 import { isMissingTable } from './socials';
 
 export const MAX_TAG_LENGTH = 64;
@@ -41,7 +42,7 @@ export function normalizeTag(raw: unknown): string | null {
   return t;
 }
 
-export interface Token { kind: 'text' | 'url' | 'tag'; text: string; /** tags only: the normalised form */ tag?: string }
+export interface Token { kind: 'text' | 'url' | 'site' | 'tag'; text: string; /** tags only: the normalised form */ tag?: string }
 
 /** The text as pieces: plain text, addresses, and the tags that count. Putting the pieces back together gives the text exactly. */
 export function tokenize(text: string): Token[] {
@@ -52,7 +53,7 @@ export function tokenize(text: string): Token[] {
     if (t.kind === 'text' && last && last.kind === 'text') last.text += t.text;
     else if (t.text) out.push(t);
   };
-  const plain = (segment: string): void => {
+  const tagsIn = (segment: string): void => {
     TAG_RE.lastIndex = 0;
     let at = 0;
     let m: RegExpExecArray | null;
@@ -67,6 +68,17 @@ export function tokenize(text: string): Token[] {
       at = hash + 1 + m[2].length;
     }
     add({ kind: 'text', text: segment.slice(at) });
+  };
+  /** Addresses without https:// (lib/sitecheck.ts) are pieces of their own, so what follows a "/" in them is not a tag either. */
+  const plain = (segment: string): void => {
+    let at = 0;
+    for (const m of segment.matchAll(siteRe())) {
+      const start = (m.index ?? 0) + m[1].length;
+      tagsIn(segment.slice(at, start));
+      add({ kind: 'site', text: m[0].slice(m[1].length) });
+      at = (m.index ?? 0) + m[0].length;
+    }
+    tagsIn(segment.slice(at));
   };
   let last = 0;
   for (const m of text.matchAll(URL_RE)) {

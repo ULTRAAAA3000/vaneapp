@@ -77,10 +77,22 @@
     .who2 b{font-weight:650}.who2 small{margin-left:.15rem;color:var(--mut);font-size:.875rem}.who2:hover b{text-decoration:underline}
     .when{flex:none;font-size:.8125rem;color:var(--dim)}
     .txt{margin:.28rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.96875rem;line-height:1.5}
-    .picw{position:relative;margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.04)}
-    .pic{display:block;width:100%;max-height:540px;object-fit:cover;opacity:0;transform:scale(1.04);transition:opacity .6s ease,transform 1s var(--ease)}
+    /* a photo or a video: a frame with a fixed shape. The shape (--ar) comes from the picture's size, kept between 4:5 (tall) and 1.91:1 (wide), a video down to 9:16;
+       whatever is taller or wider than that is shown whole inside the frame on a blurred copy of itself, never stretched or cut; a small picture is not
+       blown up (the frame is no wider than the picture, 240px at least). The frame has its shape before the file arrives, so nothing below it jumps. */
+    .picw{position:relative;width:100%;max-width:var(--mw,100%);margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:#0a0c11;aspect-ratio:var(--ar,4/3);max-height:min(540px,72vh);transition:aspect-ratio .5s var(--ease)}
+    .picw::after{content:"";position:absolute;inset:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.07) 50%,transparent 70%) 0 0/250% 100%;animation:shimmer 1.4s linear infinite}
+    .picw.ready::after,.picw.failed::after{opacity:0}
+    .picw .bd{position:absolute;inset:-26px;background-position:center;background-size:cover;filter:blur(26px) saturate(1.3) brightness(.6);opacity:0;transition:opacity .6s}
+    .picw.ready .bd{opacity:1}
+    .pic,.vid{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+    .pic{object-fit:scale-down;opacity:0;transform:scale(1.03);transition:opacity .6s ease,transform 1s var(--ease)}
     .pic.ld{opacity:1;transform:none}
-    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.025)}}
+    .vid{background:#000;opacity:0;transition:opacity .5s}
+    .picw.ready .vid{opacity:1}
+    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.02)}}
+    .picw.failed{display:grid;place-items:center;padding:1rem;text-align:center}
+    .picw.failed p{margin:0;color:var(--mut);font-size:.875rem;line-height:1.45}.picw.failed a{color:var(--acc);font-weight:600}
 
     /* ───────── action buttons (shared by the card and the post pane) ───────── */
     .bar{display:flex;align-items:center;gap:.15rem;margin:.35rem 0 0 -.5rem}
@@ -118,9 +130,17 @@
     .dauth{display:flex;align-items:center;gap:.8rem}
     .dauth .av{width:52px;height:52px}
     .dauth .who2{display:block;font-size:1.0625rem}.dauth .who2 small{display:block;margin:0;font-size:.9rem}
+    /* the check mark next to an author's name (card and open post): the mark never gets cut off, a long name gives way first (the handle goes first, as before: it only takes what the name leaves) */
+    .ph2 .who2{display:flex;align-items:baseline;gap:.27em}   /* .27em = one space of this font, so a card without the mark looks as it did */
+    .ph2 .who2 b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .ph2 .who2 small{flex:1 1 0;min-width:0;margin-left:.15rem;overflow:hidden;text-overflow:ellipsis}
+    .who2 .vf{align-self:center;position:relative;top:.06em}
+    .dauth>div{min-width:0}   /* so a long name is cut with an ellipsis inside the pane instead of running out of it */
+    .dauth .who2 .nm{display:flex;align-items:center;gap:.3rem;min-width:0}
+    .dauth .who2 .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .dauth .who2 .vf{width:17px;height:17px}
     .dtxt{margin:.95rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1875rem;line-height:1.55;letter-spacing:-.005em}
-    .dpost .picw{margin-top:.95rem;border-radius:20px}
-    .dpost .pic{max-height:620px}
+    .dpost .picw{margin-top:.95rem;border-radius:20px;max-height:min(620px,76vh)}
     .dmeta{margin:1rem 0 0;padding-bottom:.9rem;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats{display:flex;gap:1.3rem;padding:.8rem 0;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats b{color:var(--tx);font-weight:650;font-variant-numeric:tabular-nums}
@@ -322,8 +342,9 @@
     @keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
-      .post.pre{opacity:1}.pic{opacity:1;transform:none}
+      .post.pre{opacity:1}.pic,.vid{opacity:1;transform:none}.picw .bd{opacity:1}
     }
+    .hflag{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;color:var(--dim);transition:color .2s,background .2s}.hflag:hover,.hflag:focus-visible{color:var(--tx);background:rgba(255,255,255,.08)}.hflag[hidden]{display:none}
     /* the report dialog */
     .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
     .rdlg::backdrop{background:rgba(0,0,0,.66);backdrop-filter:blur(4px)}
@@ -333,6 +354,26 @@
     .rrow{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
     .rrow button{border:0;border-radius:999px;padding:.55rem 1rem;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
     .rcancel{background:rgba(255,255,255,.08);color:var(--tx)}.rsend{background:#fff;color:#010101}.rsend:disabled{opacity:.45;cursor:default}
+    /* the sheet a guest gets instead of the sign-in page (askLogin in feed.js): the glass of the feed, the same spring */
+    .gdlg{width:min(23rem,calc(100vw - 2rem));padding:0;border:1px solid var(--line2);border-radius:28px;overflow:hidden;color:var(--tx);
+      background:linear-gradient(180deg,rgba(26,30,41,.95),rgba(14,16,23,.95));box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 80px -20px rgba(0,0,0,.85)}
+    .gdlg[open]{animation:gIn .55s var(--spring)}
+    .gdlg[open]::backdrop{background:rgba(2,4,8,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:gFade .35s var(--ease)}
+    .gdlg.out{opacity:0;transform:translateY(10px) scale(.97);transition:opacity .2s,transform .2s}
+    .gdlg.out::backdrop{opacity:0;transition:opacity .2s}
+    .gin{padding:1.6rem 1.4rem 1.1rem;text-align:center}
+    .gico{display:grid;place-items:center;width:54px;height:54px;margin:0 auto .95rem;border-radius:50%;background:rgba(29,155,240,.14);color:var(--acc)}.gico .i{width:24px;height:24px}
+    .gico.like{background:rgba(249,24,128,.14);color:var(--like)}.gico.repost{background:rgba(0,186,124,.14);color:var(--rp)}
+    .gin h3{margin:0;font-size:1.15rem;font-weight:700;letter-spacing:-.01em}
+    .gin p{margin:.45rem 0 1.15rem;color:var(--mut);font-size:.875rem;line-height:1.5}
+    .gbtn{display:block;width:100%;padding:.78rem 1rem;border-radius:999px;font-size:.9rem;font-weight:600;text-align:center;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .25s var(--spring),background .2s,filter .2s}
+    .gbtn:active{transform:scale(.97)}
+    .gbtn.pri{background:#fff;color:#010101}.gbtn.sec{margin-top:.5rem;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--tx)}
+    @media(hover:hover){.gbtn.pri:hover{filter:brightness(.92)}.gbtn.sec:hover{background:rgba(255,255,255,.12)}}
+    .gnot{display:block;margin:.6rem auto 0;padding:.45rem .9rem;border:0;border-radius:999px;background:none;color:var(--dim);font:inherit;font-size:.8125rem;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .2s}
+    @media(hover:hover){.gnot:hover{color:var(--mut)}}
+    @keyframes gIn{from{opacity:0;transform:translateY(26px) scale(.94)}}
+    @keyframes gFade{from{opacity:0}}
   </style>
 </head>
 <body>
@@ -369,7 +410,7 @@
         <div id="sug" class="sug" role="listbox" aria-label="Search suggestions" hidden></div>
       </form>
       <section id="tagbar" class="hero" hidden><span class="hico" aria-hidden="true"><svg class="i"><use href="#i-hash"/></svg></span><div class="hmain"><h2 id="tagName"></h2><p id="tagStats"></p></div></section>
-      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
+      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aReport" class="hflag" href="#" rel="nofollow" aria-label="Report this account" title="Report this account" hidden><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></a><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
       <section id="trending" class="trend" aria-labelledby="trendTitle" hidden><h2 id="trendTitle">Trending</h2><div id="trendList"></div></section>
 
       <div id="list" aria-live="polite">
@@ -385,7 +426,7 @@
   <button type="button" class="totop" id="toTop" aria-label="Back to the top"><svg class="i"><use href="#i-up"/></svg></button>
 
   <script src="/assets/vane.js?v=14c8763aaf"></script>
-  <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=1789c7234d"></script>
+  <script src="/assets/hashtags.js?v=8f501c21b9"></script>
+  <script src="/assets/feed.js?v=17a5966ede"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ The page is cached for everybody (60 s). The like numbers and your own likes are
 | `POST /api/profile/like` `{ postId, liked }` | like / take back. 401 signed out, 404 not public, 429 too many |
 | `GET/PUT /api/profile` | now also `showLiked` |
 
-A post: `{ id, handle, name, avatarUrl, content, imageUrl, sentAt, likes, liked? }`. All of it sits under the **Public profile** module switch (Admin → Modules).
+A post: `{ id, handle, name, avatarUrl, content, imageUrl, media, sentAt, likes, comments, reposts, liked?, reposted? }`. `media` is the post's first media item when it is from Vane's own library: `{ type: 'image' | 'video', url, width, height }` (an MP4 or MOV is a video; `imageUrl` stays the picture for older pages). `width` and `height` come from the media library when it recorded them (a picture does, a video does not) and are `null` otherwise. The feed page draws every photo or video in a frame of a fixed shape (4:5 .. 1.91:1, a video down to 9:16, whole inside on a blurred copy of itself, never stretched or cut) that has its shape before the file arrives, so the feed does not jump; a small picture is not blown up; nothing autoplays, one video plays at a time, and a video that scrolls away stops. The videos are served from `vaneapp.dev/api/media/` (Range requests), so `media-src` in `public/_headers` must list `https://vaneapp.dev`. All of it sits under the **Public profile** module switch (Admin → Modules).
 
 ## Rolling it out
 
@@ -51,6 +51,7 @@ It widens `channels.type` with `'vane'` (SQLite needs a table rebuild; posts, lo
 - A post to the profile uses one unit of the plan's post quota, like a post to any channel (the quota counts posts, not channels). To make profile-only posts free, skip the gate in `functions/api/posts/create.ts` when every target is type `vane`.
 - Like every channel, the profile channel is selected in the composer by default; untick it to keep a post off the page.
 - `lib/profileposts.ts → latestPosts` is the one function the landing mini-feed needs; the landing page itself is not changed yet.
+- A guest on the feed who tries to like, repost, reply or report is not sent to the sign-in page: `askLogin` in `public/assets/feed.js` opens a small sheet (in the glass of the feed, with its spring) that says what the action needs, with "Create account" (`/login?mode=register`), "Log in" and "Not now". The feed asks `GET /api/auth/me` once at the start, so a guest gets the sheet before anything is sent (no heart that flashes on and off); a 401 from any action ends in the same sheet. Signed-in users never see it. Checks: `scripts/feed-design-unit.mjs`.
 - Tests: `scripts/profileposts-unit.mjs` (88 checks, real code and `schema.sql`).
 
 ## Together with the other profile features

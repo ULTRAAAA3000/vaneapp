@@ -410,6 +410,7 @@
   function linkify(text) {
     return Vane.hashtags.tokenize(text).map(function (t) {
       if (t.kind === 'tag') return '<a href="' + esc(Vane.hashtags.url(t.tag)) + '" rel="ugc" style="color:#1d9bf0;text-decoration:none">' + esc(t.text) + '</a>';
+      if (t.kind === 'site') { var sl = Vane.hashtags.siteLink(t.text); return '<span class="site" data-host="' + esc(sl.host) + '" data-href="' + esc(sl.href) + '" style="color:#1d9bf0">' + esc(sl.text) + '</span>' + esc(sl.rest); }   // a link once the feed says the site exists
       if (t.kind !== 'url') return esc(t.text);
       var m = /^(.*?)([.,;:!?)\]]*)$/.exec(t.text), ok = false;
       try { ok = new URL(m[1]).protocol === 'https:'; } catch (x) { /* not a link */ }

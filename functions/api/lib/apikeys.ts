@@ -12,6 +12,7 @@
  *     const auth = await requireApiKey(request, env, 'post');
  *     if (!auth.ok) return auth.response;
  */
+import { activeBan, bannedMessage } from './bans';
 import type { Env, KeyMode, KeyScope } from '../../../types';
 import { betaBlock } from './beta';
 import { failCode } from './http';
@@ -197,6 +198,8 @@ export async function requireApiKey(request: Request, env: Env, need: KeyScope):
     }
     rememberValid(keyHash);
   }
+  const ban = await activeBan(env, row.user_id);
+  if (ban) return { ok: false, response: failCode(403, 'account_banned', bannedMessage(ban)) };
 
   // Rate limit per key (fixed one-minute window).
   const rlKey = `apikey:${row.id}`;

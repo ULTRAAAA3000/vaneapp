@@ -5,6 +5,7 @@ import { fail, methodNotAllowed } from '../../../lib/http';
 import { fetchIdentity, isProvider, oauthProviders, signInWith } from '../../../lib/oauthlogin';
 import { callbackUrl, clearedStateCookie, loginRedirect, readState, successUrl } from '../../../lib/oauthflow';
 import { logAttempt } from '../../../lib/attempts';
+import { banCookie } from '../../../lib/banpass';
 import { clearedProofCookie } from '../../../lib/age';
 
 export const onRequestGet: PagesFunction<Env, 'provider'> = async ({ request, env, params }) => {
@@ -24,7 +25,12 @@ export const onRequestGet: PagesFunction<Env, 'provider'> = async ({ request, en
   const id = await fetchIdentity(p, env, callbackUrl(request, p), code, saved.verifier);
   if (!id) return done(loginRedirect(request, 'failed'));
   const r = await signInWith(env, request, p, id, saved.intent);
-  if (!r.ok) return done(loginRedirect(request, r.code, p));
+  if (!r.ok) {
+    const res = done(loginRedirect(request, r.code, p));
+    const pass = r.code === 'banned' && r.userId ? await banCookie(env, request, r.userId) : null;
+    if (pass) res.headers.append('Set-Cookie', pass);
+    return res;
+  }
   const res = new Response(null, { status: 302, headers: { Location: successUrl(request, saved.product, saved.next), 'Cache-Control': 'no-store' } });
   res.headers.append('Set-Cookie', r.cookie);
   res.headers.append('Set-Cookie', clearedProofCookie(request));

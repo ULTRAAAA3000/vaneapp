@@ -42,7 +42,7 @@
   };
   var WHAT = { follow: ' started following you', like: ' liked your post', visit: ' visited your profile', comment: ' commented on your post', repost: ' reposted your post' };
   // what moderation did (functions/api/lib/postmoderation.ts)
-  var NOTICE = { post_removed: ' removed your post', posting_blocked: ' switched off posting to the Vane feed for your account', posting_unblocked: ' switched posting to the Vane feed back on for your account' };
+  var NOTICE = { warning: ' sent you a warning', post_removed: ' removed your post', posting_blocked: ' switched off posting to the Vane feed for your account', posting_unblocked: ' switched posting to the Vane feed back on for your account' };
   var what = function (it) { return it.kind === 'moderation' ? NOTICE[it.notice] || '' : WHAT[it.kind]; };
 
   var KIND_NAME = { like: 'likes', follow: 'new followers', visit: 'visits', comment: 'comments', repost: 'reposts', moderation: 'from moderation' };

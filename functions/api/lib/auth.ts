@@ -15,6 +15,7 @@
 import type { Env } from '../../../types';
 import { fromB64Url, toB64Url } from './encoding';
 import { stillActive } from './activity';
+import { activeBan } from './bans';
 import { crossOriginViolation, fail } from './http';
 import { emailConfigured } from './mail';
 import { readSessionToken, userIdFromSession } from './session';
@@ -93,7 +94,7 @@ export async function requireUser(request: Request, env: Env): Promise<AuthResul
       .prepare('SELECT u.id FROM users u LEFT JOIN user_flags f ON f.user_id = u.id WHERE u.id = ?1 AND COALESCE(f.disabled, 0) = 0')
       .bind(payload.sub)
       .first<{ id: string }>();
-    if (!user) return unauthorized('Invalid or expired token');
+    if (!user || (await activeBan(env, user.id))) return unauthorized('Invalid or expired token');
     return { ok: true, userId: user.id, via: 'bearer' };
   }
 
