@@ -1,18 +1,19 @@
 /**
  * GET /api/feed/state?ids=<post id>,<post id>…   (up to 30) — the live numbers for posts already drawn on a cached page:
  * { ok, signedIn, counts: { id: likes }, liked: [ids you liked], repostCounts: { id: reposts }, reposted: [ids you reposted] }.
- * The profile page is cached for everybody, so the browser asks this afterwards.
+ * The profile page is cached for everybody, so the browser asks this afterwards. Only posts that are public right now have numbers here.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { json, methodNotAllowed, UUID_RE } from '../lib/http';
 import { viewerId } from '../lib/feedapi';
-import { featureMissing, likeCounts, likedByViewer, repostCounts, repostedByViewer } from '../lib/profileposts';
+import { featureMissing, likeCounts, likedByViewer, publicPostIds, repostCounts, repostedByViewer } from '../lib/profileposts';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
-  const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').map((s) => s.trim()).filter((s) => UUID_RE.test(s)).slice(0, 30);
+  const asked = (new URL(request.url).searchParams.get('ids') ?? '').split(',').map((s) => s.trim()).filter((s) => UUID_RE.test(s)).slice(0, 30);
   const viewer = await viewerId(request, env);
   try {
+    const ids = await publicPostIds(env, asked);   // the numbers of a post that is not public are not given out
     const [counts, liked, repostCount, reposted] = await Promise.all([
       likeCounts(env, ids),
       viewer ? likedByViewer(env, viewer, ids) : Promise.resolve(new Set<string>()),

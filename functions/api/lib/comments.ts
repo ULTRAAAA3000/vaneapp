@@ -8,6 +8,7 @@
  * A database without that migration lists its comments exactly as before and answers "not switched on" to a reply.
  */
 import type { Env } from '../../../types';
+import { blockedFromPost } from './feedaccess';
 import { postIsPublic } from './profileposts';
 
 export const MAX_COMMENT_LENGTH = 280;
@@ -135,6 +136,16 @@ export async function listReplies(env: Env, parentId: string, o: { limit?: numbe
   }
 }
 
+/** Is `parentId` a comment of the post `postId`? (The replies of a comment are read only through the post they belong to.) */
+export async function commentBelongsTo(env: Env, parentId: string, postId: string): Promise<boolean> {
+  try {
+    return !!(await env.DB.prepare('SELECT 1 AS x FROM profile_post_comments WHERE id = ?1 AND post_id = ?2').bind(parentId, postId).first());
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+    return false;
+  }
+}
+
 export type AddResult = { ok: true; comment: Comment; count: number } | { ok: false; status: number; error: string };
 
 /**
@@ -143,7 +154,7 @@ export type AddResult = { ok: true; comment: Comment; count: number } | { ok: fa
  * has no replies column yet, so the route can say which migration to run.
  */
 export async function addComment(env: Env, userId: string, postId: string, body: string, parentId: string | null = null): Promise<AddResult> {
-  if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+  if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, userId, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
   let top: string | null = null;
   if (parentId) {
     const parent = await env.DB

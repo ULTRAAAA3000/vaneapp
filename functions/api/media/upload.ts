@@ -11,6 +11,7 @@
  * A video also needs frames taken from it (form fields named "frame": 3 to 8 JPEGs, the longer the video the more, see lib/videoframes.ts);
  * it is judged by them. Every frame is judged on its own and ONE flagged frame refuses the video. If our checker cannot answer, the
  * file is refused with 503 media_unchecked (try again), it is never let through unchecked.
+ * Photos are stored without their EXIF/XMP/IPTC data (GPS position, camera, time; the rotation stays): lib/stripmeta.ts.
  * Checks, in order: signed-in user → R2 bound → per-user rate limit → body size (read with a hard
  * cap, never fully buffered beyond it) → real file type from the BYTES → whole-file structure (nothing hidden after the end, no script/archive/executable inside) → image dimensions → the plan's library storage.
  * The plan's library storage limit (storageMb) is checked before the content check: it is free, the content check is not. It is checked once more after the file is recorded (settleStorageQuota), because two uploads at the same moment can both see the room.
@@ -23,6 +24,7 @@ import { fail, failCode, json, methodNotAllowed, readBodyLimited } from '../lib/
 import { imageSize, sniffImage, telegramPhotoProblem } from '../lib/image';
 import { checkStorageQuota, cleanFileName, recordUpload, settleStorageQuota } from '../lib/library';
 import { imageProblem, videoProblem } from '../lib/mediacheck';
+import { stripMetadata } from '../lib/stripmeta';
 import { sniffVideo } from '../lib/video';
 import { mediaCode, mediaMessage, mediaStatus, moderateImages, modOff, type Picture } from '../lib/moderation';
 import { framesNeeded, MAX_FRAMES, videoSeconds } from '../lib/videoframes';
@@ -87,6 +89,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const dirty = image ? imageProblem(bytes, image) : videoProblem(bytes, video!);
   if (dirty) return fail(422, dirty);
+  if (image) {   // the place, the camera and the time a photo was taken are not for the feed (lib/stripmeta.ts)
+    const clean = stripMetadata(bytes, image);
+    if (!clean || imageProblem(clean, image)) return fail(422, 'This picture could not be cleaned of its location and camera data. Export it again and upload the new file.');
+    bytes = clean;
+  }
 
   let size: { width: number; height: number } | null = null;
   if (image) {
