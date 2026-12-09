@@ -344,6 +344,7 @@
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
       .post.pre{opacity:1}.pic,.vid{opacity:1;transform:none}.picw .bd{opacity:1}
     }
+    .hflag{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;color:var(--dim);transition:color .2s,background .2s}.hflag:hover,.hflag:focus-visible{color:var(--tx);background:rgba(255,255,255,.08)}.hflag[hidden]{display:none}
     /* the report dialog */
     .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
     .rdlg::backdrop{background:rgba(0,0,0,.66);backdrop-filter:blur(4px)}
@@ -409,7 +410,7 @@
         <div id="sug" class="sug" role="listbox" aria-label="Search suggestions" hidden></div>
       </form>
       <section id="tagbar" class="hero" hidden><span class="hico" aria-hidden="true"><svg class="i"><use href="#i-hash"/></svg></span><div class="hmain"><h2 id="tagName"></h2><p id="tagStats"></p></div></section>
-      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
+      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aReport" class="hflag" href="#" rel="nofollow" aria-label="Report this account" title="Report this account" hidden><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></a><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
       <section id="trending" class="trend" aria-labelledby="trendTitle" hidden><h2 id="trendTitle">Trending</h2><div id="trendList"></div></section>
 
       <div id="list" aria-live="polite">
@@ -426,6 +427,6 @@
 
   <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=1cf1fd527d"></script>
+  <script src="/assets/feed.js?v=17a5966ede"></script>
 </body>
 </html>

@@ -227,6 +227,7 @@ h1{margin:.6rem 0 0;font-size:1.25rem;line-height:1.25;font-weight:800;letter-sp
 .post .av.ph{font-size:1rem}
 .cta{margin:1.1rem 1rem 0;padding:1.1rem 1.1rem 1.2rem;border:1px solid #2f3336;border-radius:1rem;background:linear-gradient(135deg,rgba(29,155,240,.1),rgba(120,86,255,.08))}
 .cta p{margin:0;font-size:1.0625rem;font-weight:800}.cta small{display:block;margin:.2rem 0 .85rem;color:#8b98a5;font-size:.875rem}
+.rflag{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;color:#71767b;opacity:.65;transition:opacity .2s,background .2s}.rflag[hidden]{display:none}.rflag:hover,.rflag:focus-visible{opacity:1;background:rgba(255,255,255,.08)}
 footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#71767b}footer a{color:inherit}
 @media(max-width:480px){.avatar{width:80px;height:80px;margin-top:-40px}.btn{font-size:.875rem;padding:.4rem .9rem}}
 </style>
@@ -237,7 +238,7 @@ footer{padding:1.4rem 1rem 2.2rem;text-align:center;font-size:.75rem;color:#7176
 <div class="cover" style="${o.background ? `background-image:url('${esc(o.background)}')` : ''}" role="img" aria-label=""></div>
 <article class="head">
 ${o.avatar ? `<img class="avatar" src="${esc(o.avatar)}" alt="" referrerpolicy="no-referrer" />` : `<div class="avatar ph" aria-hidden="true">${initial}</div>`}
-<div class="act"><a id="mbtn" class="btn" href="${esc(o.site)}/messages?to=${esc(o.handle)}" hidden>Message</a><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
+<div class="act"><a id="rflag" class="rflag" href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow" aria-label="Report this account" title="Report this account"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4.8c4.4-2.2 8.6 2.2 13.4 0v9c-4.8 2.2-9-2.2-13.4 0"/></svg></a><a id="mbtn" class="btn" href="${esc(o.site)}/messages?to=${esc(o.handle)}" hidden>Message</a><a id="fbtn" class="btn" href="${esc(o.site)}/login" data-handle="${esc(o.handle)}">Follow</a></div>
 <h1>${esc(shown)}${badge}</h1>
 <p class="handle">@${esc(o.handle)}</p>
 ${o.bio ? `<p class="bio">${esc(o.bio)}</p>` : ''}
@@ -254,7 +255,7 @@ ${similar ? `<section id="simsec" class="sec"><h2>Similar authors</h2><div class
 </section>
 <footer>Powered by <a href="${esc(o.site)}/">Vane</a> · <a href="${esc(o.site)}/authors">Authors</a> · <a href="${esc(o.site)}/report?h=${esc(encodeURIComponent(o.handle))}" rel="nofollow">Report</a></footer>
 </main>
-<script src="/assets/follow.js?v=b51981010b"></script>
+<script src="/assets/follow.js?v=f5392c762a"></script>
 </body>
 </html>`;
 }

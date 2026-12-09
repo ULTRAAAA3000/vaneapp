@@ -21,6 +21,7 @@ import { hasProof, isBlockedMinor, recordAgeConfirmed } from './age';
 import { grantBetaOnSignup } from './beta';
 import { emailConfigured } from './mail';
 import { callJson } from './httpcall';
+import { activeBan } from './bans';
 import { createSession, SESSION_TTL_SECONDS, sessionCookie } from './session';
 import { getSettings } from './settings';
 
@@ -83,7 +84,7 @@ export async function fetchIdentity(p: Provider, env: Env, redirectUri: string, 
   return { subject: clean(u.data.sub, 64), email, name: clean(u.data.name, 80) || null };
 }
 
-export type SignIn = { ok: true; cookie: string } | { ok: false; code: 'closed' | 'disabled' | 'failed' | 'age' | 'minor' | 'noaccount' };
+export type SignIn = { ok: true; cookie: string } | { ok: false; code: 'closed' | 'disabled' | 'failed' | 'age' | 'minor' | 'noaccount' | 'banned'; userId?: string };
 
 /**
  * `intent` is what the person pressed. 'login' only signs in to an account that exists (found by the provider's id or by the verified email);
@@ -122,6 +123,10 @@ export async function signInWith(env: Env, request: Request, p: Provider, id: Id
   if (flag?.disabled === 1) {
     await logAttempt(env, request, { kind: 'login', ok: false, reason: 'account_disabled', email: id.email });
     return { ok: false, code: 'disabled' };
+  }
+  if (await activeBan(env, userId)) {
+    await logAttempt(env, request, { kind: 'login', ok: false, reason: 'account_banned', email: id.email });
+    return { ok: false, code: 'banned', userId };
   }
   await logAttempt(env, request, { kind: created ? 'register' : 'login', ok: true, reason: p, email: id.email });
   const token = await createSession(env, request, userId);

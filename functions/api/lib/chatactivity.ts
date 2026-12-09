@@ -15,7 +15,8 @@
  *   - Visits are mutual, as in TikTok: with "Show my profile visits" off, yours are not recorded and you do not see anybody else's.
  *     It is on by default and the switch is in the Activity menu.
  *   - People blocked in either direction (the chat's blocks) never show and are never recorded.
- *   - Notices from moderation (a removed post, posting switched off or on; moderation_notices, lib/postmoderation.ts) have no person behind them:
+ *   - Notices from moderation (a removed post, posting switched off or on: moderation_notices, lib/postmoderation.ts; a warning:
+ *     account_warnings, lib/accountmoderation.ts) have no person behind them:
  *     they are read on their own, merged in by time, shown under "all" only, and count as new like the rest.
  *   - "New" is everything after the last time Activity was opened (activity_state.seen_at); the number goes on the chat button too.
  */
@@ -165,22 +166,31 @@ const parseCursor = (c: string | null): { at: number; k: string } | null => {
 
 interface NoticeRow { id: string; kind: NoticeKind; post_text: string; reason: string; created_at: number }
 
-/** The moderation notices of `me` that belong on this page. A database without the table yet has none. */
+/** The two places a notice can come from, in one shape. Each is read on its own, so a database that has only one of the tables still works. */
+const NOTICE_SOURCES = [
+  'SELECT id, kind, post_text, reason, created_at FROM moderation_notices',
+  `SELECT id, kind, post_text, reason, created_at FROM (SELECT id, user_id, 'warning' AS kind, '' AS post_text, reason, created_at FROM account_warnings)`,
+];
+
+/** The moderation notices of `me` that belong on this page, newest first. A database without the tables yet has none. */
 async function notices(env: Env, me: string, cur: { at: number; k: string } | null, after: number, limit: number): Promise<NoticeRow[]> {
-  try {
-    const { results } = await env.DB
-      .prepare(
-        `SELECT id, kind, post_text, reason, created_at FROM moderation_notices
-          WHERE user_id = ?1 AND created_at > ?2 AND (?3 IS NULL OR created_at < ?3 OR (created_at = ?3 AND 'mod:' || id < ?4))
-          ORDER BY created_at DESC, id DESC LIMIT ?5`,
-      )
-      .bind(me, after, cur ? cur.at : null, cur ? cur.k : '', limit)
-      .all<NoticeRow>();
-    return results;
-  } catch (err) {
-    if (isMissingTable(err)) return [];
-    throw err;
-  }
+  const lists = await Promise.all(NOTICE_SOURCES.map(async (source) => {
+    try {
+      const { results } = await env.DB
+        .prepare(
+          `${source}
+            WHERE user_id = ?1 AND created_at > ?2 AND (?3 IS NULL OR created_at < ?3 OR (created_at = ?3 AND 'mod:' || id < ?4))
+            ORDER BY created_at DESC, id DESC LIMIT ?5`,
+        )
+        .bind(me, after, cur ? cur.at : null, cur ? cur.k : '', limit)
+        .all<NoticeRow>();
+      return results;
+    } catch (err) {
+      if (isMissingTable(err)) return [];
+      throw err;
+    }
+  }));
+  return lists.flat().sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)).slice(0, limit);
 }
 
 export async function listActivity(

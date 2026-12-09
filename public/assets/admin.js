@@ -1327,7 +1327,9 @@
       show(seq, title('Reports', 'Posts of the feed that people reported. The author is told in Activity when a post is deleted or posting is switched off, with the reason you give.') +
         '<div class="mb-4 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.posts.length) + '</div>' +
         '<div class="space-y-3">' + (r.data.posts.map(reportedCard).join('') || empty('No reports.')) + '</div>' +
-        '<div class="mt-6">' + card('Blocked from posting', blocked || empty('Nobody is blocked.')) + '</div>');
+        '<div class="mt-6">' + card('Blocked from posting', blocked || empty('Nobody is blocked.')) + '</div>' +
+        '<div id="accountReports" class="mt-10"><div class="skeleton h-32"></div></div>');
+      loadAccountReports(seq);
     });
   };
   function putPostReport(body, okText) {
@@ -1347,6 +1349,67 @@
     else if (a === 'postrep-removeblock') askReason('The post is deleted and the author can no longer post to the Vane feed.', 'Delete and block', { action: 'remove', postId: postId, block: true }, 'Post deleted, author blocked.');
     else if (a === 'postrep-block') askReason('The author can no longer post to the Vane feed. Their other networks keep working.', 'Block author', { action: 'block', userId: userId }, 'Author blocked.');
     else if (a === 'postrep-unblock') putPostReport({ action: 'unblock', userId: userId }, 'Author unblocked.');
+  }
+
+  // ── Reports on accounts, under the posts: dismiss, warn, ban for a time or for ever, hide the page (lib/accountmoderation.ts).
+  var BAN_DAYS = [['1', '1 day'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['custom', 'Other number of days'], ['forever', 'Permanent']];
+  function banTerm(until) { return until === null ? 'permanently' : 'until ' + when(until); }
+  function accountCard(a) {
+    var st = a.status === 'open' ? ['Open', 'warn'] : a.status === 'actioned' ? ['Acted on', 'bad'] : ['Dismissed', ''];
+    var btn = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-act="' + act + '" data-user="' + esc(a.userId) + '">' + label + '</button>'; };
+    var list = a.reports.map(function (r) {
+      return '<div class="mt-1 text-xs"><span class="text-white/80">' + esc(r.reason) + '</span> <span class="text-white/40">' + esc(when(r.createdAt)) + '</span>' + (r.details ? '<div class="break-words text-white/65">“' + esc(r.details) + '”</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5' + (a.status === 'open' ? '' : ' opacity-60') + '">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 text-sm">' + who(a) + ' ' + tag(st[0], st[1]) +
+        (a.warnings ? ' ' + tag(a.warnings + (a.warnings === 1 ? ' warning' : ' warnings'), 'warn') : '') + (a.ban ? ' ' + tag('Banned ' + banTerm(a.ban.until), 'bad') : '') + (a.hidden ? ' ' + tag('Page hidden') : '') + '</div>' +
+        (a.handle ? '<a class="text-xs underline text-sky-300" href="/@' + encodeURIComponent(a.handle) + '" target="_blank" rel="noopener">Open page</a>' : '') + '</div>' +
+      '<div class="mt-2">' + list + '</div>' +
+      '<div class="mt-3 flex flex-wrap gap-2">' + (a.status === 'open' ? btn('accrep-dismiss', 'Dismiss') : '') + btn('accrep-warn', 'Send a warning') +
+        btn('accrep-ban', a.ban ? 'Change the ban' : 'Ban', 'btn-danger') + (a.ban ? btn('accrep-unban', 'Unban') : '') + (a.hidden ? '' : btn('accrep-hide', 'Hide the page')) + '</div></div>';
+  }
+  function loadAccountReports(seq) {
+    call('GET', '/api/admin/account-reports').then(function (r) {
+      var box = $('accountReports');
+      if (!alive(seq) || !box) return;
+      if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
+      var banned = r.data.banned.map(function (b) {
+        return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><div class="min-w-0">' + who({ handle: b.handle, name: '', email: b.email }) + '<div class="text-xs text-white/45">Banned ' + esc(banTerm(b.until)) + ' · ' + esc(b.reason) + '</div></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="accrep-unban" data-user="' + esc(b.userId) + '">Unban</button></div>';
+      }).join('');
+      box.innerHTML = '<h2 class="text-lg font-semibold tracking-tight">Accounts</h2><div class="mb-4 mt-1 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.accounts.length) + '</div>' +
+        '<div class="space-y-3">' + (r.data.accounts.map(accountCard).join('') || empty('No reports.')) + '</div>' +
+        '<div class="mt-6">' + card('Banned accounts', banned || empty('Nobody is banned.')) + '</div>';
+    });
+  }
+  function putAccountReport(body, okText) {
+    call('PUT', '/api/admin/account-reports', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); if (r.ok) { closeModal(); route(); } });
+  }
+  function openAccountAction(kind, userId) {
+    var ban = kind === 'ban';
+    openModal('<h3 class="text-lg font-semibold">' + (ban ? 'Ban this account' : 'Send a warning') + '</h3><p class="mt-2 text-sm text-white/65">' +
+        (ban ? 'The person is signed out at once and cannot sign in, use API keys or publish until the ban ends. They see the term and the reason when they try to sign in.' : 'The person reads it in Activity as a message from Vane moderation.') + '</p>' +
+      (ban ? '<div class="mt-4 grid grid-cols-2 gap-3"><div><label class="lbl" for="banFor">Ban for</label><select id="banFor" class="field">' + BAN_DAYS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === '7' ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+        field('banDays', 'Days (for “Other”)', '', { type: 'number', attrs: 'min="1" max="3650"' }) + '</div><div class="mt-4">' + check('banHide', 'Also hide the public page and its posts', false) + '</div>' : '') +
+      '<div class="mt-4"><label class="lbl" for="accReason">' + (ban ? 'Reason' : 'What the warning is for') + ' (the person will see it)</label><textarea id="accReason" class="field" rows="3" maxlength="300"></textarea></div>' +
+      '<div class="mt-6 flex justify-end gap-2"><button class="btn btn-ghost" type="button" data-act="modal-close">Cancel</button><button id="confirmYes" class="btn ' + (ban ? 'btn-danger' : 'btn-white') + '" type="button">' + (ban ? 'Ban' : 'Send warning') + '</button></div>');
+    $('confirmYes').addEventListener('click', function () {
+      var body = { action: kind, userId: userId, reason: $('accReason').value.trim() };
+      if (ban) {
+        var term = $('banFor').value;
+        body.days = term === 'forever' ? null : Number(term === 'custom' ? $('banDays').value : term);
+        body.hide = $('banHide').checked;
+      }
+      putAccountReport(body, ban ? 'Account banned.' : 'Warning sent.');   // the window stays open if something is missing
+    });
+  }
+  function accountReportAction(a, el) {
+    var userId = el.dataset.user;
+    if (a === 'accrep-warn') openAccountAction('warn', userId);
+    else if (a === 'accrep-ban') openAccountAction('ban', userId);
+    else if (a === 'accrep-dismiss') putAccountReport({ action: 'dismiss', userId: userId }, 'Reports dismissed.');
+    else if (a === 'accrep-unban') putAccountReport({ action: 'unban', userId: userId }, 'Ban lifted.');
+    else if (a === 'accrep-hide') confirmBox('The public page and its posts leave the site. You can bring it back in Profiles.', 'Hide the page', function () { putAccountReport({ action: 'hide', userId: userId }, 'Hidden.'); }, true);
   }
 
   // ── Chats: reports from the chat between profiles. Only reported chats are ever shown here, with their last messages.
@@ -1441,21 +1504,13 @@
       '<button type="button" class="btn btn-ghost btn-sm" data-act="app-reject" data-id="' + esc(a.id) + '">Reject…</button>' +
       (a.handle ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-find" data-handle="' + esc(a.handle) + '">Open profile</button>' : '') + '</div></div>';
   }
-  function repRow(r) {
-    return '<div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] py-3 last:border-0"><div class="min-w-0 flex-1"><div>' + who(r) + ' ' + tag(r.reasonLabel, 'warn') + (r.openForProfile > 1 ? ' ' + tag(r.openForProfile + ' open reports', 'bad') : '') + '</div>' +
-      (r.details ? '<p class="mt-2 max-w-xl whitespace-pre-wrap break-words text-sm text-white/70">' + esc(r.details) + '</p>' : '') +
-      '<div class="mt-1 text-[11px] text-white/35">' + esc(when(r.createdAt)) + '</div></div>' +
-      '<div class="flex shrink-0 flex-wrap gap-2"><button type="button" class="btn btn-ghost btn-sm" data-act="rep-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>' +
-      '<button type="button" class="btn btn-danger btn-sm" data-act="rep-hide" data-id="' + esc(r.id) + '" data-name="' + esc(r.name || '@' + r.handle) + '">Hide the profile</button>' +
-      (r.handle ? '<button type="button" class="btn btn-ghost btn-sm" data-act="prof-find" data-handle="' + esc(r.handle) + '">Open profile</button>' : '') + '</div></div>';
-  }
   function loadQueue(seq) {
     call('GET', '/api/admin/profile-requests').then(function (r) {
       if (!alive(seq)) return;
       var box = $('profilesQueue');
       if (!box) return;
       if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
-      var d = r.data, pend = d.applications.pending, done = d.applications.recent, reps = d.reports;
+      var d = r.data, pend = d.applications.pending, done = d.applications.recent;
       S.queue = {};
       pend.forEach(function (a) { S.queue[a.id] = a; });
       var decided = done.length ? '<h3 class="mb-2 mt-5 text-[11px] font-medium uppercase tracking-wider text-white/40">Decided recently</h3>' + table([
@@ -1463,9 +1518,7 @@
         { h: 'Result', r: function (a) { return tag(a.status, a.status === 'approved' ? 'ok' : 'bad'); } },
         { h: 'Decided', r: function (a) { return esc(when(a.decidedAt)); } }
       ], done) : '';
-      box.innerHTML =
-        card('Applications (' + num(pend.length) + ')', (pend.length ? pend.map(appRow).join('') : empty('No applications waiting.')) + decided, '', 'mb-4') +
-        card('Reports (' + num(reps.length) + ')', reps.length ? reps.map(repRow).join('') : empty('No open reports.'), '', 'mb-4');
+      box.innerHTML = card('Applications (' + num(pend.length) + ')', (pend.length ? pend.map(appRow).join('') : empty('No applications waiting.')) + decided, '', 'mb-4');
     });
   }
   function openApprove(id) {
@@ -1596,6 +1649,7 @@
     if (!el) { if (e.target.id === 'drawerBackdrop') closeDrawer(); if (e.target.id === 'modalBackdrop') closeModal(); return; }
     var a = el.dataset.act;
     if (a.indexOf('postrep-') === 0) postReportAction(a, el);
+    else if (a.indexOf('accrep-') === 0) accountReportAction(a, el);
     else if (a === 'range') { S.days = Number(el.dataset.days); route(); }
     else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
@@ -1623,12 +1677,6 @@
       decide(apBody, 'Approved.');
     }
     else if (a === 'app-reject-do') decide({ kind: 'application', id: el.dataset.id, action: 'reject', reply: $('apReply').value }, 'Rejected.');
-    else if (a === 'rep-dismiss') decide({ kind: 'report', id: el.dataset.id, action: 'dismiss' }, 'Dismissed.');
-    else if (a === 'rep-hide') {
-      confirmBox('Hide <b>' + esc(el.dataset.name) + '</b> from the public pages, the lists and the search engines? The author is not told. You can show it again in Profiles.', 'Hide the profile', function () {
-        decide({ kind: 'report', id: el.dataset.id, action: 'hide' }, 'Hidden.');
-      }, true);
-    }
     else if (a === 'upage') { S.usersPage = Math.max(1, S.usersPage + Number(el.dataset.dir)); loadUsers(S.seq); }
     else if (a === 'apage') { S.att.page = Math.max(1, S.att.page + Number(el.dataset.dir)); loadAttempts(S.seq); }
     else if (a === 'drawer-close') closeDrawer();
