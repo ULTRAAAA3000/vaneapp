@@ -77,10 +77,22 @@
     .who2 b{font-weight:650}.who2 small{margin-left:.15rem;color:var(--mut);font-size:.875rem}.who2:hover b{text-decoration:underline}
     .when{flex:none;font-size:.8125rem;color:var(--dim)}
     .txt{margin:.28rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.96875rem;line-height:1.5}
-    .picw{position:relative;margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.04)}
-    .pic{display:block;width:100%;max-height:540px;object-fit:cover;opacity:0;transform:scale(1.04);transition:opacity .6s ease,transform 1s var(--ease)}
+    /* a photo or a video: a frame with a fixed shape. The shape (--ar) comes from the picture's size, kept between 4:5 (tall) and 1.91:1 (wide), a video down to 9:16;
+       whatever is taller or wider than that is shown whole inside the frame on a blurred copy of itself, never stretched or cut; a small picture is not
+       blown up (the frame is no wider than the picture, 240px at least). The frame has its shape before the file arrives, so nothing below it jumps. */
+    .picw{position:relative;width:100%;max-width:var(--mw,100%);margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:#0a0c11;aspect-ratio:var(--ar,4/3);max-height:min(540px,72vh);transition:aspect-ratio .5s var(--ease)}
+    .picw::after{content:"";position:absolute;inset:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.07) 50%,transparent 70%) 0 0/250% 100%;animation:shimmer 1.4s linear infinite}
+    .picw.ready::after,.picw.failed::after{opacity:0}
+    .picw .bd{position:absolute;inset:-26px;background-position:center;background-size:cover;filter:blur(26px) saturate(1.3) brightness(.6);opacity:0;transition:opacity .6s}
+    .picw.ready .bd{opacity:1}
+    .pic,.vid{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+    .pic{object-fit:scale-down;opacity:0;transform:scale(1.03);transition:opacity .6s ease,transform 1s var(--ease)}
     .pic.ld{opacity:1;transform:none}
-    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.025)}}
+    .vid{background:#000;opacity:0;transition:opacity .5s}
+    .picw.ready .vid{opacity:1}
+    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.02)}}
+    .picw.failed{display:grid;place-items:center;padding:1rem;text-align:center}
+    .picw.failed p{margin:0;color:var(--mut);font-size:.875rem;line-height:1.45}.picw.failed a{color:var(--acc);font-weight:600}
 
     /* ───────── action buttons (shared by the card and the post pane) ───────── */
     .bar{display:flex;align-items:center;gap:.15rem;margin:.35rem 0 0 -.5rem}
@@ -119,8 +131,7 @@
     .dauth .av{width:52px;height:52px}
     .dauth .who2{display:block;font-size:1.0625rem}.dauth .who2 small{display:block;margin:0;font-size:.9rem}
     .dtxt{margin:.95rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1875rem;line-height:1.55;letter-spacing:-.005em}
-    .dpost .picw{margin-top:.95rem;border-radius:20px}
-    .dpost .pic{max-height:620px}
+    .dpost .picw{margin-top:.95rem;border-radius:20px;max-height:min(620px,76vh)}
     .dmeta{margin:1rem 0 0;padding-bottom:.9rem;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats{display:flex;gap:1.3rem;padding:.8rem 0;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats b{color:var(--tx);font-weight:650;font-variant-numeric:tabular-nums}
@@ -322,7 +333,7 @@
     @keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
-      .post.pre{opacity:1}.pic{opacity:1;transform:none}
+      .post.pre{opacity:1}.pic,.vid{opacity:1;transform:none}.picw .bd{opacity:1}
     }
     /* the report dialog */
     .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
@@ -406,6 +417,6 @@
 
   <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=6ab7b44027"></script>
+  <script src="/assets/feed.js?v=826f68dad7"></script>
 </body>
 </html>

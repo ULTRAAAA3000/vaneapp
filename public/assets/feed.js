@@ -319,16 +319,58 @@
       ? '<img class="' + cls + '" src="' + esc(p.avatarUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />'
       : '<span class="' + cls + ' ph" aria-hidden="true">' + esc((p.name || p.handle || '?').slice(0, 1).toUpperCase()) + '</span>';
   }
-  function picture(url) {
-    return '<div class="picw"><img class="pic" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>';
+  // A photo or a video of a post: always in a frame of a fixed shape (see .picw in feed.html). The API sends the size when the library knows it
+  // (a picture it recorded at upload), so the frame has its shape before the file arrives; otherwise the shape is taken from the file once it has loaded.
+  var SHAPE = { photoMin: 0.8, videoMin: 0.5625, max: 1.91, minWidth: 240 };   // width / height: 4:5 tall .. 1.91:1 wide; a video may be as tall as 9:16
+  function shapeOf(w, h, video) { return Math.min(SHAPE.max, Math.max(video ? SHAPE.videoMin : SHAPE.photoMin, w / h)); }
+  function mediaOf(p) { return p.media && p.media.url ? p.media : (p.imageUrl ? { type: 'image', url: p.imageUrl, width: null, height: null } : null); }
+  function mediaHtml(m) {
+    if (!m) return '';
+    var video = m.type === 'video', ar = m.width > 0 && m.height > 0 ? shapeOf(m.width, m.height, video) : 0;
+    var inner = video
+      ? '<video class="vid" src="' + esc(m.url) + '#t=0.1" preload="metadata" playsinline controls controlslist="nodownload"></video>'
+      : '<span class="bd"></span><img class="pic" src="' + esc(m.url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />';
+    var style = ar ? '--ar:' + ar.toFixed(4) + (video ? '' : ';--mw:' + Math.max(SHAPE.minWidth, m.width) + 'px') : '';
+    return '<div class="picw' + (video ? ' vidw' : '') + '"' + (ar ? ' style="' + style + '" data-known="1"' : '') + '>' + inner + '</div>';
   }
-  function wirePicture(root) {
-    var img = root.querySelector('.pic');
-    if (!img) return;
-    var ok = function () { img.classList.add('ld'); };
-    if (img.complete && img.naturalWidth) ok();
-    else { img.addEventListener('load', ok); img.addEventListener('error', function () { if (img.parentNode) img.parentNode.remove(); }); }
+  function wireMedia(root) {
+    var f = root.querySelector('.picw');
+    if (!f) return;
+    var video = f.classList.contains('vidw'), el = f.querySelector(video ? '.vid' : '.pic'), known = f.hasAttribute('data-known');
+    var shape = function (w, h) {
+      if (known || !(w > 0 && h > 0)) return;
+      f.style.setProperty('--ar', shapeOf(w, h, video).toFixed(4));
+      if (!video) f.style.setProperty('--mw', Math.max(SHAPE.minWidth, w) + 'px');
+      known = true;
+    };
+    if (video) {
+      el.addEventListener('loadedmetadata', function () { shape(el.videoWidth, el.videoHeight); f.classList.add('ready'); });
+      el.addEventListener('error', function () {
+        // a format this browser cannot play (a .mov outside Safari, say): a small note with the link, not a black box
+        var url = el.getAttribute('src') || '';
+        f.className = 'picw vidw failed'; f.style.setProperty('--ar', '3.4');
+        f.innerHTML = '<p>This video can\u2019t be played in this browser. <a href="' + esc(url.split('#')[0]) + '" target="_blank" rel="noopener noreferrer">Open it</a></p>';
+      });
+      vidSeen && vidSeen.observe(el);
+      return;
+    }
+    var src = el.getAttribute('src') || '';
+    f.querySelector('.bd').style.backgroundImage = 'url("' + src.replace(/["\\]/g, '') + '")';
+    var ok = function () { shape(el.naturalWidth, el.naturalHeight); el.classList.add('ld'); f.classList.add('ready'); };
+    if (el.complete && el.naturalWidth) ok();
+    else { el.addEventListener('load', ok); el.addEventListener('error', function () { f.remove(); }); }
   }
+  // one video plays at a time, and a video that has scrolled out of the feed stops (the one in the open post stays)
+  var vidSeen = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (!en.isIntersecting && !en.target.paused && !en.target.closest('#detail')) en.target.pause(); });
+  }, { threshold: 0.2 }) : null;
+  var playing = null;
+  document.addEventListener('play', function (e) {
+    var v = e.target;
+    if (!v || v.tagName !== 'VIDEO') return;
+    if (playing && playing !== v && !playing.paused) playing.pause();
+    playing = v;
+  }, true);
 
   var reveal = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     var i = 0;
@@ -353,11 +395,11 @@
         '<a class="who2" href="' + esc(profile) + '"><b>' + esc(p.name || ('@' + p.handle)) + '</b> <small>@' + esc(p.handle) + '</small></a>' +
         '<time class="when" datetime="' + when.toISOString() + '" title="' + esc(DATE.format(when) + ', ' + CLOCK.format(when)) + '">' + esc(ago(p.sentAt)) + '</time>' +
       '</div><p class="txt"></p>' +
-      (p.imageUrl ? picture(p.imageUrl) : '') +
+      mediaHtml(mediaOf(p)) +
       actions(p) +
     '</div>';
     H.fill(art.querySelector('.txt'), p.content);   // text nodes and #tag links, never HTML: CSS white-space:pre-wrap keeps the line breaks
-    wirePicture(art);
+    wireMedia(art);
     if (art.classList.contains('pre')) reveal.observe(art);
     if (D.id === p.id) art.classList.add('sel');
     return art;
@@ -600,7 +642,7 @@
     var when = new Date(p.sentAt * 1000);
     return '<article class="dpost">' +
       '<div class="dauth">' + avatar(p, 'av') + '<div><a class="who2" href="' + esc(Vane.profileUrl(p.handle)) + '"><b>' + esc(p.name || ('@' + p.handle)) + '</b><small>@' + esc(p.handle) + '</small></a></div></div>' +
-      '<p class="dtxt"></p>' + (p.imageUrl ? picture(p.imageUrl) : '') +
+      '<p class="dtxt"></p>' + mediaHtml(mediaOf(p)) +
       '<p class="dmeta"><time datetime="' + when.toISOString() + '">' + esc(CLOCK.format(when) + ' · ' + DATE.format(when)) + '</time></p>' +
       '<div class="dstats"><span><b data-stat="reposts">' + (p.reposts || 0) + '</b> Reposts</span><span><b data-stat="likes">' + (p.likes || 0) + '</b> Likes</span><span><b data-stat="comments">' + (p.comments || 0) + '</b> Replies</span></div>' +
       actions(p) +
@@ -628,7 +670,7 @@
     dBody.setAttribute('data-pid', p.id);
     dBody.innerHTML = detailHtml(p);
     H.fill(dBody.querySelector('.dtxt'), p.content);   // same: text nodes and #tag links
-    wirePicture(dBody);
+    wireMedia(dBody);
     dBody.classList.remove('swap'); void dBody.offsetWidth; dBody.classList.add('swap');
     dScroll.scrollTop = 0;
 
@@ -1086,7 +1128,7 @@
       return;
     }
     var card = t.closest('.post');
-    if (card && !t.closest('a, button, textarea, input')) {
+    if (card && !t.closest('a, button, textarea, input, video')) {
       var sel = window.getSelection && window.getSelection();
       if (sel && String(sel).length > 0) return;       // reading, not opening
       openPost(card.dataset.pid, { opener: card });
@@ -1095,7 +1137,7 @@
 
   document.addEventListener('keydown', function (e) {
     var tag = e.target && e.target.tagName;
-    var typing = tag === 'TEXTAREA' || tag === 'INPUT' || (e.target && e.target.isContentEditable);
+    var typing = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'VIDEO' || (e.target && e.target.isContentEditable);   // a video has its own keys (space, arrows, f, m)
     if (e.key === 'Escape' && !typing) { if (D.id) { e.preventDefault(); closePost(); } return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); qin.focus(); qin.select(); return; }
