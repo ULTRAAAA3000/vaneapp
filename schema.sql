@@ -388,6 +388,13 @@ CREATE TABLE IF NOT EXISTS beta_testers (
   revoked_at  INTEGER                                       -- set = the Early Bird price is off for this person
 );
 
+-- Exceptions to the module switches (functions/api/lib/moduleexceptions.ts): the accounts that /admin → Modules does not switch off, so a module
+-- that is off for everybody can still be tried (by the admin, by a tester) before it opens. One row per account, added by e-mail in /admin → Modules.
+CREATE TABLE IF NOT EXISTS module_exceptions (
+  user_id   TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  added_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
 -- in /admin → Plans like any other plan. Not on the price list (is_public 0) and price 0, so it can never be bought; it is given by hand in
 -- /admin → Users, and automatically at sign-up while Beta mode is on (/admin → Beta).

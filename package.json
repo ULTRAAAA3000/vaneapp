@@ -41,6 +41,7 @@
     "db:migrate:profile-posts": "wrangler d1 execute vane-db --remote --file=./migrations/0013-profile-posts.sql",
     "db:migrate:profile-post-comments": "wrangler d1 execute vane-db --remote --file=./migrations/0016-profile-post-comments.sql",
     "db:migrate:profile-post-reposts": "wrangler d1 execute vane-db --remote --file=./migrations/0017-profile-post-reposts.sql",
+    "db:migrate:module-exceptions": "wrangler d1 execute vane-db --remote --file=./migrations/0020-module-exceptions.sql",
     "db:migrate:comment-replies": "wrangler d1 execute vane-db --remote --file=./migrations/0019-comment-replies.sql",
     "db:migrate:profile-search": "wrangler d1 execute vane-db --remote --file=./migrations/0018-profile-search.sql",
     "db:migrate:telegram-link": "wrangler d1 execute vane-db --remote --file=./migrations/0018-telegram-link.sql",
