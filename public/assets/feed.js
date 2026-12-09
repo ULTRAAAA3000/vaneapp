@@ -384,6 +384,10 @@
     });
   }, { rootMargin: '0px 0px -4% 0px', threshold: 0.04 }) : null;
 
+  /** The check mark of an author the admin has checked: shown next to the name on a card, in the open post and in the author's header. */
+  var VERIFIED = '<svg class="vf" viewBox="0 0 24 24" role="img" aria-label="Checked author"><use href="#i-verified"/><path d="M8.4 12.3l2.5 2.5 4.7-4.9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var checked = function (p) { return p.verified ? VERIFIED : ''; };
+
   function postEl(p) {
     var when = new Date(p.sentAt * 1000);
     var profile = Vane.profileUrl(p.handle);
@@ -392,7 +396,7 @@
     art.dataset.pid = p.id;
     art.innerHTML = avatar(p, 'av') +
       '<div class="pb"><div class="ph2">' +
-        '<a class="who2" href="' + esc(profile) + '"><b>' + esc(p.name || ('@' + p.handle)) + '</b> <small>@' + esc(p.handle) + '</small></a>' +
+        '<a class="who2" href="' + esc(profile) + '"><b>' + esc(p.name || ('@' + p.handle)) + '</b>' + checked(p) + ' <small>@' + esc(p.handle) + '</small></a>' +
         '<time class="when" datetime="' + when.toISOString() + '" title="' + esc(DATE.format(when) + ', ' + CLOCK.format(when)) + '">' + esc(ago(p.sentAt)) + '</time>' +
       '</div><p class="txt"></p>' +
       mediaHtml(mediaOf(p)) +
@@ -641,7 +645,7 @@
   function detailHtml(p) {
     var when = new Date(p.sentAt * 1000);
     return '<article class="dpost">' +
-      '<div class="dauth">' + avatar(p, 'av') + '<div><a class="who2" href="' + esc(Vane.profileUrl(p.handle)) + '"><b>' + esc(p.name || ('@' + p.handle)) + '</b><small>@' + esc(p.handle) + '</small></a></div></div>' +
+      '<div class="dauth">' + avatar(p, 'av') + '<div><a class="who2" href="' + esc(Vane.profileUrl(p.handle)) + '"><span class="nm"><b>' + esc(p.name || ('@' + p.handle)) + '</b>' + checked(p) + '</span><small>@' + esc(p.handle) + '</small></a></div></div>' +
       '<p class="dtxt"></p>' + mediaHtml(mediaOf(p)) +
       '<p class="dmeta"><time datetime="' + when.toISOString() + '">' + esc(CLOCK.format(when) + ' · ' + DATE.format(when)) + '</time></p>' +
       '<div class="dstats"><span><b data-stat="reposts">' + (p.reposts || 0) + '</b> Reposts</span><span><b data-stat="likes">' + (p.likes || 0) + '</b> Likes</span><span><b data-stat="comments">' + (p.comments || 0) + '</b> Replies</span></div>' +
@@ -871,7 +875,6 @@
     }
     return el;
   }
-  var VERIFIED = '<svg class="vf" viewBox="0 0 24 24" role="img" aria-label="Checked author"><use href="#i-verified"/><path d="M8.4 12.3l2.5 2.5 4.7-4.9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function authorHeader(a) {
     var first = !a;
     document.getElementById('authorbar').hidden = false;

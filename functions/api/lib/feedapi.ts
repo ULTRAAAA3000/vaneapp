@@ -41,6 +41,8 @@ export interface PostDto {
   likes: number;
   comments: number;
   reposts: number;
+  /** the author has the check mark (given by hand in the admin) */
+  verified: boolean;
   /** only present when somebody is signed in */
   liked?: boolean;
   /** only present when somebody is signed in */
@@ -75,8 +77,8 @@ export async function mediaSizes(env: Env, posts: FeedPost[]): Promise<MediaSize
 
 export function toDto(
   p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null,
-  reposts: Record<string, number> | null = null, reposted: Set<string> | null = null, sizes: MediaSizes | null = null,
-  own: Set<string> | null = null,
+  reposts: Record<string, number> | null = null, reposted: Set<string> | null = null, verified: Set<string> | null = null,
+  sizes: MediaSizes | null = null, own: Set<string> | null = null,
 ): PostDto {
   const url = p.image ?? p.video ?? null;
   const size = url ? sizes?.[mediaKey(url) ?? ''] : undefined;
@@ -85,7 +87,7 @@ export function toDto(
     content: p.content, imageUrl: p.image,
     media: url ? { type: p.image ? 'image' : 'video', url, width: size?.width ?? null, height: size?.height ?? null } : null,
     sentAt: p.sentAt, likes: p.likes,
-    comments: comments ? (comments[p.id] ?? 0) : 0, reposts: reposts ? (reposts[p.id] ?? 0) : 0,
+    comments: comments ? (comments[p.id] ?? 0) : 0, reposts: reposts ? (reposts[p.id] ?? 0) : 0, verified: verified ? verified.has(p.handle) : false,
   };
   if (liked) dto.liked = liked.has(p.id);
   if (reposted) dto.reposted = reposted.has(p.id);
