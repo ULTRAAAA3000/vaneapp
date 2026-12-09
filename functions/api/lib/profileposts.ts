@@ -143,7 +143,7 @@ const ONE_PER_GROUP = `AND po.id = (SELECT MIN(x.id) FROM posts x JOIN channels 
 const SELECT = `SELECT po.id, po.content, po.media_keys, po.sent_at, p.handle, p.name, p.avatar_key,
        (SELECT COUNT(*) FROM profile_post_likes lk WHERE lk.post_id = po.id) AS likes`;
 
-function imageOf(mediaKeys: string): string | null {
+export function imageOf(mediaKeys: string): string | null {
   try {
     const first = (JSON.parse(mediaKeys) as unknown[])[0];
     return isOwnImageUrl(first) ? first : null;
@@ -152,7 +152,7 @@ function imageOf(mediaKeys: string): string | null {
   }
 }
 
-function videoOf(mediaKeys: string): string | null {
+export function videoOf(mediaKeys: string): string | null {
   try {
     const first = (JSON.parse(mediaKeys) as unknown[])[0];
     return isOwnVideoUrl(first) ? first : null;
