@@ -19,7 +19,8 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../types';
 import { fail, failCode } from './api/lib/http';
 import { betaModuleBlock } from './api/lib/beta';
-import { disabledModules, moduleOfPath } from './api/lib/modules';
+import { moduleOfPath } from './api/lib/modules';
+import { moduleOffFor } from './api/lib/moduleexceptions';
 import { productUrl, ROOT_DOMAIN, siteOf } from './api/lib/hosts';
 import { clientOf } from './api/lib/guard';
 import { adminHidden, isAdminPath } from './api/lib/admin';
@@ -89,11 +90,11 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
   } else if (site === 'feed') {
     if (path === '/') {
-      if ((await disabledModules(env)).includes('profile')) return fail(404, 'The feed is not available right now.');
+      if (await moduleOffFor(env, request, 'profile')) return fail(404, 'The feed is not available right now.');
       return rewrite('/feed');
     }
     if (TAG_PAGE.test(path) || AUTHOR_PAGE.test(path)) {
-      if ((await disabledModules(env)).includes('profile')) return fail(404, 'The feed is not available right now.');
+      if (await moduleOffFor(env, request, 'profile')) return fail(404, 'The feed is not available right now.');
       return rewrite('/feed');   // the page reads the tag or the author from its own address
     }
     if (path === '/feed') return Response.redirect(keepQuery(here('/')), 308);
@@ -101,7 +102,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
   } else {
-    if (path.length > 1 && path.charCodeAt(1) === 64 && !(await disabledModules(env)).includes('profile')) return profilePage(env, path.slice(2), url.search);   // charCodeAt(1) === 64: '@'
+    if (path.length > 1 && path.charCodeAt(1) === 64 && !(await moduleOffFor(env, request, 'profile'))) return profilePage(env, path.slice(2), url.search);   // charCodeAt(1) === 64: '@'
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
@@ -132,7 +133,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const refused = await shieldBefore(context.env, context.request, url.pathname, client);
       if (refused) return withApiHeaders(refused);
       const module = moduleOfPath(url.pathname);
-      if (module && (await disabledModules(context.env)).includes(module)) {
+      if (module && (await moduleOffFor(context.env, context.request, module))) {   // off in /admin → Modules, unless this account is on the exceptions list
         return withApiHeaders(failCode(503, 'module_disabled', 'This module is not available right now. Please check back later.', { module }));
       }
       if (module) {
