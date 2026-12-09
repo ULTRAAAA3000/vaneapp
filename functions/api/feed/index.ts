@@ -16,6 +16,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed } from '../lib/http';
+import { blockerHandles } from '../lib/feedaccess';
 import { mediaSizes, siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { ownedByViewer } from '../lib/postmoderation';
 import {
@@ -75,6 +76,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         if (viewer !== row.user_id && !(await showReposted(env, row.user_id))) return fail(403, 'This person keeps their reposts private.');
         page = await repostedPosts(env, row.user_id, opts);
       } else page = await profilePosts(env, row.user_id, opts);
+    }
+    if (viewer) {   // the posts of an author who blocked this person are not in their lists (the page may come out a little short; `next` still works)
+      const blockers = await blockerHandles(env, viewer);
+      if (blockers.size) page = { ...page, posts: page.posts.filter((p) => !blockers.has(p.handle)) };
     }
     const ids = page.posts.map((p) => p.id);
     const [liked, comments, reposts, reposted, verified, sizes, own] = await Promise.all([

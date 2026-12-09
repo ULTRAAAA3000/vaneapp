@@ -10,6 +10,7 @@
  *  - The feed queries are shaped so a mini-feed on the landing page is one call: latestPosts(env, { limit }).
  */
 import type { Env } from '../../../types';
+import { blockedFromPost } from './feedaccess';
 import { siteOf } from './hosts';
 import { NOT_HIDDEN } from './profilepromo';
 
@@ -407,12 +408,19 @@ export async function postIsPublic(env: Env, postId: string): Promise<boolean> {
   return !!post;
 }
 
+/** Of these post ids, the ones that are public right now (the numbers of any other post are nobody's business). */
+export async function publicPostIds(env: Env, ids: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const id of [...new Set(ids)].slice(0, 30)) if (await postIsPublic(env, id)) out.push(id);
+  return out;
+}
+
 export type LikeResult = { ok: true; liked: boolean; count: number } | { ok: false; status: 404; error: string };
 
 /** Only a post that is public right now can be liked; taking a like back always works (so nothing stays stuck on a post that went private). */
 export async function setLike(env: Env, userId: string, postId: string, liked: boolean): Promise<LikeResult> {
   if (liked) {
-    if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+    if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, userId, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
     await env.DB.prepare('INSERT OR IGNORE INTO profile_post_likes (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
   } else {
     await env.DB.prepare('DELETE FROM profile_post_likes WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
@@ -427,7 +435,7 @@ export type RepostResult = { ok: true; reposted: boolean; count: number } | { ok
 export async function setRepost(env: Env, userId: string, postId: string, reposted: boolean): Promise<RepostResult> {
   try {
     if (reposted) {
-      if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+      if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, userId, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
       await env.DB.prepare('INSERT OR IGNORE INTO profile_post_reposts (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
     } else {
       await env.DB.prepare('DELETE FROM profile_post_reposts WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
