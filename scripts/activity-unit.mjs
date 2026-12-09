@@ -19,12 +19,13 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as feed from '${root}/functions/api/activity/index.ts';`,
   `export * as seen from '${root}/functions/api/activity/seen.ts';`,
   `export * as visit from '${root}/functions/api/activity/visit.ts';`,
+  `export * as fresh from '${root}/functions/api/activity/new.ts';`,
   `export * as list from '${root}/functions/api/messages/index.ts';`,
   `export * as unread from '${root}/functions/api/messages/unread.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { act, feed, seen, visit, list, unread, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { act, feed, seen, visit, fresh, list, unread, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -242,7 +243,7 @@ console.log('\nNew, and the number on the chat button');
   const lst = await call(env, list.onRequestGet, { path: '/api/messages' });
   check('the chat list carries the pinned row: its number and the latest entry', lst.data.activity.enabled === true && lst.data.activity.unread === 2 && lst.data.activity.latest.handle === 'cleo' && lst.data.activity.latest.kind === 'like', JSON.stringify(lst.data.activity));
   check('the list total counts it too', lst.data.unread.total === 2);
-  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0, comment: 0, repost: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
+  check('the pinned card gets the new entries by kind, and who they were (newest first, each person once)', JSON.stringify(lst.data.activity.counts) === JSON.stringify({ follow: 1, like: 1, visit: 0, comment: 0, repost: 0, moderation: 0 }) && lst.data.activity.recent.map((p) => p.handle).join() === 'cleo,ben' && lst.data.activity.recent.every((p) => p.name && 'avatarKey' in p && !('userId' in p)), JSON.stringify(lst.data.activity));
   const g = await getFeed(env);
   check('the feed tells when it was last opened (never: 0), so the page can mark what is new', g.data.seenAt === 0);
   const s = await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
@@ -408,6 +409,54 @@ console.log('\nThe left column of the chat');
   check('there is a card at the bottom to find authors, which the empty right pane makes unnecessary on a wide screen', /function findCard\(/.test(js) && /\.ms:has\(#msEmpty:not\(\[hidden\]\)\) \.ms-find/.test(html));
   check('movement is switched off for people who ask for less', /prefers-reduced-motion: reduce\) \{[^}]*\.ms-act[^}]*transition: none/.test(html));
   check('no remote pictures or fonts were added', !/url\(['"]?https?:/.test(html));
+}
+
+console.log('\nToasts on the feed: what is new since the page asked last');
+{
+  const { db, env } = make();
+  const t = NOW();
+  const news = (since, user = 'u1') => call(env, fresh.onRequestGet, { path: '/api/activity/new', query: since === undefined ? '' : `?since=${since}`, user });
+  follow(db, 'u2', 'u1', t - 400); like(db, 'u3', 'p1', t - 300); repost(db, 'u6', 'p2', t - 200); comment(db, 'c1', 'u2', 'p1', 'nice one', t - 100);
+  await goTo(env, 'anna', 'u3');
+  const first = await news();
+  check('the first call (no `since`) brings no old news, only the server\'s clock', first.status === 200 && first.data.items.length === 0 && Math.abs(first.data.now - NOW()) <= 2, JSON.stringify(first.data));
+  const r = await news(t - 1000);
+  check('after that: follows, likes, comments and reposts, newest first', r.status === 200 && handles(r) === 'comment:ben repost:fay like:cleo follow:ben', handles(r));
+  check('a visit is not a toast', !r.data.items.some((i) => i.kind === 'visit'));
+  check('every entry has a key to tell it from one already shown, and the post to open (none for a follow)', r.data.items.every((i) => typeof i.key === 'string' && i.key) && r.data.items.find((i) => i.kind === 'comment').postId === 'p1' && r.data.items.find((i) => i.kind === 'follow').postId === null);
+  check('a comment carries its own words', r.data.items.find((i) => i.kind === 'comment').text === 'nice one');
+  check('nothing identifies the account', r.data.items.every((i) => !('userId' in i) && !('email' in i) && !('actor' in i)));
+  check('`since` is exclusive: only what came after it', handles(await news(t - 250)) === 'comment:ben repost:fay', handles(await news(t - 250)));
+  check('nothing newer, nothing returned', (await news(t)).data.items.length === 0);
+  await call(env, seen.onRequestPost, { method: 'POST', path: '/api/activity/seen' });
+  like(db, 'u6', 'p1', NOW() + 5);
+  check('what was opened in Activity (another tab, say) is no news any more; what comes after still is', handles(await news(t - 1000)) === 'like:fay', handles(await news(t - 1000)));
+  db.prepare('DELETE FROM profile_post_likes WHERE user_id = ?').run('u6');
+
+  const mine = make();
+  follow(mine.db, 'u5', 'u1'); follow(mine.db, 'u7', 'u1'); follow(mine.db, 'u2', 'u1'); block(mine.db, 'u1', 'u2');
+  const m = await call(mine.env, fresh.onRequestGet, { path: '/api/activity/new', query: `?since=${t - 1000}` });
+  check('the same people as Activity: not hidden, not switched off, not blocked', m.status === 200 && m.data.items.length === 0, handles(m));
+
+  check('a `since` that is not a time is refused', (await news('soon')).status === 400 && (await news(-5)).status === 400 && (await news(t + 3600)).status === 400);
+  check('signed out: 401', (await news(t, null)).status === 401);
+  const old = make({ migrated: false });
+  check('a database without the tables yet answers 503 with the command, and the feed just stays quiet', (await call(old.env, fresh.onRequestGet, { path: '/api/activity/new', query: `?since=${t - 1000}` })).status === 503);
+  const wrong = await call(env, fresh.onRequest, { method: 'POST', path: '/api/activity/new' });
+  check('other methods are refused', wrong.status === 405);
+}
+
+console.log('\nToasts on the feed: the page and the scripts');
+{
+  const js = read('public/assets/feed.js'), html = read('public/feed.html'), mw = read('functions/_middleware.ts');
+  check('the feed host serves /api/activity/new (every other activity address stays off it)', /FEED_API = \[[^\]]*'\/api\/activity\/new'/.test(mw) && !/FEED_API = \[[^\]]*'\/api\/activity'/.test(mw));
+  check('the feed asks for it, the first time without `since`, then with the server\'s own clock', /\/api\/activity\/new/.test(js) && /'\?since=' \+ ACT\.since/.test(js) && /r\.data\.now/.test(js));
+  check('only while the tab is in view, and not again once signed out', /document\.hidden/.test(js) && /visibilitychange/.test(js) && /r\.status === 401/.test(js) && /ACT\.off/.test(js));
+  check('what the server says goes into the note escaped', /esc\(it\.name/.test(js) && /esc\(it\.text\)/.test(js));
+  check('a click opens the post in the feed (no reload), or the new follower\'s page', /openPost\(it\.postId\)/.test(js) && /Vane\.profileUrl\(it\.handle\)/.test(js));
+  check('an entry is announced once, and a flood becomes one line', /ACT\.seen\[it\.key\]/.test(js) && /ACT_SHOW/.test(js) && /more<\/b> in Activity/.test(js));
+  check('the page has the styles for toasts (Vane.toast was already called here, with nothing to draw it)', /#toasts\{/.test(html) && /\.toast\{/.test(html) && /\.toast-ico\{/.test(html) && /@keyframes toastIn/.test(html) && !/vane\.css/.test(html));
+  check('no remote pictures or fonts were added', !/url\(['"]?https?:\/\/(?!fonts)/.test(html));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

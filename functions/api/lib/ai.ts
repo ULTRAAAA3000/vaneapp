@@ -225,6 +225,7 @@ const NETWORK_BRIEF: Partial<Record<ChannelType, string>> = {
   hashnode: 'Hashnode article: the FIRST line is the title (a clear, specific headline), then the body in Markdown with short paragraphs and, if it fits, a list or a code block.',
   devto: 'Dev.to article: the FIRST line is the title (a clear, specific headline), then the body in Markdown with short paragraphs and, if it fits, a list; end with a question for the readers.',
   reddit: 'Reddit post: the FIRST line is the title (honest, specific, no clickbait, at most 300 characters), then the body in Markdown; Reddit dislikes self-promotion, so give value first.',
+  instagram: 'Instagram caption: at most 2200 characters, the first line carries the hook, short paragraphs, a few relevant hashtags at the end; links are not clickable',
   pinterest: 'Pinterest pin: the FIRST line is the pin title (at most 100 characters, keyword-rich and specific), then a description of at most 700 characters with useful keywords; put the link to open on its own line.',
   facebook: 'Facebook Page post: friendly and conversational, a clear first sentence, short paragraphs, a few emoji, one call to action.',
   webhook: 'plain text summary.',

@@ -110,6 +110,11 @@
     tile: 'bg-rose-500/15 text-rose-300', limit: 900, bg: '#111111', hint: 'A pin needs a picture. The first line is the pin title (up to 100 characters), the rest is the description. The first https link becomes the pin\'s destination.',
     icon: { fill: true, d: 'M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z' }
   };
+  NET.instagram = {
+    name: 'Instagram', ready: false, blurb: 'Photos and videos', setup: 'Sign in with Instagram and allow Vane to publish for you.',
+    tile: 'bg-pink-500/15 text-pink-300', limit: 2200, bg: '#000000', hint: 'Instagram needs a JPEG picture or a video (it goes out as a Reel). There are no text-only posts.',
+    icon: { fill: true, d: 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077' }
+  };
   NET.webhook = {
     name: 'Webhook', ready: true, blurb: 'Your own address', setup: 'Paste an https address that accepts a POST with JSON.',
     tile: 'bg-emerald-500/15 text-emerald-300', limit: 10000, bg: '#0d1210', hint: 'Each post is sent to your address as signed JSON. Your server answers 2xx when it has it.',
@@ -122,7 +127,7 @@
     tile: 'bg-white/10 text-white', limit: 1000, bg: '#0a0a0b', hint: 'A post on your Vane profile: text and one picture. It shows on your public page and other people can like it.',
     icon: { fill: true, vb: '0 0 857 823', d: 'M288.5 584.9C283.7 583.6 280.9 579.9 269.2 559.5C258.8 541.2 248.5 523.6 205.5 449.5C194.7 430.8 167.1 382.9 144.3 343C121.5 303.1 96.6 260.1 89 247.5C69.4 214.6 69.4 214.6 73 211C75 209 76.3 209 130.5 209C191.7 209 190.6 208.9 195.2 215.1C196.6 217 200.5 223.7 204 230C207.5 236.3 222.7 263.6 237.8 290.5C252.9 317.4 274.2 355.5 285 375C316.9 432.4 324 444.7 325.6 446C329.2 449.1 323.8 457.6 427.2 285.5C465.7 221.5 468.7 217.3 479 212.2L484.5 209.5 L518.2 209.2C539.5 209 553.3 209.3 555.7 209.9C564.4 212.3 573.6 220.8 574.7 227.4C575.2 230.8 567.7 244.3 535.5 297.5C517.2 327.8 406.3 515.1 383.1 555C371.5 574.8 365.2 582 357 584.4C351 586.2 294.3 586.6 288.5 584.9ZM413 584.3C408.5 582 406.3 577.6 407.7 573.9C408.3 572.4 420.8 551 435.5 526.3C450.3 501.7 471.3 466.4 482.3 448C550.1 334.4 586.8 274 589.8 270.8C599.8 260.2 615.6 260.7 625.1 271.8C627 274 643.1 304.1 660.9 338.7C696.3 407.3 722.4 457.3 736 483C769.2 545.7 785.1 577.4 784.8 580.3C784.2 586 784.3 586 730.8 585.8C683.9 585.5 682 585.4 679.5 583.5C677.7 582.2 665.1 559.3 642 515.5C622.8 479.2 605 445.6 602.5 440.8C596 428.5 596.5 428.3 584.6 448.5C543.2 518.5 510.1 573 506.7 576.7C498.4 585.7 499.8 585.5 455.5 585.8C419.8 586 416.2 585.9 413 584.3Z' }
   };
-  var NET_ORDER = ['telegram', 'linkedin', 'threads', 'facebook', 'reddit', 'pinterest', 'bluesky', 'mastodon', 'discord', 'slack', 'devto', 'hashnode', 'webhook'];
+  var NET_ORDER = ['telegram', 'linkedin', 'threads', 'instagram', 'facebook', 'reddit', 'pinterest', 'bluesky', 'mastodon', 'discord', 'slack', 'devto', 'hashnode', 'webhook'];
   // channels of a network this dashboard has no entry for (for example "x") get the generic link icon
   var NET_ALL = ['vane'].concat(NET_ORDER);   // the order channels are listed in: your own profile first
   var NET_OTHER = { tile: 'bg-white/[0.08] text-white/70', icon: { d: 'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7' } };
@@ -194,7 +199,7 @@
   }
   function reportConnectReturn() {
     var q = new URLSearchParams(location.search), net = q.get('connect');
-    if (['mastodon', 'linkedin', 'threads', 'reddit', 'facebook', 'pinterest'].indexOf(net) < 0) return;
+    if (['mastodon', 'linkedin', 'threads', 'reddit', 'facebook', 'pinterest', 'instagram'].indexOf(net) < 0) return;
     var res = connectMessage(net, q.get('status'));
     Vane.toast(res[0], res[1]);
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* address bar left as it is */ }
@@ -227,6 +232,7 @@
     NET.reddit.ready = !!feats.reddit;
     NET.facebook.ready = !!feats.facebook;
     NET.pinterest.ready = !!feats.pinterest;
+    NET.instagram.ready = !!feats.instagram;
     // networks the admin switched off (/admin → Networks): shown as paused and cannot be connected
     (feats.pausedNetworks || []).forEach(function (k) { if (NET[k]) { NET[k].ready = false; NET[k].paused = true; } });
     // the Beta plan (/admin → Beta): the banner with the days left, and the networks it does not include
@@ -762,6 +768,7 @@
   bindSignIn('reddit', 'rd');
   bindSignIn('facebook', 'fb');
   bindSignIn('pinterest', 'pn');
+  bindSignIn('instagram', 'ig');
 
   // ---- steps: pick a network, then set it up (each network's setup is the block with its data-step)
   function renderNetGrid() {
@@ -810,7 +817,7 @@
     $('dvForm').reset(); hideErr($('dvErr')); $('dvKey').type = 'password'; $('dvKeyToggle').textContent = 'Show'; $('dvSubmit').disabled = false; $('dvSpin').classList.add('hidden'); $('dvLabel').textContent = 'Verify & connect';
     $('whForm').reset(); hideErr($('whErr')); $('whSubmit').disabled = false; $('whSpin').classList.add('hidden'); $('whLabel').textContent = 'Verify & connect'; $('whSecret').value = ''; $('whSetup').classList.remove('hidden'); $('whDone').classList.add('hidden');
     $('bForm').reset(); hideErr($('bErr')); $('bPass').type = 'password'; $('bPassToggle').textContent = 'Show';
-    [['li', 'LinkedIn'], ['th', 'Threads'], ['rd', 'Reddit'], ['fb', 'Facebook'], ['pn', 'Pinterest']].forEach(function (n) {
+    [['li', 'LinkedIn'], ['th', 'Threads'], ['rd', 'Reddit'], ['fb', 'Facebook'], ['pn', 'Pinterest'], ['ig', 'Instagram']].forEach(function (n) {
       $(n[0] + 'Form').reset(); hideErr($(n[0] + 'Err')); $(n[0] + 'Submit').disabled = false; $(n[0] + 'Spin').classList.add('hidden'); $(n[0] + 'Label').textContent = 'Continue with ' + n[1];
     });
     qReset();
@@ -1327,13 +1334,19 @@
         '<div class="mt-2.5 flex items-center gap-2 text-[11px] text-white/50">' + pvAvatar(20, c.name) + '<span>' + esc(c.name) + '</span></div>' +
       '</div></div></div>';
   }
+  function viewInstagram(c) {
+    return '<div class="p-3.5"><div class="mx-auto max-w-[19rem] overflow-hidden rounded-2xl bg-black ring-1 ring-white/10">' +
+      '<div class="flex items-center gap-2 px-3 py-2.5 text-[13px] font-semibold">' + pvAvatar(26, c.name) + '<span>' + esc(c.name) + '</span></div>' +
+      (c.m ? pvMedia(c.m, 'max-h-80 w-full') : '<div class="flex h-40 items-center justify-center px-4 text-center text-[12px] text-white/45">Attach a JPEG picture or a video</div>') +
+      '<div class="line-clamp-4 break-words p-3 text-[13px] leading-snug">' + (c.text ? Vane.rich(c.text) : EMPTY) + '</div></div></div>';
+  }
   function viewWebhook(c) {
     var body = JSON.stringify({ type: 'post.publish', data: { post: { content: c.text || '', media: c.m ? [{ url: c.m.url, kind: c.m.kind }] : [] }, channel: { name: c.title } } }, null, 2);
     return '<div class="p-3.5"><div class="overflow-hidden rounded-xl bg-[#0a0f0c] font-mono ring-1 ring-white/10">' +
       '<div class="border-b border-white/10 px-3 py-2 text-[11px] text-white/50">POST · ' + esc(c.title) + '</div>' +
       '<pre class="whitespace-pre-wrap break-words p-3 text-[11.5px] leading-snug text-emerald-200/80">' + esc(body) + '</pre></div></div>';
   }
-  var PV_VIEW = { vane: viewVane, reddit: viewReddit, pinterest: viewPinterest, facebook: viewFacebook, telegram: viewTelegram, linkedin: viewLinkedin, threads: viewThreads, bluesky: viewBluesky, mastodon: viewMastodon, discord: viewDiscord, slack: viewSlack, hashnode: viewHashnode, devto: viewDevto, webhook: viewWebhook };
+  var PV_VIEW = { instagram: viewInstagram, vane: viewVane, reddit: viewReddit, pinterest: viewPinterest, facebook: viewFacebook, telegram: viewTelegram, linkedin: viewLinkedin, threads: viewThreads, bluesky: viewBluesky, mastodon: viewMastodon, discord: viewDiscord, slack: viewSlack, hashnode: viewHashnode, devto: viewDevto, webhook: viewWebhook };
 
   // tabs are built once, then only their pressed state changes (keeps keyboard focus)
   function syncPvTabs() {

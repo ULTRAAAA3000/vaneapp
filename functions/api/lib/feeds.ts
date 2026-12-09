@@ -1,6 +1,7 @@
 import type { Env } from '../../../types';
 import { isValidMediaUrl } from '../channels/telegram';
 import { saveDraft } from './postdrafts';
+import { BLOCKED_MESSAGE, feedBlocked } from './postmoderation';
 import { insertPostGroup, settleUiQuota, takeUiQuota, uiChargeLog, validateCreatePost, CONTENT_LIMIT } from '../posts/create';
 import { disabledModules } from './modules';
 import { postUnits } from './plans';
@@ -213,10 +214,13 @@ const unclaimItem = (env: Env, feedId: string, guid: string) =>
   env.DB.prepare('DELETE FROM feed_items WHERE feed_id = ?1 AND guid = ?2').bind(feedId, guid).run();
 
 async function postItem(env: Env, feed: FeedRow, item: FeedItem, channelIds: string[], now: number): Promise<{ status: 'posted' } | { status: 'skipped'; error: string } | { status: 'blocked'; error: string } | { status: 'gone'; error: string }> {
-  const channels = (await env.DB
+  let channels = (await env.DB
     .prepare(`SELECT id, type FROM channels WHERE user_id = ?1 AND is_active = 1 AND id IN (${channelIds.map((_, i) => `?${i + 2}`).join(',')})`)
     .bind(feed.user_id, ...channelIds).all<{ id: string; type: string }>()).results;
   if (!channels.length) return { status: 'gone', error: 'None of the selected channels is connected any more.' };
+  // blocked from the Vane feed by moderation: the item still goes to the other channels
+  if (channels.some((c) => c.type === 'vane') && (await feedBlocked(env, feed.user_id))) channels = channels.filter((c) => c.type !== 'vane');
+  if (!channels.length) return { status: 'skipped', error: BLOCKED_MESSAGE };
 
   const content = fitPost(feed.template, item, channels.map((c) => c.type));
   if (!content) return { status: 'skipped', error: `"${item.title.slice(0, 60)}" does not fit the selected networks.` };

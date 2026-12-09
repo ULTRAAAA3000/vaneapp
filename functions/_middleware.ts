@@ -5,7 +5,7 @@
  *   studio.vaneapp.dev   /  → the video dashboard (public/studio.html). /studio → /.  Only the video API, sign-in and keys are served here.
  *   analytics.vaneapp.dev /  → the Analytics page (public/analytics.html). Only sign-in and the waitlist are served here for now.
  *   feed.vaneapp.dev     /  → the public posts feed (public/feed.html), /tag/<tag> → the same page showing one hashtag, /author/<handle> → the same page
- *                        showing one author's posts. Only the feed API (with its search), the tags API, likes and sign-in are served here.
+ *                        showing one author's posts. Only the feed API (with its search), the tags API, likes, sign-in and the activity toasts (/api/activity/new) are served here.
  *   vaneapp.dev          the landing page; /app, /studio and /feed forward to the product hosts.  The API keeps working (existing integrations).
  *   localhost, *.pages.dev   untouched.
  *
@@ -34,7 +34,7 @@ const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan'
 
 const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/'];
 
-const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/tags'];
+const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/tags', '/api/activity/new'];
 
 /** The page of one hashtag: /tag/<tag>. What counts as a tag is decided by the page and the API (a wrong one shows "not a hashtag"). */
 const TAG_PAGE = /^\/tag\/[^/]{1,200}\/?$/;

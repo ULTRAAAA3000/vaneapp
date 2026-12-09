@@ -37,6 +37,8 @@ import { isValidMediaUrl, TELEGRAM_CAPTION_LIMIT } from '../channels/telegram';
 import { mediaUrlProblem } from '../lib/mediaurl';
 import { textProblem } from '../lib/moderation';
 import { isOwnImageUrl, POST_LIMIT } from '../lib/profileposts';
+import { INSTAGRAM_TEXT_LIMIT, instagramMediaOk } from '../channels/instagram';
+import { BLOCKED_MESSAGE, feedBlocked } from '../lib/postmoderation';
 
 const MAX_CHANNELS = 20;
 const MAX_HORIZON_SECONDS = 366 * 24 * 3600;
@@ -57,6 +59,7 @@ export const CONTENT_LIMIT: Record<ChannelType, number> = {
   slack: 3000,     // a webhook message (the text of one section block)
   hashnode: 10_000, // an article: its title is the first line
   vane: POST_LIMIT, // a post on the author's own public profile
+  instagram: INSTAGRAM_TEXT_LIMIT, // the caption of a picture or video
   pinterest: 900,  // a pin: its title (up to 100 characters) is the first line, the description follows
 };
 const ABSOLUTE_MAX_CONTENT = 10_000;
@@ -162,6 +165,9 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     if (locked) return bad(locked);
   }
 
+  // ── an author moderation blocked from the feed cannot post to their own page (lib/postmoderation.ts)
+  if (owned.some((ch) => ch.type === 'vane') && (await feedBlocked(env, userId))) return bad(failCode(403, 'feed_blocked', BLOCKED_MESSAGE));
+
   // ── per-platform limits
   const utm = body.utm === true;
   for (const ch of owned) {
@@ -186,6 +192,10 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     }
     if (ch.type === 'reddit' && (content.replace(/\r\n/g, '\n').trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').trim().length > 300) {
       return bad(fail(400, 'For Reddit the first line is the post title and can be at most 300 characters.'));
+    }
+    if (ch.type === 'instagram') {
+      if (!mediaUrl) return bad(fail(400, 'Instagram needs a picture or a video: it has no text-only posts. Attach one or remove Instagram from the channels.'));
+      if (!instagramMediaOk(mediaUrl)) return bad(fail(400, 'Instagram takes JPEG pictures only. Attach a .jpg picture or a video.'));
     }
     if (ch.type === 'pinterest') {
       if (!mediaUrl) return bad(fail(400, 'A Pinterest pin needs a picture. Attach an image or remove Pinterest from the channels.'));

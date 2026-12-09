@@ -32,11 +32,14 @@ export interface PostDto {
   liked?: boolean;
   /** only present when somebody is signed in */
   reposted?: boolean;
+  /** only present when somebody is signed in: they wrote it */
+  mine?: boolean;
 }
 
 export function toDto(
   p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null,
   reposts: Record<string, number> | null = null, reposted: Set<string> | null = null,
+  own: Set<string> | null = null,
 ): PostDto {
   const dto: PostDto = {
     id: p.id, handle: p.handle, name: p.name, avatarUrl: p.avatarKey ? `${site}/api/media/${p.avatarKey}` : null,
@@ -45,6 +48,7 @@ export function toDto(
   };
   if (liked) dto.liked = liked.has(p.id);
   if (reposted) dto.reposted = reposted.has(p.id);
+  if (own) dto.mine = own.has(p.id);
   return dto;
 }
 
