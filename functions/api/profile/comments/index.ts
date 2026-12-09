@@ -13,10 +13,12 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../../types';
 import { requireUser } from '../../lib/auth';
 import { commentsBlocked, COMMENTS_BLOCKED_MESSAGE } from '../../lib/commentmoderation';
-import { addComment, featureMissing, listComments, listReplies, MAX_COMMENT_LENGTH } from '../../lib/comments';
+import { addComment, commentBelongsTo, featureMissing, listComments, listReplies, MAX_COMMENT_LENGTH } from '../../lib/comments';
+import { blockedFromPost } from '../../lib/feedaccess';
 import { siteOrigin, toCommentDto } from '../../lib/feedapi';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../../lib/http';
 import { textProblem } from '../../lib/moderation';
+import { postIsPublic } from '../../lib/profileposts';
 import { bump, retryAfter } from '../../lib/throttle';
 
 const MAX_PER_WINDOW = 60;     // new comments
@@ -35,6 +37,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const viewer = auth.ok ? auth.userId : null;
   const site = siteOrigin(request);
   try {
+    // The comments of a post are as public as the post: a hidden, deleted or unpublished post has none to read, and nor has a person its author blocked.
+    if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, viewer, postId))) return fail(404, 'This post is not available.');
+    if (parentId && !(await commentBelongsTo(env, parentId, postId))) return fail(404, 'That comment is gone.');
     const page = parentId
       ? await listReplies(env, parentId, { limit, after: url.searchParams.get('after') })
       : await listComments(env, postId, { limit, before: url.searchParams.get('before') });

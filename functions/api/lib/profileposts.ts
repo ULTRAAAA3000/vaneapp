@@ -10,6 +10,7 @@
  *  - The feed queries are shaped so a mini-feed on the landing page is one call: latestPosts(env, { limit }).
  */
 import type { Env } from '../../../types';
+import { blockedFromPost } from './feedaccess';
 import { siteOf } from './hosts';
 import { NOT_HIDDEN } from './profilepromo';
 
@@ -142,7 +143,7 @@ const ONE_PER_GROUP = `AND po.id = (SELECT MIN(x.id) FROM posts x JOIN channels 
 const SELECT = `SELECT po.id, po.content, po.media_keys, po.sent_at, p.handle, p.name, p.avatar_key,
        (SELECT COUNT(*) FROM profile_post_likes lk WHERE lk.post_id = po.id) AS likes`;
 
-function imageOf(mediaKeys: string): string | null {
+export function imageOf(mediaKeys: string): string | null {
   try {
     const first = (JSON.parse(mediaKeys) as unknown[])[0];
     return isOwnImageUrl(first) ? first : null;
@@ -151,7 +152,7 @@ function imageOf(mediaKeys: string): string | null {
   }
 }
 
-function videoOf(mediaKeys: string): string | null {
+export function videoOf(mediaKeys: string): string | null {
   try {
     const first = (JSON.parse(mediaKeys) as unknown[])[0];
     return isOwnVideoUrl(first) ? first : null;
@@ -327,6 +328,28 @@ export async function publicPostById(env: Env, postId: string): Promise<FeedPost
   return row ? toPost(row) : null;
 }
 
+export interface FeedCounts { today: number; month: number }
+
+/** How many public profile posts went out in the last 24 hours and the last 30 days, across every live profile (for a dashboard stat). */
+export async function feedCounts(env: Env): Promise<FeedCounts> {
+  const now = Math.floor(Date.now() / 1000);
+  const dayAgo = now - 86400;
+  const monthAgo = now - 30 * 86400;
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN po.sent_at >= ?1 THEN 1 ELSE 0 END), 0) AS today,
+         COUNT(*) AS month
+         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.status = 'sent' AND po.sent_at >= ?2 AND ${LIVE} ${ONE_PER_GROUP} ${hidden}`,
+    )
+    .bind(dayAgo, monthAgo)
+    .first<{ today: number; month: number }>();
+  let row: { today: number; month: number } | null;
+  try { row = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; row = await run(''); }
+  return { today: row?.today ?? 0, month: row?.month ?? 0 };
+}
+
 // ───────────────────────── likes ─────────────────────────
 
 export async function likedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {
@@ -407,12 +430,19 @@ export async function postIsPublic(env: Env, postId: string): Promise<boolean> {
   return !!post;
 }
 
+/** Of these post ids, the ones that are public right now (the numbers of any other post are nobody's business). */
+export async function publicPostIds(env: Env, ids: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const id of [...new Set(ids)].slice(0, 30)) if (await postIsPublic(env, id)) out.push(id);
+  return out;
+}
+
 export type LikeResult = { ok: true; liked: boolean; count: number } | { ok: false; status: 404; error: string };
 
 /** Only a post that is public right now can be liked; taking a like back always works (so nothing stays stuck on a post that went private). */
 export async function setLike(env: Env, userId: string, postId: string, liked: boolean): Promise<LikeResult> {
   if (liked) {
-    if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+    if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, userId, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
     await env.DB.prepare('INSERT OR IGNORE INTO profile_post_likes (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
   } else {
     await env.DB.prepare('DELETE FROM profile_post_likes WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();
@@ -427,7 +457,7 @@ export type RepostResult = { ok: true; reposted: boolean; count: number } | { ok
 export async function setRepost(env: Env, userId: string, postId: string, reposted: boolean): Promise<RepostResult> {
   try {
     if (reposted) {
-      if (!(await postIsPublic(env, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
+      if (!(await postIsPublic(env, postId)) || (await blockedFromPost(env, userId, postId))) return { ok: false, status: 404, error: 'This post is not available.' };
       await env.DB.prepare('INSERT OR IGNORE INTO profile_post_reposts (post_id, user_id) VALUES (?1, ?2)').bind(postId, userId).run();
     } else {
       await env.DB.prepare('DELETE FROM profile_post_reposts WHERE post_id = ?1 AND user_id = ?2').bind(postId, userId).run();

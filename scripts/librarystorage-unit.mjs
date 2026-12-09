@@ -38,7 +38,7 @@ const failed = [];
 const check = (name, cond, extra = '') => { if (cond) { passed++; console.log(`  ✓ ${name}`); } else { failed.push(name); console.log(`  ✗ ${name} ${extra}`); } };
 const MB = 1024 * 1024;
 
-// ── a real PNG of EXACTLY `total` bytes: random pixels (stored, so the size is predictable) plus a text chunk that makes up the difference
+// ── a real PNG of EXACTLY `total` bytes: random pixels (stored, so the size is predictable) plus a private chunk (not a text chunk: those are stripped on upload, lib/stripmeta.ts) that makes up the difference
 const chunk = (type, data) => {
   const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
   const body = Buffer.concat([Buffer.from(type), data]);
@@ -53,9 +53,9 @@ function png(total, W = 1000) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
   const head = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 0 }))]);
   const end = chunk('IEND', Buffer.alloc(0));
-  const room = total - head.length - end.length - 12 - 2;               // a tEXt chunk is 12 bytes of framing + "k\0" + the text
+  const room = total - head.length - end.length - 12 - 2;               // a private chunk is 12 bytes of framing + "k\0" + the text
   if (room < 0) throw new Error('png(): target too small');
-  const out = Buffer.concat([head, chunk('tEXt', Buffer.concat([Buffer.from('k\0'), Buffer.alloc(room, 0x61)])), end]);
+  const out = Buffer.concat([head, chunk('prVt', Buffer.concat([Buffer.from('k\0'), Buffer.alloc(room, 0x61)])), end]);
   if (out.length !== total) throw new Error(`png(): ${out.length} != ${total}`);
   return out;
 }

@@ -19,6 +19,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as profiles from '${root}/functions/api/lib/profiles.ts';`,
   `export * as page from '${root}/functions/api/lib/publicprofile.ts';`,
   `export * as feed from '${root}/functions/api/feed/index.ts';`,
+  `export * as counts from '${root}/functions/api/feed/counts.ts';`,
   `export * as state from '${root}/functions/api/feed/state.ts';`,
   `export * as like from '${root}/functions/api/profile/like.ts';`,
   `export * as profileApi from '${root}/functions/api/profile/index.ts';`,
@@ -29,7 +30,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as session from '${root}/functions/api/lib/session.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { pp, profiles, page, feed, state, like, profileApi, channels, create, catalog, dispatch, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { pp, profiles, page, feed, counts, state, like, profileApi, channels, create, catalog, dispatch, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -237,6 +238,21 @@ console.log('\nRoutes: like, feed, state');
   check('state: counts and what I liked', st.data.signedIn === true && st.data.counts[a1] === 1 && st.data.liked.join() === a1);
   const st2 = await call(env, state.onRequestGet, { path: `/api/feed/state?ids=${a1}` });
   check('state for a visitor: counts, nothing liked', st2.data.signedIn === false && st2.data.counts[a1] === 1 && st2.data.liked.length === 0);
+}
+
+console.log('\nThe dashboard\'s Feed card: how many posts today and this month');
+{
+  const { db, env } = world();
+  const vA = db.prepare(`SELECT id FROM channels WHERE user_id='alice' AND type='vane'`).get().id;
+  const vC = db.prepare(`SELECT id FROM channels WHERE user_id='carol' AND type='vane'`).get().id;
+  addPost(db, 'alice', vA, { at: NOW - 3600 });
+  addPost(db, 'alice', vA, { at: NOW - 40 * H });
+  addPost(db, 'alice', vA, { at: NOW - 60 * H, status: 'scheduled' });
+  addPost(db, 'carol', vC, { at: NOW - 3600 });          // carol is hidden by the admin: not counted
+  const c = await pp.feedCounts(env);
+  check('today is the last 24h, this month the last 30 days, a scheduled post and a hidden author do not count', c.today === 1 && c.month === 2, JSON.stringify(c));
+  const r = await call(env, counts.onRequestGet, { path: '/api/feed/counts' });
+  check('GET /api/feed/counts needs no sign-in and matches', r.status === 200 && r.data.ok && r.data.today === 1 && r.data.month === 2 && /public/.test(r.headers.get('cache-control')));
 }
 
 console.log('\nRoutes: the profile settings and the channel');

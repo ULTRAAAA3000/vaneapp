@@ -4,7 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = Vane.esc;
-  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
+  var S = { signedIn: false, seq: 0, days: 30, win: 7, gscDays: 28, usersQ: '', usersPage: 1, profQ: '', profPage: 1, feedQ: '', feedFilter: 'all', feedPage: 1, profiles: {}, week: null, att: { kind: '', ok: '', q: '', ip: '', page: 1 }, plans: [], social: null };
 
   // ───────────────────────── helpers ─────────────────────────
   function call(method, path, body) {
@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -1294,6 +1294,56 @@
     });
   };
 
+  // ── Feed: every post people can see in the feed right now, with the numbers that are really there (lib/adminfeed.ts). Read only; a post is
+  //    taken down with the same buttons as in Reports (postrep-remove / postrep-removeblock), which ask for the reason the author will read.
+  var FEED_FILTERS = [['all', 'All', 'posts'], ['reported', 'Reported', 'reported'], ['quiet', 'No reactions yet', 'quiet']];
+  function feedCard(p) {
+    var btn = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-act="' + act + '" data-id="' + esc(p.id) + '" data-user="' + esc(p.authorId) + '">' + label + '</button>'; };
+    var counts = [['Likes', p.likes], ['Comments', p.comments], ['Reposts', p.reposts]].map(function (x) {
+      return '<span class="text-white/45">' + x[0] + '</span> <span class="font-medium">' + num(x[1]) + '</span>';
+    }).join('<span class="mx-2 text-white/30">·</span>');
+    return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 text-sm">' + who({ handle: p.handle, name: p.name }) +
+        (p.verified ? ' <span class="text-sky-300" title="Verified">✓</span>' : '') +
+        (p.openReports ? ' ' + tag(p.openReports + (p.openReports === 1 ? ' report' : ' reports'), 'warn') : '') + '</div>' +
+        '<div class="text-[11px] text-white/45">' + esc(when(p.sentAt)) + '</div></div>' +
+      '<div class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-sm text-white/85">' + esc(p.content) + '</div>' +
+      (p.image ? '<a href="' + esc(p.image) + '" target="_blank" rel="noopener"><img src="' + esc(p.image) + '" alt="The picture of the post" class="mt-2 rounded-xl" style="max-height:12rem" loading="lazy" /></a>' : '') +
+      (p.video ? '<div class="mt-2 text-xs text-white/45">With a video</div>' : '') +
+      (p.tags.length ? '<div class="mt-2 flex flex-wrap gap-1.5">' + p.tags.map(function (t) { return tag('#' + t); }).join('') + '</div>' : '') +
+      '<div class="mt-3 flex flex-wrap items-center justify-between gap-2"><div class="text-xs">' + counts + '</div>' +
+        '<div class="flex flex-wrap gap-2"><a class="btn btn-ghost btn-sm" href="' + esc(Vane.productUrl('feed') + '#post-' + p.id) + '" target="_blank" rel="noopener">Open in feed</a>' +
+          btn('postrep-remove', 'Delete post', 'btn-danger') + btn('postrep-removeblock', 'Delete and block author', 'btn-danger') + '</div></div></div>';
+  }
+  function loadFeed(seq) {
+    call('GET', '/api/admin/feed?q=' + encodeURIComponent(S.feedQ) + '&filter=' + S.feedFilter + '&page=' + S.feedPage).then(function (r) {
+      if (!alive(seq)) return;
+      var box = $('feedBox'), head = $('feedHead'), chips = $('feedChips');
+      if (!box) return;
+      if (!r.ok) { head.innerHTML = ''; chips.innerHTML = ''; box.innerHTML = errorBox(r.error); return; }
+      var d = r.data, t = d.totals, pages = Math.max(1, Math.ceil(d.total / d.pageSize));
+      head.innerHTML = '<div class="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">' +
+        stat('Posts in the feed', num(t.posts), num(t.authors) + (t.authors === 1 ? ' author' : ' authors')) +
+        stat('Likes', num(t.likes), 'from real accounts') + stat('Comments', num(t.comments), 'from real accounts') + stat('Reposts', num(t.reposts), 'from real accounts') + '</div>';
+      chips.innerHTML = FEED_FILTERS.map(function (f) {
+        return '<button class="chip !px-3 !py-1.5 !text-xs" type="button" data-act="ffilter" data-f="' + f[0] + '" aria-pressed="' + (f[0] === S.feedFilter) + '">' + esc(f[1]) + ' · ' + num(t[f[2]]) + '</button>';
+      }).join('');
+      box.innerHTML = '<div class="space-y-3">' + (d.posts.map(feedCard).join('') || empty(S.feedQ || S.feedFilter !== 'all' ? 'No post matches.' : 'No posts in the feed yet.')) + '</div>' +
+        '<div class="mt-4 flex items-center justify-between text-xs text-white/50"><span>' + num(d.total) + (d.total === 1 ? ' post' : ' posts') + ' · page ' + d.page + ' of ' + pages + '</span><span class="flex gap-2">' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="fpage" data-dir="-1"' + (d.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="fpage" data-dir="1"' + (d.page >= pages ? ' disabled' : '') + '>Next</button></span></div>';
+    });
+  }
+  VIEWS.feed = function (seq) {
+    show(seq, title('Feed', 'Every post people can see in the feed right now, with the numbers that are really there. Search by text, @author or #tag, see which posts nobody has reacted to yet, or take a post down; the author reads the reason in Activity.') +
+      '<div id="feedHead"><div class="skeleton mb-4 h-24"></div></div>' +
+      '<div class="glass-d rounded-3xl p-5 sm:p-6"><div class="mb-4 flex flex-wrap items-center gap-3"><input id="feedQ" class="field max-w-md" type="search" placeholder="Search text, @author or #tag…" value="' + esc(S.feedQ) + '" maxlength="100" autocomplete="off" />' +
+      '<div id="feedChips" class="flex flex-wrap gap-1.5"></div></div><div id="feedBox"><div class="skeleton h-48"></div></div></div>');
+    var t;
+    $('feedQ').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { S.feedQ = e.target.value.trim(); S.feedPage = 1; loadFeed(seq); }, 250); });
+    loadFeed(seq);
+  };
+
   // ── Reports: posts of the feed somebody reported. Dismiss, remove the post, or block the author from posting (lib/postmoderation.ts).
   var POST_REASON = { spam: 'Spam or scam', offensive: 'Insults or hate', adult: 'Sexual content', violence: 'Violence', illegal: 'Illegal content', other: 'Something else' };
   var POST_STATUS = { open: ['Open', 'warn'], dismissed: ['Dismissed', ''], removed: ['Removed', 'bad'] };
@@ -1702,6 +1752,8 @@
     else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
+    else if (a === 'fpage') { S.feedPage = Math.max(1, S.feedPage + Number(el.dataset.dir)); loadFeed(S.seq); }
+    else if (a === 'ffilter') { S.feedFilter = el.dataset.f; S.feedPage = 1; loadFeed(S.seq); }
     else if (a === 'user') openUser(el.dataset.id);
     else if (a === 'prof') openProfile(el.dataset.id);
     else if (a === 'ppage') { S.profPage = Math.max(1, S.profPage + Number(el.dataset.dir)); loadProfiles(S.seq); }
