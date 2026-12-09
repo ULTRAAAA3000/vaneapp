@@ -15,7 +15,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed } from '../lib/http';
-import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
+import { mediaSizes, siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import {
   commentCounts, featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, repostCounts, repostedByViewer, repostedPosts,
   showLiked, showReposted, type Page,
@@ -74,16 +74,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       } else page = await profilePosts(env, row.user_id, opts);
     }
     const ids = page.posts.map((p) => p.id);
-    const [liked, comments, reposts, reposted] = await Promise.all([
+    const [liked, comments, reposts, reposted, sizes] = await Promise.all([
       viewer ? likedByViewer(env, viewer, ids) : Promise.resolve(null),
       commentCounts(env, ids),
       repostCounts(env, ids),
       viewer ? repostedByViewer(env, viewer, ids) : Promise.resolve(null),
+      mediaSizes(env, page.posts),
     ]);
     const site = siteOrigin(request);
     // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked"/"reposted" and must not be.
     const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
-    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}), ...(authorInfo ? { author: authorInfo } : {}) }, 200, { 'Cache-Control': cache });
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted, sizes)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}), ...(authorInfo ? { author: authorInfo } : {}) }, 200, { 'Cache-Control': cache });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

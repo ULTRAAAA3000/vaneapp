@@ -34,7 +34,7 @@ The page is cached for everybody (60 s). The like numbers and your own likes are
 | `POST /api/profile/like` `{ postId, liked }` | like / take back. 401 signed out, 404 not public, 429 too many |
 | `GET/PUT /api/profile` | now also `showLiked` |
 
-A post: `{ id, handle, name, avatarUrl, content, imageUrl, sentAt, likes, liked? }`. All of it sits under the **Public profile** module switch (Admin → Modules).
+A post: `{ id, handle, name, avatarUrl, content, imageUrl, media, sentAt, likes, comments, reposts, liked?, reposted? }`. `media` is the post's first media item when it is from Vane's own library: `{ type: 'image' | 'video', url, width, height }` (an MP4 or MOV is a video; `imageUrl` stays the picture for older pages). `width` and `height` come from the media library when it recorded them (a picture does, a video does not) and are `null` otherwise. The feed page draws every photo or video in a frame of a fixed shape (4:5 .. 1.91:1, a video down to 9:16, whole inside on a blurred copy of itself, never stretched or cut) that has its shape before the file arrives, so the feed does not jump; a small picture is not blown up; nothing autoplays, one video plays at a time, and a video that scrolls away stops. The videos are served from `vaneapp.dev/api/media/` (Range requests), so `media-src` in `public/_headers` must list `https://vaneapp.dev`. All of it sits under the **Public profile** module switch (Admin → Modules).
 
 ## Rolling it out
 
