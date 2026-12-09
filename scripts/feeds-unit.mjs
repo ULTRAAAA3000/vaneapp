@@ -493,6 +493,30 @@ console.log('\nModule switch');
   await poll(env);
   check('switched on again: the waiting item is posted', posts(db).length === 1);
 }
+{
+  // An account on the exceptions list (admin → Modules → Exceptions) keeps its feeds going while Feeds is off for everybody else
+  const URL2 = 'https://blog.acme-news.org/other.xml';
+  const { db, env } = make({ plan: 'pro' });
+  feedRow(db, 'f1');
+  feedRow(db, 'f2', { user_id: 'u2', url: URL2, channel_ids: JSON.stringify([FOREIGN]) });
+  db.prepare(`INSERT INTO feed_items (feed_id, guid) VALUES ('f1', 'g0'), ('f2', 'g0')`).run();
+  world.set(URL1, { body: rss([item(1), item(0)]) });
+  world.set(URL2, { body: rss([item(1), item(0)]) });
+  settings.invalidateSettings();
+  await modules.setModule(env, 'feeds', false);
+  calls.length = 0;
+  check('Feeds off, nobody on the exceptions list: nothing is polled', (await poll(env)) === 0 && calls.length === 0 && posts(db).length === 0);
+  db.prepare(`INSERT INTO module_exceptions (user_id) VALUES ('u1')`).run();
+  calls.length = 0;
+  check('Feeds off, one account on the list: only its feed is polled', (await poll(env)) === 1 && calls.length === 1 && calls[0].url === URL1, JSON.stringify(calls.map((c) => c.url)));
+  check('...and only its post is made', posts(db).length === 1 && !seen(db, 'f2').includes('g1'));
+  db.prepare(`DELETE FROM module_exceptions WHERE user_id = 'u1'`).run();
+  db.prepare(`UPDATE feeds SET next_check_at = 0`).run();
+  calls.length = 0;
+  check('taken off the list: nothing is polled again', (await poll(env)) === 0 && calls.length === 0);
+  db.exec('DROP TABLE module_exceptions');
+  check('a database without the table: Feeds off polls nothing, as before', (await poll(env)) === 0 && calls.length === 0);
+}
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }

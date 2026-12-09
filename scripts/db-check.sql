@@ -118,7 +118,8 @@ WITH expected(name, fix) AS (VALUES
   ('hashtag_blocks', 'migrations/0019-hashtags.sql'),
   ('post_reports', 'migrations/0020-post-moderation.sql'),
   ('feed_blocks', 'migrations/0020-post-moderation.sql'),
-  ('moderation_notices', 'migrations/0020-post-moderation.sql')
+  ('moderation_notices', 'migrations/0020-post-moderation.sql'),
+  ('module_exceptions', 'migrations/0020-module-exceptions.sql')
 ),
 problems(problem, what, fix) AS (
   SELECT 'missing table', name, fix FROM expected WHERE name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')

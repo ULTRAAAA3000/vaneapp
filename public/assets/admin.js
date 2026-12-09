@@ -883,7 +883,19 @@
       if (!r.ok) return show(seq, errorBox(r.error));
       var groups = [];
       r.data.modules.forEach(function (m) { if (groups.indexOf(m.group) < 0) groups.push(m.group); });
-      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once.') +
+      var ex = r.data.exceptions || [];
+      var exceptions = card('Exceptions (' + num(ex.length) + ')',
+        '<p class="mb-3 text-sm text-white/50">A module that is switched off stays on for the accounts listed here: no “Soon” label, its API answers, its pages open, and the RSS feeds of the account keep posting while Feeds is off. Use it to try a module before it opens to everybody. Enter the e-mail of an account that already exists (yours, or a tester’s). Beta plan locks are set in Beta and still apply.</p>' +
+        '<div class="mb-4 flex flex-wrap items-end gap-3">' +
+          '<div class="min-w-[14rem] flex-1"><label class="lbl" for="modExEmail">E-mail of the account</label><input id="modExEmail" class="field" type="email" maxlength="254" autocomplete="off" placeholder="tester@example.com" /></div>' +
+          '<button type="button" class="btn btn-white" data-act="mod-except-add">Add</button></div>' +
+        table([
+          { h: 'Account', r: function (e) { return '<div class="font-medium">' + esc(e.email) + '</div>' + (e.name ? '<div class="text-[11px] text-white/40">' + esc(e.name) + '</div>' : ''); } },
+          { h: 'Added', r: function (e) { return esc(when(e.addedAt)); } },
+          { h: '', cls: 'text-right', r: function (e) { return '<button type="button" class="btn btn-ghost btn-sm" data-act="mod-except-del" data-id="' + esc(e.userId) + '" data-name="' + esc(e.email) + '">Remove</button>'; } }
+        ], ex, { empty: 'Nobody. Every switch below applies to everybody.' }));
+      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once. Accounts under Exceptions are not affected, so you can test.') +
+        exceptions + '<div class="mt-4"></div>' +
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
@@ -1658,6 +1670,17 @@
       var locked = S.beta.features.filter(function (f) { return f.key === el.dataset.key ? !open : f.locked; }).map(function (f) { return f.key; });
       putBeta({ locked: locked }, el.dataset.name + (open ? ' is allowed for Beta accounts.' : ' is locked for Beta accounts.'));
     }
+    else if (a === 'mod-except-add') {
+      var exMail = $('modExEmail').value.trim();
+      if (!exMail) { Vane.toast('err', 'Enter the e-mail of the account.'); return; }
+      call('POST', '/api/admin/modules', { email: exMail }).then(function (r) {
+        Vane.toast(r.ok ? 'ok' : 'err', r.ok ? (r.data.added ? exMail + ' is on the list: the switches do not apply to it.' : exMail + ' was already on the list.') : r.error);
+        if (r.ok) route();
+      });
+    }
+    else if (a === 'mod-except-del') {
+      call('DELETE', '/api/admin/modules?userId=' + encodeURIComponent(el.dataset.id)).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? el.dataset.name + ' is off the list: the switches apply to it again.' : r.error); route(); });
+    }
     else if (a === 'mod-toggle') {
       var modOn = el.getAttribute('aria-checked') !== 'true';
       var modGo = function () {
@@ -1733,7 +1756,10 @@
       putSetting(el.dataset.key, on);
     }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+    else if (e.key === 'Enter' && e.target && e.target.id === 'modExEmail') { e.preventDefault(); var add = document.querySelector('[data-act="mod-except-add"]'); if (add) add.click(); }
+  });
 
   // ───────────────────────── boot ─────────────────────────
   call('GET', '/api/admin/me').then(function (r) {
