@@ -16,6 +16,9 @@
  * Authors: /author/<handle> is this same page showing one author's posts (GET /api/feed?handle=, which also sends the author's name, bio and avatar).
  * The search box finds authors and hashtags together (GET /api/feed/search?q=): "@anna" authors only, "#vane" hashtags only; Enter opens the best match,
  * and "/" focuses the box from anywhere.
+ * A guest who tries to like, repost, reply or report is not thrown at the sign-in page: a small sheet in the style of the feed says what
+ * an account is for and offers "Create account" and "Log in" (askLogin). The feed learns once at the start whether anybody is signed in
+ * (GET /api/auth/me), so a guest never sees a heart flash on and off first; a 401 from any action ends in the same sheet.
  * Activity toasts: a signed-in author who has the feed open hears about new follows, likes, comments and reposts of their posts (a small
  * note at the bottom, a click opens the post or the new follower). GET /api/activity/new every 45 s while the tab is in view; the first
  * answer only sets the starting point, so opening the feed never brings up old news. Visits are not toasts (they stay in Activity).
@@ -38,7 +41,8 @@
   var CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
   var esc = function (s) { return Vane.esc(s); };
   var toast = function (kind, msg) { if (Vane.toast) Vane.toast(kind, msg); };
-  var login = function () { Vane.go(Vane.loginUrl()); };
+  var ME = null;   // null = not known yet, then true (signed in) or false (a guest): the sheet for guests opens at once, before anything is sent
+  var login = function (what) { ME = false; askLogin(what); };
   var ic = function (name) { return '<svg class="i" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; };
 
   var P = {};          // id -> the post as the server sent it (kept in step with every button that shows it)
@@ -157,12 +161,13 @@
   function toggleLike(id) {
     var p = P[id];
     if (!p || p.busyLike) return;
+    if (ME === false) { askLogin('like'); return; }
     var was = !!p.liked, want = !was;
     p.liked = want; p.likes = Math.max(0, (p.likes || 0) + (want ? 1 : -1)); p.busyLike = true;
     paint(id, 'like');
     Vane.api('POST', '/api/profile/like', { postId: id, liked: want }, { noRedirect: true }).then(function (r) {
       p.busyLike = false;
-      if (r.status === 401) { p.liked = was; p.likes = Math.max(0, p.likes + (want ? -1 : 1)); paint(id); login(); return; }
+      if (r.status === 401) { p.liked = was; p.likes = Math.max(0, p.likes + (want ? -1 : 1)); paint(id); login('like'); return; }
       if (r.ok && r.data) { p.liked = r.data.liked; p.likes = r.data.count; }
       else { p.liked = was; p.likes = Math.max(0, p.likes + (want ? -1 : 1)); toast('err', (r.data && r.data.error) || 'Could not save the like.'); }
       paint(id);
@@ -172,12 +177,13 @@
   function toggleRepost(id) {
     var p = P[id];
     if (!p || p.busyRepost) return;
+    if (ME === false) { askLogin('repost'); return; }
     var was = !!p.reposted, want = !was;
     p.reposted = want; p.reposts = Math.max(0, (p.reposts || 0) + (want ? 1 : -1)); p.busyRepost = true;
     paint(id, 'repost');
     Vane.api('POST', '/api/profile/repost', { postId: id, reposted: want }, { noRedirect: true }).then(function (r) {
       p.busyRepost = false;
-      if (r.status === 401) { p.reposted = was; p.reposts = Math.max(0, p.reposts + (want ? -1 : 1)); paint(id); login(); return; }
+      if (r.status === 401) { p.reposted = was; p.reposts = Math.max(0, p.reposts + (want ? -1 : 1)); paint(id); login('repost'); return; }
       if (r.ok && r.data) { p.reposted = r.data.reposted; p.reposts = r.data.count; }
       else { p.reposted = was; p.reposts = Math.max(0, p.reposts + (want ? -1 : 1)); toast('err', (r.data && r.data.error) || 'Could not save the repost.'); }
       paint(id);
@@ -199,9 +205,49 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback();
   }
 
+  // ───────────────────────── the sheet a guest gets (instead of the sign-in page) ─────────────────────────
+  var ASK = {
+    like:   { icon: 'heart',   tone: 'like',   title: 'Log in to like posts' },
+    repost: { icon: 'repost',  tone: 'repost', title: 'Log in to repost' },
+    reply:  { icon: 'comment', tone: 'acc',    title: 'Log in to reply' },
+    report: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a post' },
+    act:    { icon: 'user',    tone: 'acc',    title: 'Log in to join in' }
+  };
+  function askLogin(what) {
+    if (document.querySelector('.gdlg')) return;
+    var a = ASK[what] || ASK.act;
+    var base = Vane.loginUrl();
+    var signup = base + (base.indexOf('?') < 0 ? '?' : '&') + 'mode=register';
+    var dlg = document.createElement('dialog');
+    dlg.className = 'gdlg';
+    dlg.setAttribute('aria-label', a.title);
+    dlg.innerHTML = '<div class="gin"><span class="gico ' + a.tone + '" aria-hidden="true">' + ic(a.icon) + '</span>' +
+      '<h3>' + esc(a.title) + '</h3>' +
+      '<p>Create a free account or log in to like, repost and reply in the feed.</p>' +
+      '<a class="gbtn pri" href="' + esc(signup) + '">Create account</a>' +
+      '<a class="gbtn sec" href="' + esc(base) + '">Log in</a>' +
+      '<button type="button" class="gnot">Not now</button></div>';
+    document.body.appendChild(dlg);
+    var shut = function () {
+      if (dlg.classList.contains('out')) return;
+      dlg.classList.add('out');
+      setTimeout(function () { if (dlg.open) dlg.close(); }, REDUCED ? 0 : 220);
+    };
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); shut(); });   // Esc: the same soft exit as the button
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });          // the feed's own keys (J, K, L, Esc) stay out of the sheet
+    dlg.addEventListener('click', function (e) {
+      var go = e.target.closest ? e.target.closest('.gbtn') : null;
+      if (go) { if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) { e.preventDefault(); Vane.go(go.getAttribute('href')); } return; }
+      if (e.target === dlg || (e.target.closest && e.target.closest('.gnot'))) shut();   // the dimmed area around it, or "Not now"
+    });
+    dlg.showModal();
+  }
+
   // ───────────────────────── reporting a post (POST /api/feed/report; the admin decides, lib/postmoderation.ts) ─────────────────────────
   var REASONS = [['spam', 'Spam or scam'], ['offensive', 'Insults or hate'], ['adult', 'Sexual content'], ['violence', 'Violence'], ['illegal', 'Illegal content'], ['other', 'Something else']];
   function reportPost(id) {
+    if (ME === false) { askLogin('report'); return; }
     var dlg = document.createElement('dialog');
     if (!dlg.showModal) return;
     dlg.className = 'rdlg';
@@ -222,7 +268,7 @@
       if (!picked) return;
       send.disabled = true;
       Vane.api('POST', '/api/feed/report', { postId: id, reason: picked.value, details: form.details.value.trim() }, { noRedirect: true }).then(function (r) {
-        if (r.status === 401) { dlg.close(); login(); return; }
+        if (r.status === 401) { dlg.close(); login('report'); return; }
         if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not send the report.'); return; }
         dlg.close();
         toast('ok', 'Thank you. The report was sent.');
@@ -248,7 +294,7 @@
       e.preventDefault();
       send.disabled = true;
       Vane.api('DELETE', '/api/feed/post?id=' + encodeURIComponent(id), undefined, { noRedirect: true }).then(function (r) {
-        if (r.status === 401) { dlg.close(); login(); return; }
+        if (r.status === 401) { dlg.close(); login('act'); return; }
         if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not delete the post.'); return; }
         dlg.close();
         dropPost(id);
@@ -334,6 +380,7 @@
       cnt.classList.toggle('low', left <= 20 && left > 0);
       cnt.classList.toggle('out', left <= 0);
     }
+    ta.addEventListener('focus', function () { if (ME === false) { ta.blur(); askLogin('reply'); } });   // a guest is told before writing, not after
     ta.addEventListener('input', function () { fit(ta); sync(); });
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); el.submit(); }
@@ -489,7 +536,7 @@
     if (!id) { comp.busy(false); return; }
     var r = await Vane.api('POST', '/api/profile/comments', { postId: id, body: body }, { noRedirect: true });
     comp.busy(false);
-    if (r.status === 401) { login(); return; }
+    if (r.status === 401) { login('reply'); return; }
     if (!r.ok || !r.data) { toast('err', (r.data && r.data.error) || 'Could not post the reply.'); return; }
     comp.reset();
     P[id].comments = r.data.count;
@@ -508,7 +555,7 @@
     if (!id) { comp.busy(false); return; }
     var r = await Vane.api('POST', '/api/profile/comments', { postId: id, body: body, parentId: top.dataset.id }, { noRedirect: true });
     comp.busy(false);
-    if (r.status === 401) { login(); return; }
+    if (r.status === 401) { login('reply'); return; }
     if (!r.ok || !r.data) { toast('err', (r.data && r.data.error) || 'Could not post the reply.'); return; }
     comp.reset();
     P[id].comments = r.data.count;
@@ -1187,6 +1234,8 @@
   }, { rootMargin: '700px 0px' }).observe(sentinel);
   more.addEventListener('click', function () { load(false); });
 
+  // is anybody signed in? (a guest gets the sheet at once; until this answers, an action is sent and a 401 ends in the same sheet)
+  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); });
   if (TAG !== null) tagHeader(); else if (AUTHOR !== null) authorHeader(null); else trending();
   if (TAG === false || AUTHOR === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
 })();
