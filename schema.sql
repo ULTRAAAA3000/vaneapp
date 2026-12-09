@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS channels (
   id           TEXT    PRIMARY KEY,                         -- uuid
   user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type         TEXT    NOT NULL
-               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane')),
+               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'instagram', 'pinterest', 'slack', 'hashnode', 'vane')),
   name         TEXT    NOT NULL,                            -- display label, e.g. "@vane_dev"
   credentials  TEXT    NOT NULL,                            -- JSON, encrypted at app level (tokens, chat_id, url, secret)
   is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -386,6 +386,13 @@ CREATE TABLE IF NOT EXISTS beta_testers (
   granted_at  INTEGER NOT NULL DEFAULT (unixepoch()),
   source      TEXT    NOT NULL DEFAULT 'signup',            -- 'signup' (registered during Beta) or 'admin' (given by hand)
   revoked_at  INTEGER                                       -- set = the Early Bird price is off for this person
+);
+
+-- Exceptions to the module switches (functions/api/lib/moduleexceptions.ts): the accounts that /admin → Modules does not switch off, so a module
+-- that is off for everybody can still be tried (by the admin, by a tester) before it opens. One row per account, added by e-mail in /admin → Modules.
+CREATE TABLE IF NOT EXISTS module_exceptions (
+  user_id   TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  added_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
@@ -1490,3 +1497,40 @@ CREATE TABLE IF NOT EXISTS hashtag_blocks (
   reason      TEXT    NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL DEFAULT (unixepoch())
 ) WITHOUT ROWID;
+
+-- ───────────────────────── Post moderation (migrations/0020-post-moderation.sql) ─────────────────────────
+-- One report per person per post. `post_id` has no foreign key on purpose: the report stays after the post is removed, and `content` / `image`
+-- keep what was reported, so the admin can still see what the decision was about.
+CREATE TABLE IF NOT EXISTS post_reports (
+  id           TEXT    PRIMARY KEY,                              -- uuid
+  post_id      TEXT    NOT NULL,
+  author_id    TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reporter_id  TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason       TEXT    NOT NULL,                                 -- a key of POST_REPORT_REASONS in functions/api/lib/postmoderation.ts
+  details      TEXT    NOT NULL DEFAULT '',
+  content      TEXT    NOT NULL DEFAULT '',
+  image        TEXT,
+  status       TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'removed')),
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+  handled_at   INTEGER,
+  UNIQUE (post_id, reporter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_post_reports_status ON post_reports(status, created_at);
+
+-- A row = this account may not publish to its Vane profile (so not to the feed either). Other networks are not affected.
+CREATE TABLE IF NOT EXISTS feed_blocks (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- What moderation tells an author. Shown in the Activity tab of the chat.
+CREATE TABLE IF NOT EXISTS moderation_notices (
+  id          TEXT    PRIMARY KEY,                               -- uuid
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT    NOT NULL CHECK (kind IN ('post_removed', 'posting_blocked', 'posting_unblocked')),
+  post_text   TEXT    NOT NULL DEFAULT '',
+  reason      TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_moderation_notices_user ON moderation_notices(user_id, created_at DESC);

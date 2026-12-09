@@ -33,5 +33,15 @@ check('reduced motion switches the animations off', /prefers-reduced-motion:redu
 check('the post is in the address (#post-…) and Back closes it', /#post-/.test(js) && /addEventListener\('popstate'/.test(js));
 check('replies are sent with the comment they answer', /parentId: top\.dataset\.id/.test(js) && /parentId=/.test(js));
 
+console.log('\nA guest is asked to sign in, not thrown at the sign-in page');
+check('no action sends a guest straight to the login page any more', !/Vane\.go\(Vane\.loginUrl\(\)\)/.test(js) && !/login\(\);/.test(js));
+check('every action that needs an account says which one, so the sheet can say it', ['like', 'repost', 'reply', 'report'].every((k) => new RegExp(`login\\('${k}'\\)`).test(js) && new RegExp(`askLogin\\('${k}'\\)`).test(js)));
+check('the feed learns once whether anybody is signed in, so a guest never sees the heart flash first', /\/api\/auth\/me/.test(js) && /ME === false/.test(js) && js.indexOf("ME === false) { askLogin('like')") < js.indexOf("'/api/profile/like'"));
+check('a guest who taps into the reply box is told before writing', /addEventListener\('focus', function \(\) \{ if \(ME === false\)/.test(js));
+check('the sheet offers Create account and Log in (sign-up opens the sign-up tab), and a soft way out', /mode=register/.test(js) && />Create account</.test(js) && />Log in</.test(js) && /class="gnot"/.test(js));
+check('it closes softly on Esc, on the dimmed area and on Not now, and the feed\'s keys stay out of it', /addEventListener\('cancel'/.test(js) && /e\.target === dlg/.test(js) && /dlg\.addEventListener\('keydown', function \(e\) \{ e\.stopPropagation\(\)/.test(js));
+check('it is drawn in the glass of the feed with the feed\'s spring, and reduced motion keeps it still', /\.gdlg\{[^}]*border-radius:28px/.test(html) && /\.gdlg\[open\]\{animation:gIn \.55s var\(--spring\)\}/.test(html) && /@keyframes gIn/.test(html) && /prefers-reduced-motion:reduce\)\{\s*\*,\*::before,\*::after\{animation:none!important/.test(html));
+check('the texts that come from the page are escaped', /esc\(a\.title\)/.test(js) && /esc\(signup\)/.test(js) && /esc\(base\)/.test(js));
+
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }

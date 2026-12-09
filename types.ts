@@ -102,7 +102,7 @@ export interface Env {
 
 // ───────────────────────── Enums ─────────────────────────
 export type Plan = 'free' | 'pro';
-export type ChannelType = 'telegram' | 'x' | 'linkedin' | 'webhook' | 'bluesky' | 'mastodon' | 'threads' | 'discord' | 'devto' | 'reddit' | 'facebook' | 'pinterest' | 'slack' | 'hashnode' | 'vane';
+export type ChannelType = 'telegram' | 'x' | 'linkedin' | 'webhook' | 'bluesky' | 'mastodon' | 'threads' | 'discord' | 'devto' | 'reddit' | 'facebook' | 'pinterest' | 'slack' | 'hashnode' | 'instagram' | 'vane';
 export type PostStatus =
   | 'draft'
   | 'scheduled'
@@ -189,6 +189,7 @@ export type ChannelCredentials =
   | { type: 'hashnode'; apiKey: string; publicationId: string; host: string; username: string }
   | { type: 'reddit'; username: string; subreddit: string; accessToken: string; refreshToken: string; expiresAt: number }
   | { type: 'facebook'; pageId: string; pageName: string; accessToken: string }
+  | { type: 'instagram'; userId: string; username: string; accessToken: string; expiresAt: number }
   | { type: 'pinterest'; username: string; boardId: string; boardName: string; accessToken: string; refreshToken: string; expiresAt: number }
   | { type: 'webhook'; url: string; secret?: string };
 
@@ -282,6 +283,7 @@ export interface UserFeatures {
   reddit: boolean;
   facebook: boolean;
   pinterest: boolean;
+  instagram: boolean;
 }
 export type MeResponse = { ok: true; user: UserPublic; features: UserFeatures } | ApiError;
 

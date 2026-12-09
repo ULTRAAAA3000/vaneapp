@@ -21,7 +21,7 @@
       --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.34,1.56,.64,1);
       --glass: rgba(12,14,20,.72);
     }
-    *{box-sizing:border-box}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}   /* no blue flash over a post or a link when it is tapped on a phone */
     html{color-scheme:dark;-webkit-text-size-adjust:100%}
     html.lock,html.lock body{overflow:hidden}
     body{margin:0;min-height:100vh;background:var(--bg);color:var(--tx);font-family:Geist,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
@@ -77,10 +77,22 @@
     .who2 b{font-weight:650}.who2 small{margin-left:.15rem;color:var(--mut);font-size:.875rem}.who2:hover b{text-decoration:underline}
     .when{flex:none;font-size:.8125rem;color:var(--dim)}
     .txt{margin:.28rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.96875rem;line-height:1.5}
-    .picw{position:relative;margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.04)}
-    .pic{display:block;width:100%;max-height:540px;object-fit:cover;opacity:0;transform:scale(1.04);transition:opacity .6s ease,transform 1s var(--ease)}
+    /* a photo or a video: a frame with a fixed shape. The shape (--ar) comes from the picture's size, kept between 4:5 (tall) and 1.91:1 (wide), a video down to 9:16;
+       whatever is taller or wider than that is shown whole inside the frame on a blurred copy of itself, never stretched or cut; a small picture is not
+       blown up (the frame is no wider than the picture, 240px at least). The frame has its shape before the file arrives, so nothing below it jumps. */
+    .picw{position:relative;width:100%;max-width:var(--mw,100%);margin-top:.7rem;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:#0a0c11;aspect-ratio:var(--ar,4/3);max-height:min(540px,72vh);transition:aspect-ratio .5s var(--ease)}
+    .picw::after{content:"";position:absolute;inset:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.07) 50%,transparent 70%) 0 0/250% 100%;animation:shimmer 1.4s linear infinite}
+    .picw.ready::after,.picw.failed::after{opacity:0}
+    .picw .bd{position:absolute;inset:-26px;background-position:center;background-size:cover;filter:blur(26px) saturate(1.3) brightness(.6);opacity:0;transition:opacity .6s}
+    .picw.ready .bd{opacity:1}
+    .pic,.vid{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+    .pic{object-fit:scale-down;opacity:0;transform:scale(1.03);transition:opacity .6s ease,transform 1s var(--ease)}
     .pic.ld{opacity:1;transform:none}
-    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.025)}}
+    .vid{background:#000;opacity:0;transition:opacity .5s}
+    .picw.ready .vid{opacity:1}
+    @media(hover:hover){.post:hover .pic.ld{transform:scale(1.02)}}
+    .picw.failed{display:grid;place-items:center;padding:1rem;text-align:center}
+    .picw.failed p{margin:0;color:var(--mut);font-size:.875rem;line-height:1.45}.picw.failed a{color:var(--acc);font-weight:600}
 
     /* ───────── action buttons (shared by the card and the post pane) ───────── */
     .bar{display:flex;align-items:center;gap:.15rem;margin:.35rem 0 0 -.5rem}
@@ -94,6 +106,7 @@
     .repost:hover,.repost.on{color:var(--rp)}.repost:hover .ic,.repost.on .ic{background:rgba(0,186,124,.12)}.repost.on{font-weight:600}.repost:hover .i{transform:rotate(-14deg)}
     .repost.burst .i{animation:spin .75s var(--spring)}
     .repost.burst .ic::after{content:"";position:absolute;inset:0;border:2px solid var(--rp);border-radius:50%;pointer-events:none;animation:ring .6s ease-out forwards}
+    .del:hover{color:#f4212e}.del:hover .ic{background:rgba(244,33,46,.12)}
     .shr:hover{color:var(--tx)}.shr:hover .ic{background:rgba(255,255,255,.1)}.shr:hover .i{transform:translateY(-2px)}
     .n{display:inline-block;min-width:.9em;font-variant-numeric:tabular-nums}.n:empty{display:none}
     .n.roll-up{animation:rollUp .34s var(--ease)}.n.roll-down{animation:rollDown .34s var(--ease)}
@@ -127,8 +140,7 @@
     .dauth .who2 .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis}
     .dauth .who2 .vf{width:17px;height:17px}
     .dtxt{margin:.95rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1875rem;line-height:1.55;letter-spacing:-.005em}
-    .dpost .picw{margin-top:.95rem;border-radius:20px}
-    .dpost .pic{max-height:620px}
+    .dpost .picw{margin-top:.95rem;border-radius:20px;max-height:min(620px,76vh)}
     .dmeta{margin:1rem 0 0;padding-bottom:.9rem;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats{display:flex;gap:1.3rem;padding:.8rem 0;border-bottom:1px solid var(--line);font-size:.875rem;color:var(--mut)}
     .dstats b{color:var(--tx);font-weight:650;font-variant-numeric:tabular-nums}
@@ -318,14 +330,53 @@
     .trend a:hover .n{background:rgba(29,155,240,.22);color:#8fd0fa}
     .trend a>span:not(.n){line-height:1.3}
     .trend b{display:block;font-size:.9375rem;font-weight:600;overflow-wrap:anywhere}.trend small{color:var(--mut);font-size:.8125rem}
+    /* ───────── toasts: the little notes at the bottom (Vane.toast, and the activity toasts of feed.js) ───────── */
+    #toasts{position:fixed;z-index:60;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(380px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+    .toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.7rem;padding:.7rem .9rem;border:1px solid var(--line2);border-radius:20px;color:var(--tx);font-size:.875rem;line-height:1.35;text-decoration:none;cursor:pointer;
+      background:linear-gradient(180deg,rgba(26,30,41,.88),rgba(14,16,23,.86));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -14px rgba(0,0,0,.8);animation:toastIn .45s var(--ease) backwards}
+    .toast.out{opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
+    .toast-ico{width:16px;height:16px;flex:none;margin-top:2px}.toast-ok .toast-ico{color:var(--rp)}.toast-err .toast-ico{color:#f4212e}.toast-info .toast-ico{color:var(--acc)}
+    .aico{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:50%;background:rgba(29,155,240,.14);color:var(--acc)}.aico .i{width:16px;height:16px}
+    .aico.like{background:rgba(249,24,128,.14);color:var(--like)}.aico.repost{background:rgba(0,186,124,.14);color:var(--rp)}
+    .atx{min-width:0;flex:1}.atx b{font-weight:600}.atx small{display:block;margin-top:2px;overflow:hidden;color:var(--mut);font-size:.8125rem;text-overflow:ellipsis;white-space:nowrap}
+    @keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
-      .post.pre{opacity:1}.pic{opacity:1;transform:none}
+      .post.pre{opacity:1}.pic,.vid{opacity:1;transform:none}.picw .bd{opacity:1}
     }
+    /* the report dialog */
+    .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
+    .rdlg::backdrop{background:rgba(0,0,0,.66);backdrop-filter:blur(4px)}
+    .rdlg h3{margin:0;font-size:1.05rem}.rdlg p{margin:.35rem 0 .7rem;color:var(--mut);font-size:.8125rem}
+    .rdlg label{display:flex;gap:.55rem;align-items:center;padding:.32rem 0;font-size:.9rem;cursor:pointer}
+    .rdlg textarea{box-sizing:border-box;width:100%;margin-top:.5rem;padding:.6rem .75rem;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(0,0,0,.35);color:var(--tx);font:inherit;font-size:.875rem;resize:vertical}
+    .rrow{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
+    .rrow button{border:0;border-radius:999px;padding:.55rem 1rem;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+    .rcancel{background:rgba(255,255,255,.08);color:var(--tx)}.rsend{background:#fff;color:#010101}.rsend:disabled{opacity:.45;cursor:default}
+    /* the sheet a guest gets instead of the sign-in page (askLogin in feed.js): the glass of the feed, the same spring */
+    .gdlg{width:min(23rem,calc(100vw - 2rem));padding:0;border:1px solid var(--line2);border-radius:28px;overflow:hidden;color:var(--tx);
+      background:linear-gradient(180deg,rgba(26,30,41,.95),rgba(14,16,23,.95));box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 80px -20px rgba(0,0,0,.85)}
+    .gdlg[open]{animation:gIn .55s var(--spring)}
+    .gdlg[open]::backdrop{background:rgba(2,4,8,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:gFade .35s var(--ease)}
+    .gdlg.out{opacity:0;transform:translateY(10px) scale(.97);transition:opacity .2s,transform .2s}
+    .gdlg.out::backdrop{opacity:0;transition:opacity .2s}
+    .gin{padding:1.6rem 1.4rem 1.1rem;text-align:center}
+    .gico{display:grid;place-items:center;width:54px;height:54px;margin:0 auto .95rem;border-radius:50%;background:rgba(29,155,240,.14);color:var(--acc)}.gico .i{width:24px;height:24px}
+    .gico.like{background:rgba(249,24,128,.14);color:var(--like)}.gico.repost{background:rgba(0,186,124,.14);color:var(--rp)}
+    .gin h3{margin:0;font-size:1.15rem;font-weight:700;letter-spacing:-.01em}
+    .gin p{margin:.45rem 0 1.15rem;color:var(--mut);font-size:.875rem;line-height:1.5}
+    .gbtn{display:block;width:100%;padding:.78rem 1rem;border-radius:999px;font-size:.9rem;font-weight:600;text-align:center;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .25s var(--spring),background .2s,filter .2s}
+    .gbtn:active{transform:scale(.97)}
+    .gbtn.pri{background:#fff;color:#010101}.gbtn.sec{margin-top:.5rem;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--tx)}
+    @media(hover:hover){.gbtn.pri:hover{filter:brightness(.92)}.gbtn.sec:hover{background:rgba(255,255,255,.12)}}
+    .gnot{display:block;margin:.6rem auto 0;padding:.45rem .9rem;border:0;border-radius:999px;background:none;color:var(--dim);font:inherit;font-size:.8125rem;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .2s}
+    @media(hover:hover){.gnot:hover{color:var(--mut)}}
+    @keyframes gIn{from{opacity:0;transform:translateY(26px) scale(.94)}}
+    @keyframes gFade{from{opacity:0}}
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12H5.5"/><path d="M11.5 5.8 5.3 12l6.2 6.2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4C6.1 16.5 2.9 13.2 2.9 9.4 2.9 6.7 4.9 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.9 1.2-1.9 2.8-2.9 4.7-2.9 2.4 0 4.4 1.9 4.4 4.6 0 3.8-3.2 7.1-9.1 11z"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path d="M6.2 4.6h11.6a3.2 3.2 0 0 1 3.2 3.2v6.4a3.2 3.2 0 0 1-3.2 3.2h-5.1l-4.4 3.4c-.5.4-1.2 0-1.2-.6v-2.8h-.9A3.2 3.2 0 0 1 3 14.2V7.8a3.2 3.2 0 0 1 3.2-3.2z"/></symbol><symbol id="i-repost" viewBox="0 0 24 24"><path d="M4.8 11.2V9.8A3.8 3.8 0 0 1 8.6 6H19.2"/><path d="M16.2 2.9 19.3 6l-3.1 3.1"/><path d="M19.2 12.8v1.4A3.8 3.8 0 0 1 15.4 18H4.8"/><path d="M7.8 21.1 4.7 18l3.1-3.1"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.8V3.6"/><path d="M7.6 7.8 12 3.4l4.4 4.4"/><path d="M5.2 12.6v5.2a2.2 2.2 0 0 0 2.2 2.2h9.2a2.2 2.2 0 0 0 2.2-2.2v-5.2"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M20.4 3.6 10.6 13.4"/><path d="M20.4 3.6 14.1 20.3l-3.5-6.9-6.9-3.5z"/></symbol><symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.6 6 4.4 11.2l5.2 5.2"/><path d="M4.8 11.2h9.1a5.7 5.7 0 0 1 5.7 5.7V19"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.2 9.4l5.8 5.8 5.8-5.8"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.4V4.8"/><path d="M5.8 10.8 12 4.6l6.2 6.2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></symbol><symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m20.2 20.2-4.7-4.7"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.6 4.2 7.8 19.8"/><path d="M16.2 4.2l-1.8 15.6"/><path d="M4.8 9.2h14.8"/><path d="M4.4 14.8h14.8"/></symbol><symbol id="i-go" viewBox="0 0 24 24"><path d="M5.2 12h13.6"/><path d="m13 6.2 5.8 5.8-5.8 5.8"/></symbol><symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2.4l2.6 2 3.3-.3 1 3.1 2.8 1.8-1.1 3.1 1.1 3.1-2.8 1.8-1 3.1-3.3-.3-2.6 2-2.6-2-3.3.3-1-3.1-2.8-1.8 1.1-3.1-1.1-3.1 2.8-1.8 1-3.1 3.3.3z"/></symbol></defs></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="m6.5 7 .9 12.2h9.2L17.5 7"/><path d="M10 11v4.5M14 11v4.5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12H5.5"/><path d="M11.5 5.8 5.3 12l6.2 6.2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4C6.1 16.5 2.9 13.2 2.9 9.4 2.9 6.7 4.9 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.9 1.2-1.9 2.8-2.9 4.7-2.9 2.4 0 4.4 1.9 4.4 4.6 0 3.8-3.2 7.1-9.1 11z"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path d="M6.2 4.6h11.6a3.2 3.2 0 0 1 3.2 3.2v6.4a3.2 3.2 0 0 1-3.2 3.2h-5.1l-4.4 3.4c-.5.4-1.2 0-1.2-.6v-2.8h-.9A3.2 3.2 0 0 1 3 14.2V7.8a3.2 3.2 0 0 1 3.2-3.2z"/></symbol><symbol id="i-repost" viewBox="0 0 24 24"><path d="M4.8 11.2V9.8A3.8 3.8 0 0 1 8.6 6H19.2"/><path d="M16.2 2.9 19.3 6l-3.1 3.1"/><path d="M19.2 12.8v1.4A3.8 3.8 0 0 1 15.4 18H4.8"/><path d="M7.8 21.1 4.7 18l3.1-3.1"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.4 21V4.2"/><path d="M5.4 4.8c4.4-2.2 8.4 2.2 13.2 0v9c-4.8 2.2-8.8-2.2-13.2 0"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.8V3.6"/><path d="M7.6 7.8 12 3.4l4.4 4.4"/><path d="M5.2 12.6v5.2a2.2 2.2 0 0 0 2.2 2.2h9.2a2.2 2.2 0 0 0 2.2-2.2v-5.2"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M20.4 3.6 10.6 13.4"/><path d="M20.4 3.6 14.1 20.3l-3.5-6.9-6.9-3.5z"/></symbol><symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.6 6 4.4 11.2l5.2 5.2"/><path d="M4.8 11.2h9.1a5.7 5.7 0 0 1 5.7 5.7V19"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.2 9.4l5.8 5.8 5.8-5.8"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.4V4.8"/><path d="M5.8 10.8 12 4.6l6.2 6.2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></symbol><symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m20.2 20.2-4.7-4.7"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.6 4.2 7.8 19.8"/><path d="M16.2 4.2l-1.8 15.6"/><path d="M4.8 9.2h14.8"/><path d="M4.4 14.8h14.8"/></symbol><symbol id="i-go" viewBox="0 0 24 24"><path d="M5.2 12h13.6"/><path d="m13 6.2 5.8 5.8-5.8 5.8"/></symbol><symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2.4l2.6 2 3.3-.3 1 3.1 2.8 1.8-1.1 3.1 1.1 3.1-2.8 1.8-1 3.1-3.3-.3-2.6 2-2.6-2-3.3.3-1-3.1-2.8-1.8 1.1-3.1-1.1-3.1 2.8-1.8 1-3.1 3.3.3z"/></symbol></defs></svg>
   <div class="bg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i></div>
 
   <div class="shell" id="shell">
@@ -373,8 +424,8 @@
 
   <button type="button" class="totop" id="toTop" aria-label="Back to the top"><svg class="i"><use href="#i-up"/></svg></button>
 
-  <script src="/assets/vane.js?v=1bfc06f4fe"></script>
+  <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/hashtags.js?v=38ba7a0c17"></script>
-  <script src="/assets/feed.js?v=0aa0e29478"></script>
+  <script src="/assets/feed.js?v=1cf1fd527d"></script>
 </body>
 </html>

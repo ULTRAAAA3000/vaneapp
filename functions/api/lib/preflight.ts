@@ -1,5 +1,6 @@
 import { loadLinkedinCreds } from '../channels/linkedin';
 import { loadThreadsCreds } from '../channels/threads';
+import { loadInstagramCreds } from '../channels/instagram';
 import { networkInfo, pausedNetworks } from './networks';
 
 export const HORIZON_SECONDS = 7 * 24 * 3600;
@@ -35,7 +36,7 @@ export async function findProblems(env: Env, now: number, opts: { userId?: strin
   const { results } = await env.DB
     .prepare(
       `SELECT p.channel_id, c.user_id, c.type, c.name, c.is_active,
-              CASE WHEN c.type IN ('linkedin', 'threads') THEN c.credentials END AS credentials,
+              CASE WHEN c.type IN ('linkedin', 'threads', 'instagram') THEN c.credentials END AS credentials,
               COUNT(*) AS n, MIN(p.scheduled_at) AS first_at
          FROM posts p JOIN channels c ON c.id = p.channel_id
         WHERE p.status = 'scheduled' AND p.scheduled_at <= ?1 ${opts.userId ? 'AND c.user_id = ?3' : ''}
@@ -64,7 +65,7 @@ export async function findProblems(env: Env, now: number, opts: { userId?: strin
         const c = await loadLinkedinCreds(r.credentials, env.ENCRYPTION_KEY);
         if (c) expiresAt = c.expiresAt;
       } else {
-        const c = await loadThreadsCreds(r.credentials, env.ENCRYPTION_KEY);
+        const c = r.type === 'instagram' ? await loadInstagramCreds(r.credentials, env.ENCRYPTION_KEY) : await loadThreadsCreds(r.credentials, env.ENCRYPTION_KEY);
         if (c) expiresAt = c.expiresAt;
       }
       if (expiresAt && expiresAt <= now) {

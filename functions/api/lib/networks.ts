@@ -53,7 +53,8 @@ export const NETWORKS: readonly NetworkInfo[] = [
   { id: 'webhook', name: 'Webhook channel', product: 'post', implemented: true, code: 'Connect (own https address, signed) and publish: each post is sent to it as JSON' },
   studio('youtube', 'YouTube', 'Connect (Google OAuth, upload scope only) and upload (resumable, cover, made-for-kids, category)'),
   studio('tiktok', 'TikTok', ''),
-  studio('instagram', 'Instagram Reels', 'Connect (Instagram Login, Business/Creator) and publish Reels from a temporary public link'),
+  // one switch for Instagram in both products: Vane Post (pictures and videos) and Studio (Reels) use the same Meta app
+  studio('instagram', 'Instagram', 'Connect (Instagram Login, Business/Creator); Post publishes pictures and videos, Studio publishes Reels'),
 ];
 
 export const networkInfo = (id: string): NetworkInfo | undefined => NETWORKS.find((n) => n.id === id);
