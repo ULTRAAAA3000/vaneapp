@@ -327,6 +327,28 @@ export async function publicPostById(env: Env, postId: string): Promise<FeedPost
   return row ? toPost(row) : null;
 }
 
+export interface FeedCounts { today: number; month: number }
+
+/** How many public profile posts went out in the last 24 hours and the last 30 days, across every live profile (for a dashboard stat). */
+export async function feedCounts(env: Env): Promise<FeedCounts> {
+  const now = Math.floor(Date.now() / 1000);
+  const dayAgo = now - 86400;
+  const monthAgo = now - 30 * 86400;
+  const run = (hidden: string) => env.DB
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN po.sent_at >= ?1 THEN 1 ELSE 0 END), 0) AS today,
+         COUNT(*) AS month
+         FROM posts po JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+        WHERE po.status = 'sent' AND po.sent_at >= ?2 AND ${LIVE} ${ONE_PER_GROUP} ${hidden}`,
+    )
+    .bind(dayAgo, monthAgo)
+    .first<{ today: number; month: number }>();
+  let row: { today: number; month: number } | null;
+  try { row = await run(`AND ${NOT_HIDDEN}`); } catch (err) { if (!/profile_promos/.test(String(err))) throw err; row = await run(''); }
+  return { today: row?.today ?? 0, month: row?.month ?? 0 };
+}
+
 // ───────────────────────── likes ─────────────────────────
 
 export async function likedByViewer(env: Env, viewerId: string, postIds: string[]): Promise<Set<string>> {

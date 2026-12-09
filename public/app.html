@@ -82,8 +82,28 @@
     <!-- onboarding checklist (assets/onboarding.js): hidden until the server says there is something to show -->
     <section id="onboarding" hidden class="fade-up glass-d mt-6 rounded-3xl p-5 sm:p-6" style="animation-delay:.02s" aria-labelledby="onboardingTitle"></section>
 
+    <!-- the Feed: the social feed, front and center (assets/feed-card.js fills the badge, ticker and counts) -->
+    <section class="fade-up mt-6" style="animation-delay:.02s">
+      <a href="/feed" data-product-link="feed" data-handoff id="feedCard" class="handoff glass-d rounded-3xl p-5 sm:p-6" style="--ho-glow:rgba(29,155,240,.3)">
+        <span class="handoff-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 8 8"/><path d="M4 4a15 15 0 0 1 15 15"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg></span>
+        <span class="handoff-body">
+          <span class="flex items-center gap-2">
+            <span class="text-xs font-medium uppercase tracking-widest text-white/40">The Feed</span>
+            <span id="feedBadge" hidden class="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold leading-none text-white">New</span>
+          </span>
+          <span class="handoff-title">See what everyone's posting</span>
+          <span id="feedTicker" class="handoff-text block truncate"></span>
+          <span class="mt-2 flex gap-4 text-xs text-white/45">
+            <span><b id="feedCountToday" class="font-semibold text-white/80">0</b> today</span>
+            <span><b id="feedCountMonth" class="font-semibold text-white/80">0</b> this month</span>
+          </span>
+        </span>
+        <span class="handoff-cta">Open the feed <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+      </a>
+    </section>
+
     <!-- hand-off to the other product -->
-    <section class="fade-up mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4" style="animation-delay:.03s">
+    <section class="fade-up mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4" style="animation-delay:.03s">
       <a href="/studio" data-product-link="studio" data-module="studio" data-module-name="Vane Studio" data-module-nobadge data-handoff class="handoff glass-d rounded-2xl p-5 sm:p-6" style="--ho-glow:rgba(168,85,247,.22)">
         <span class="handoff-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></span>
         <span class="handoff-body">
@@ -1364,6 +1384,7 @@
   <script src="/assets/feedback.js?v=a73da90bb5" defer></script>
   <script src="/assets/messages-fab.js?v=ca5776be43" defer></script>
   <script src="/assets/activity-toast.js?v=c7ce107ab4" defer></script>
+  <script src="/assets/feed-card.js?v=07aac18bde" defer></script>
   <script src="/assets/preflight.js?v=bb1897537c"></script>
   <script src="/assets/modules.js?v=7add69139a"></script>
   <script src="/assets/agentlog.js?v=5d3a036e56"></script>
