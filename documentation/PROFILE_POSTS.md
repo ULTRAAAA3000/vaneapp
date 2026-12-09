@@ -51,6 +51,7 @@ It widens `channels.type` with `'vane'` (SQLite needs a table rebuild; posts, lo
 - A post to the profile uses one unit of the plan's post quota, like a post to any channel (the quota counts posts, not channels). To make profile-only posts free, skip the gate in `functions/api/posts/create.ts` when every target is type `vane`.
 - Like every channel, the profile channel is selected in the composer by default; untick it to keep a post off the page.
 - `lib/profileposts.ts → latestPosts` is the one function the landing mini-feed needs; the landing page itself is not changed yet.
+- A guest on the feed who tries to like, repost, reply or report is not sent to the sign-in page: `askLogin` in `public/assets/feed.js` opens a small sheet (in the glass of the feed, with its spring) that says what the action needs, with "Create account" (`/login?mode=register`), "Log in" and "Not now". The feed asks `GET /api/auth/me` once at the start, so a guest gets the sheet before anything is sent (no heart that flashes on and off); a 401 from any action ends in the same sheet. Signed-in users never see it. Checks: `scripts/feed-design-unit.mjs`.
 - Tests: `scripts/profileposts-unit.mjs` (88 checks, real code and `schema.sql`).
 
 ## Together with the other profile features
