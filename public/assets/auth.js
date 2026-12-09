@@ -230,6 +230,27 @@
     document.head.appendChild(s);
   });
 
+  // ── a banned account: a window in the middle of the screen with the term and the reason (functions/api/lib/bans.ts)
+  function showBan(ban) {
+    var forever = ban.until === null;
+    var left = forever ? 0 : Math.max(1, Math.ceil((ban.until - Date.now() / 1000) / 86400));
+    var until = forever ? '' : new Date(ban.until * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    var dlg = document.createElement('dialog');
+    dlg.setAttribute('role', 'alertdialog');
+    dlg.setAttribute('aria-labelledby', 'banTitle');
+    dlg.style.cssText = 'width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid rgba(248,113,113,.35);border-radius:24px;background:#101216;color:#fff';
+    dlg.innerHTML = '<h2 id="banTitle" class="text-xl font-semibold tracking-tight">' + (forever ? 'Your account is permanently banned' : 'Your account is temporarily blocked') + '</h2>' +
+      '<p class="mt-3 text-sm leading-relaxed text-white/70">We\u2019re sorry, but we had to ' + (forever ? 'ban your account permanently.' : 'block your account for a while.') + '</p>' +
+      (forever ? '' : '<p class="mt-3 text-sm text-white/85">Blocked until <b>' + Vane.esc(until) + '</b> (' + left + (left === 1 ? ' day' : ' days') + ' left).</p>') +
+      '<p class="mt-3 whitespace-pre-wrap break-words rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">Reason: ' + Vane.esc(ban.reason) + '</p>' +
+      '<button type="button" class="btn btn-white mt-5 w-full">OK</button>';
+    document.body.appendChild(dlg);
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.querySelector('button').addEventListener('click', function () { dlg.close(); });
+    dlg.showModal();
+  }
+  if (PARAMS.get('error') === 'banned') Vane.api('GET', '/api/auth/ban', undefined, { noRedirect: true }).then(function (r) { if (r.ok && r.data && r.data.ban) showBan(r.data.ban); });
+
   // ── errors
   function showError(msg, field) {
     errBox.textContent = msg;
@@ -273,6 +294,7 @@
     if (r.ok) { label.textContent = 'Redirecting…'; Vane.go(Vane.home()); return; }
     setLoading(false);
     tsReset();
+    if (r.data && r.data.ban) { hideError(); showBan(r.data.ban); return; }
     showError(r.error, r.status === 409 ? email : (r.status === 401 ? password : (r.status === 400 && /birth/i.test(r.error) ? birth : null)));
   });
 
@@ -342,6 +364,7 @@
     var r = await Vane.api('POST', '/api/auth/verify', { email: pending.email, code: code, purpose: pending.purpose }, { noRedirect: true });
     if (r.ok) { $('vLabel').textContent = 'Redirecting…'; Vane.go(Vane.home()); return; }
     setChecking(false);
+    if (r.data && r.data.ban) { backToForm(); showBan(r.data.ban); return; }
     if (r.status === 404 || r.status === 409) return backToForm(r.error);   // nothing is waiting any more, or the account already exists
     showVError(r.error);
     if (r.status === 400) { codeInput.value = ''; codeInput.focus(); }

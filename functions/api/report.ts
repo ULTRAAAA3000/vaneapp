@@ -2,7 +2,7 @@
  * POST /api/report  { handle, reason, details?, turnstileToken?, website? }   (the page /report?h=handle, linked from every public profile)
  *   → 200 { ok: true }
  *
- * Anybody can report a public profile, signed in or not. The admin sees the reports in admin → Profiles and can dismiss them or hide the profile.
+ * Anybody can report a public profile, signed in or not. The admin sees the reports in admin → Reports and can dismiss them, warn, ban or hide the profile (lib/accountmoderation.ts).
  * Protection: the human check when Turnstile is on, a hidden field bots fill, a limit per address, and one report per address per profile
  * per day (a second one answers "ok" and stores nothing). The address is kept only as a hash.
  */

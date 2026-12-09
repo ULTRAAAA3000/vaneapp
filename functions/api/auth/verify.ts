@@ -10,8 +10,9 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env, UserPublic } from '../../../types';
 import { markSeen } from '../lib/activity';
+import { activeBan, bannedMessage } from '../lib/bans';
 import { consumeCode } from '../lib/emailcode';
-import { crossOriginViolation, EMAIL_RE, fail, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
+import { crossOriginViolation, EMAIL_RE, fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { emailConfigured } from '../lib/mail';
 import { createSession, purgeExpired, revokeSessions, SESSION_TTL_SECONDS, sessionCookie } from '../lib/session';
 import { createUser } from '../lib/users';
@@ -82,6 +83,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     .bind(email)
     .first<UserPublic>();
   if (!user) return fail(401, 'Please sign in again.');
+  const ban = await activeBan(env, user.id);   // banned while the code was on its way
+  if (ban) return failCode(403, 'account_banned', bannedMessage(ban), { ban });
 
   await revokeSessions(env, user.id);
   await purgeExpired(env);

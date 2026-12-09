@@ -716,6 +716,9 @@
     av.textContent = '';
     if (AUTHOR !== false) av.appendChild(avatarEl(a ? a.avatarUrl : null, name.replace(/^@/, ''), true));
     if (AUTHOR === false) open.hidden = true; else open.href = Vane.profileUrl(a ? a.handle : AUTHOR);
+    var flag = document.getElementById('aReport');
+    flag.hidden = !a;
+    if (a) flag.href = Vane.siteHome().replace(/\/$/, '') + '/report?h=' + encodeURIComponent(a.handle);
     if (a || first) document.title = (a ? a.name + ' (@' + a.handle + ')' : name) + ' — Vane Feed';
     if (a) document.getElementById('title').textContent = a.name;
   }
@@ -723,6 +726,7 @@
     document.getElementById('aName').textContent = '@' + AUTHOR;
     document.getElementById('aHandle').textContent = 'This author is not available.';
     document.getElementById('aOpen').hidden = true;
+    document.getElementById('aReport').hidden = true;
   }
 
   // ── trending (the home page only)

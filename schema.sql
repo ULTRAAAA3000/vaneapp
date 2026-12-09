@@ -1527,3 +1527,21 @@ CREATE TABLE IF NOT EXISTS moderation_notices (
   created_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_moderation_notices_user ON moderation_notices(user_id, created_at DESC);
+
+-- ───────────────────────── Account moderation (migrations/0021-account-moderation.sql) ─────────────────────────
+-- A row whose until_at is NULL (permanent) or in the future = the account cannot sign in, use its API keys or publish.
+CREATE TABLE IF NOT EXISTS account_bans (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT    NOT NULL,
+  until_at    INTEGER,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- A warning from moderation. Shown in the Activity tab of the chat.
+CREATE TABLE IF NOT EXISTS account_warnings (
+  id          TEXT    PRIMARY KEY,                               -- uuid
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_account_warnings_user ON account_warnings(user_id, created_at DESC);

@@ -1,6 +1,7 @@
 import type { Env } from '../../../types';
 import { isValidMediaUrl } from '../channels/telegram';
 import { saveDraft } from './postdrafts';
+import { activeBan, BANNED_POST_ERROR } from './bans';
 import { BLOCKED_MESSAGE, feedBlocked } from './postmoderation';
 import { insertPostGroup, settleUiQuota, takeUiQuota, uiChargeLog, validateCreatePost, CONTENT_LIMIT } from '../posts/create';
 import { disabledModules } from './modules';
@@ -218,6 +219,7 @@ async function postItem(env: Env, feed: FeedRow, item: FeedItem, channelIds: str
     .prepare(`SELECT id, type FROM channels WHERE user_id = ?1 AND is_active = 1 AND id IN (${channelIds.map((_, i) => `?${i + 2}`).join(',')})`)
     .bind(feed.user_id, ...channelIds).all<{ id: string; type: string }>()).results;
   if (!channels.length) return { status: 'gone', error: 'None of the selected channels is connected any more.' };
+  if (await activeBan(env, feed.user_id)) return { status: 'skipped', error: BANNED_POST_ERROR };
   // blocked from the Vane feed by moderation: the item still goes to the other channels
   if (channels.some((c) => c.type === 'vane') && (await feedBlocked(env, feed.user_id))) channels = channels.filter((c) => c.type !== 'vane');
   if (!channels.length) return { status: 'skipped', error: BLOCKED_MESSAGE };

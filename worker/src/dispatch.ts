@@ -41,6 +41,7 @@ import { enqueueWebhookEvent } from '../../functions/api/lib/webhooks';
 import { pausedNetworks } from '../../functions/api/lib/networks';
 import { refundIdleOverage } from '../../functions/api/lib/overagerefund';
 import { paidUsersSql } from '../../functions/api/lib/paidsql';
+import { activeBan, BANNED_POST_ERROR } from '../../functions/api/lib/bans';
 import { BLOCKED_MESSAGE, feedBlocked } from '../../functions/api/lib/postmoderation';
 
 export const BATCH_SIZE = 20;               // per run and lane: keeps us inside Workers' subrequest limits
@@ -232,6 +233,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     const ch = channels.get(post.channel_id);
     if (!ch) return finish(post, 'failed', 'The channel no longer exists.');
     if (!ch.is_active) return finish(post, 'failed', 'The channel is disabled.');
+    if (await activeBan(env, post.user_id)) return finish(post, 'failed', BANNED_POST_ERROR);
     if (ch.type === 'bluesky') return deliverBluesky(post, ch);
     if (ch.type === 'mastodon') return deliverMastodon(post, ch);
     if (ch.type === 'discord') return deliverDiscord(post, ch);

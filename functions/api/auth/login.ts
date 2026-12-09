@@ -6,13 +6,14 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env, UserPublic } from '../../../types';
+import { activeBan, bannedMessage } from '../lib/bans';
 import { awayTooLong, lastSeen, markSeen } from '../lib/activity';
 import { issueCode } from '../lib/emailcode';
 import { emailConfigured } from '../lib/mail';
 import { burnPasswordCheck, verifyPassword } from '../lib/password';
 import { createSession, purgeExpired, SESSION_TTL_SECONDS, sessionCookie } from '../lib/session';
 import { bump, clear, clientIp, retryAfter } from '../lib/throttle';
-import { crossOriginViolation, fail, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
+import { crossOriginViolation, fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { requireHuman } from '../lib/turnstile';
 import { guard } from '../lib/guard';
 import { logAttempt, maybeAutoBan } from '../lib/attempts';
@@ -77,6 +78,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (flag?.disabled === 1) {
     await logAttempt(env, request, { kind: 'login', ok: false, reason: 'account_disabled', email });
     return fail(403, 'This account has been disabled.');
+  }
+  // said only after the password was right, so a ban is never told to a stranger
+  const ban = await activeBan(env, user.id);
+  if (ban) {
+    await logAttempt(env, request, { kind: 'login', ok: false, reason: 'account_banned', email });
+    return failCode(403, 'account_banned', bannedMessage(ban), { ban });
   }
   await clear(env, emailKey);
 

@@ -285,7 +285,7 @@ console.log('\nWiring');
   check('the invite link can be copied and the proof link opens with nofollow', /refcopy/.test(js) && /rel="noopener noreferrer nofollow"/.test(js));
   check('the public profile links to the report page for that handle', /\/report\?h=/.test(read('functions/api/lib/publicprofile.ts')));
   check('the report page is not indexed or cached and has the hidden field', /\/report\n {2}Cache-Control: no-store\n {2}X-Robots-Tag: noindex, nofollow/.test(read('public/_headers')) && /id="rWebsite"/.test(read('public/report.html')));
-  check('the admin has the lists and the actions', /profile-requests/.test(adm) && /app-approve-do/.test(adm) && /app-reject-do/.test(adm) && /rep-dismiss/.test(adm) && /rep-hide/.test(adm));
+  check('the admin has the lists and the actions', /profile-requests/.test(adm) && /app-approve-do/.test(adm) && /app-reject-do/.test(adm) && /accrep-dismiss/.test(adm) && /accrep-hide/.test(adm) && /account-reports/.test(adm));
   check('both admin routes are behind the admin sign-in and write to the audit log', /requireAdmin\(request, env\)/.test(read('functions/api/admin/profile-requests.ts')) && /audit\(env, request, 'profile\.application\.approve'/.test(read('functions/api/admin/profile-requests.ts')));
   check('the migration, the check and the npm script know the new tables', /promo_applications/.test(read('migrations/0009-authors-apply.sql')) && /profile_reports/.test(read('scripts/db-check.sql')) && /0009-authors-apply/.test(read('package.json')));
   check('nothing public says a profile was pinned by hand', !/pinned/i.test(read('functions/api/lib/publicprofile.ts')));

@@ -35,6 +35,8 @@
   // The page is the same for everybody (and cached), so what is about the person looking is settled here: somebody who already has a profile is
   // not invited to create one, and does not meet themselves among the Similar authors.
   function forYou(d) {
+    var flag = document.getElementById('rflag');
+    if (flag && d.me && String(d.me).toLowerCase() === String(handle).toLowerCase()) flag.hidden = true;   // nobody reports themselves
     var cta = document.getElementById('cta');
     if (d.hasProfile && cta) cta.hidden = true;
     if (!d.me) return;
