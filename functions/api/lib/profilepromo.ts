@@ -46,6 +46,25 @@ export async function getPromo(env: Env, userId: string): Promise<PromoRow | nul
   }
 }
 
+/**
+ * Which of these handles belong to authors with the check mark (`verified`, given by hand in the admin). One query for a whole page of posts,
+ * so the feed can show the mark next to each author's name. A database that has no profile_promos yet has nobody verified.
+ */
+export async function verifiedHandles(env: Env, handles: string[]): Promise<Set<string>> {
+  const unique = [...new Set(handles)];
+  if (!unique.length) return new Set();
+  try {
+    const { results } = await env.DB
+      .prepare(`SELECT p.handle FROM profiles p JOIN profile_promos v ON v.user_id = p.user_id WHERE v.verified = 1 AND p.handle IN (${unique.map(() => '?').join(',')})`)
+      .bind(...unique)
+      .all<{ handle: string }>();
+    return new Set(results.map((r) => r.handle));
+  } catch (err) {
+    if (isMissingTable(err)) return new Set();
+    throw err;
+  }
+}
+
 export interface PromoPatch {
   verified?: boolean;
   hidden?: boolean;

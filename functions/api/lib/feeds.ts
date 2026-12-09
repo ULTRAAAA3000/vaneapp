@@ -309,10 +309,12 @@ export async function pollFeed(env: Env, feed: FeedRow, now: number, doFetch?: F
 }
 
 export async function runFeeds(env: Env, now: number, doFetch?: FetchFn): Promise<number> {
-  if ((await disabledModules(env)).includes('feeds')) return 0;
+  // Feeds off in /admin → Modules: nobody's feeds are polled, except the accounts on the exceptions list (they are trying the module before it opens).
+  // No module_exceptions table yet: the query fails below and nothing is polled, as it was before the exceptions existed.
+  const off = (await disabledModules(env)).includes('feeds');
   let rows: FeedRow[];
   try {
-    rows = (await env.DB.prepare('SELECT * FROM feeds WHERE enabled = 1 AND next_check_at <= ?1 ORDER BY next_check_at LIMIT ?2').bind(now, DUE_BATCH).all<FeedRow>()).results;
+    rows = (await env.DB.prepare(`SELECT * FROM feeds WHERE enabled = 1 AND next_check_at <= ?1${off ? ' AND user_id IN (SELECT user_id FROM module_exceptions)' : ''} ORDER BY next_check_at LIMIT ?2`).bind(now, DUE_BATCH).all<FeedRow>()).results;
   } catch (err) {
     if (/no such table/i.test(err instanceof Error ? err.message : '')) return 0;
     throw err;

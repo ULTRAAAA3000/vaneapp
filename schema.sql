@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS channels (
   id           TEXT    PRIMARY KEY,                         -- uuid
   user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type         TEXT    NOT NULL
-               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'pinterest', 'slack', 'hashnode', 'vane')),
+               CHECK (type IN ('telegram', 'x', 'linkedin', 'webhook', 'bluesky', 'mastodon', 'threads', 'discord', 'devto', 'reddit', 'facebook', 'instagram', 'pinterest', 'slack', 'hashnode', 'vane')),
   name         TEXT    NOT NULL,                            -- display label, e.g. "@vane_dev"
   credentials  TEXT    NOT NULL,                            -- JSON, encrypted at app level (tokens, chat_id, url, secret)
   is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -386,6 +386,13 @@ CREATE TABLE IF NOT EXISTS beta_testers (
   granted_at  INTEGER NOT NULL DEFAULT (unixepoch()),
   source      TEXT    NOT NULL DEFAULT 'signup',            -- 'signup' (registered during Beta) or 'admin' (given by hand)
   revoked_at  INTEGER                                       -- set = the Early Bird price is off for this person
+);
+
+-- Exceptions to the module switches (functions/api/lib/moduleexceptions.ts): the accounts that /admin → Modules does not switch off, so a module
+-- that is off for everybody can still be tried (by the admin, by a tester) before it opens. One row per account, added by e-mail in /admin → Modules.
+CREATE TABLE IF NOT EXISTS module_exceptions (
+  user_id   TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  added_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited

@@ -71,6 +71,33 @@ function firstImage(mediaKeys: string): string | null {
   }
 }
 
+// ───────────────────────── the author's own posts ─────────────────────────
+
+/** Which of these posts the viewer wrote (so the feed can offer "Delete" on them). */
+export async function ownedByViewer(env: Pick<Env, 'DB'>, viewerId: string, postIds: string[]): Promise<Set<string>> {
+  if (!postIds.length) return new Set();
+  const { results } = await env.DB
+    .prepare(`SELECT id FROM posts WHERE user_id = ?1 AND id IN (${postIds.map((_, i) => `?${i + 2}`).join(',')})`)
+    .bind(viewerId, ...postIds)
+    .all<{ id: string }>();
+  return new Set(results.map((r) => r.id));
+}
+
+/**
+ * The author removes their own post from their Vane page, with its likes, comments, reposts and hashtags. Copies of the text sent to other
+ * networks stay. Reports are left as they are: they keep their own copy, so the admin still sees what was reported. False: not your post.
+ */
+export async function deleteOwnPost(env: Pick<Env, 'DB'>, userId: string, postId: string): Promise<boolean> {
+  const r = await env.DB
+    .prepare(
+      `DELETE FROM posts WHERE user_id = ?1 AND group_id = (SELECT group_id FROM posts WHERE id = ?2 AND user_id = ?1)
+          AND channel_id IN (SELECT id FROM channels WHERE user_id = ?1 AND type = 'vane') AND status = 'sent'`,
+    )
+    .bind(userId, postId)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
 // ───────────────────────── the admin's decisions ─────────────────────────
 
 export async function dismissReports(env: Env, postId: string): Promise<boolean> {

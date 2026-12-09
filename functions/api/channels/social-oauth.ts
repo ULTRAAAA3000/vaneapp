@@ -28,24 +28,26 @@ import * as th from './threads';
 import * as rd from './reddit';
 import * as fb from './facebook';
 import * as pn from './pinterest';
+import { instagramIdentity, instagramPostBlob } from './instagram';
+import { instagramAuthorizeUrl, instagramConfigured, instagramExchange } from '../lib/instagram';
 
-export type Network = 'linkedin' | 'threads' | 'reddit' | 'facebook' | 'pinterest';
+export type Network = 'linkedin' | 'threads' | 'reddit' | 'facebook' | 'pinterest' | 'instagram';
 type Reason = 'ok' | 'reconnected' | 'denied' | 'noperm' | 'expired' | 'failed' | 'migrate' | 'limit' | 'off' | 'nopages' | 'noboard';
 
 const STATE_TTL_SECONDS = 600;
 const STARTS_PER_USER_PER_HOUR = 10;
 const STARTS_PER_IP_PER_HOUR = 30;
 const MAX_NAME_LEN = 80;
-const LABEL: Record<Network, string> = { linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', pinterest: 'Pinterest' };
+const LABEL: Record<Network, string> = { linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', facebook: 'Facebook', pinterest: 'Pinterest', instagram: 'Instagram' };
 
 const originOf = (request: Request, env: Env): string => (env.APP_URL ? env.APP_URL.replace(/\/+$/, '') : new URL(request.url).origin);
 /** The address to register in the LinkedIn / Meta developer portal as the redirect (callback) URL. */
 export const redirectUriFor = (net: Network, request: Request, env: Env): string => `${originOf(request, env)}/api/channels/${net}/callback`;
 
 const configured = (net: Network, env: Env): boolean =>
-  net === 'linkedin' ? li.linkedinConfigured(env) : net === 'threads' ? th.threadsConfigured(env) : net === 'reddit' ? rd.redditConfigured(env) : net === 'pinterest' ? pn.pinterestConfigured(env) : fb.facebookConfigured(env);
+  net === 'instagram' ? instagramConfigured(env) : net === 'linkedin' ? li.linkedinConfigured(env) : net === 'threads' ? th.threadsConfigured(env) : net === 'reddit' ? rd.redditConfigured(env) : net === 'pinterest' ? pn.pinterestConfigured(env) : fb.facebookConfigured(env);
 const authorizeUrl = (net: Network, env: Env, redirectUri: string, state: string): string =>
-  net === 'linkedin' ? li.authorizeUrl(env, redirectUri, state) : net === 'threads' ? th.authorizeUrl(env, redirectUri, state) : net === 'reddit' ? rd.authorizeUrl(env, redirectUri, state) : net === 'pinterest' ? pn.authorizeUrl(env, redirectUri, state) : fb.authorizeUrl(env, redirectUri, state);
+  net === 'instagram' ? instagramAuthorizeUrl(env, redirectUri, state) : net === 'linkedin' ? li.authorizeUrl(env, redirectUri, state) : net === 'threads' ? th.authorizeUrl(env, redirectUri, state) : net === 'reddit' ? rd.authorizeUrl(env, redirectUri, state) : net === 'pinterest' ? pn.authorizeUrl(env, redirectUri, state) : fb.authorizeUrl(env, redirectUri, state);
 
 // ───────────────────────── start ─────────────────────────
 export const startHandler = (net: Network): PagesFunction<Env> => async ({ request, env }) => {
@@ -154,6 +156,11 @@ async function connect(net: Network, env: Env, redirectUri: string, code: string
     // Every Page the person manages becomes a channel; a custom name is only used when there is exactly one.
     return { ok: true, connected: t.pages.map((p) => ({ identity: p.pageId, defaultName: t.pages.length === 1 && customName ? customName : p.name, blob: fb.facebookBlob({ pageId: p.pageId, pageName: p.name, accessToken: p.accessToken }) })) };
   }
+  if (net === 'instagram') {
+    const t = await instagramExchange(env, redirectUri, code, now);
+    if (!t.ok) return { ok: false, reason: t.code === 'no_publish' ? 'noperm' : 'failed' };
+    return { ok: true, connected: [{ identity: t.creds.userId, defaultName: `@${t.creds.username}`, blob: instagramPostBlob(t.creds) }] };
+  }
   const t = await th.exchangeCode(env, redirectUri, code, now);
   if (!t.ok) return t;
   const me = await th.readProfile(t.connected.accessToken);
@@ -171,7 +178,9 @@ async function findSameAccount(net: Network, env: Env, userId: string, identity:
     .bind(userId, net)
     .all<{ id: string; credentials: string }>();
   for (const row of results) {
-    const same = net === 'linkedin'
+    const same = net === 'instagram'
+      ? (await instagramIdentity(row.credentials, env.ENCRYPTION_KEY)) === identity
+      : net === 'linkedin'
       ? (await li.loadLinkedinCreds(row.credentials, env.ENCRYPTION_KEY))?.urn === identity
       : net === 'reddit'
         ? (await rd.redditIdentity(row.credentials, env.ENCRYPTION_KEY)) === identity

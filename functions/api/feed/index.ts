@@ -10,18 +10,21 @@
  *                                             has `tag: { name, posts, authors }`. 404 for something that is not a tag or a tag the admin blocked.
  *   &limit=20 (1..30)   &before=<next from the previous answer>
  *
- * Answer: { ok, posts: [...], next } — `next` is null on the last page.
+ * Answer: { ok, posts: [...], next } — `next` is null on the last page. Each post says `verified` (the author has the check mark), so the feed shows it
+ * next to the name.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed } from '../lib/http';
-import { siteOrigin, toDto, viewerId } from '../lib/feedapi';
+import { mediaSizes, siteOrigin, toDto, viewerId } from '../lib/feedapi';
+import { ownedByViewer } from '../lib/postmoderation';
 import {
   commentCounts, featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, repostCounts, repostedByViewer, repostedPosts,
   showLiked, showReposted, type Page,
 } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
 import { cardOf } from '../lib/authors';
+import { verifiedHandles } from '../lib/profilepromo';
 import { getInterests } from '../lib/interests';
 import { normalizeTag, tagStats, taggedPosts } from '../lib/hashtags';
 import { isMissingTable } from '../lib/socials';
@@ -74,16 +77,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       } else page = await profilePosts(env, row.user_id, opts);
     }
     const ids = page.posts.map((p) => p.id);
-    const [liked, comments, reposts, reposted] = await Promise.all([
+    const [liked, comments, reposts, reposted, verified, sizes, own] = await Promise.all([
       viewer ? likedByViewer(env, viewer, ids) : Promise.resolve(null),
       commentCounts(env, ids),
       repostCounts(env, ids),
       viewer ? repostedByViewer(env, viewer, ids) : Promise.resolve(null),
+      verifiedHandles(env, page.posts.map((p) => p.handle)),
+      mediaSizes(env, page.posts),
+      viewer ? ownedByViewer(env, viewer, ids) : Promise.resolve(null),
     ]);
     const site = siteOrigin(request);
     // A visitor's answer is the same for everybody, so it may be cached briefly; a signed-in answer carries "liked"/"reposted" and must not be.
     const cache = viewer || request.headers.get('cookie') ? 'private, no-store' : 'public, max-age=60';
-    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}), ...(authorInfo ? { author: authorInfo } : {}) }, 200, { 'Cache-Control': cache });
+    return json({ ok: true, posts: page.posts.map((p) => toDto(p, site, liked, comments, reposts, reposted, verified, sizes, own)), next: page.next, ...(tagInfo ? { tag: tagInfo } : {}), ...(authorInfo ? { author: authorInfo } : {}) }, 200, { 'Cache-Control': cache });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, posts: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

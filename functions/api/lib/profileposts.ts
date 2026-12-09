@@ -97,13 +97,23 @@ export async function ensureProfileChannel(env: Env, userId: string): Promise<Pr
 // ───────────────────────── media ─────────────────────────
 
 const OWN_IMAGE = /^\/api\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp)$/;
+const OWN_VIDEO = /^\/api\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:mp4|mov)$/;
 
 /** A picture a profile post may carry: an image from Vane's own library. Anything else would let a post load a visitor's browser from a third-party address. */
 export function isOwnImageUrl(url: unknown): url is string {
+  return isOwnMedia(url, OWN_IMAGE);
+}
+
+/** A video a profile post may carry: an MP4 or MOV from Vane's own library, for the same reason. */
+export function isOwnVideoUrl(url: unknown): url is string {
+  return isOwnMedia(url, OWN_VIDEO);
+}
+
+function isOwnMedia(url: unknown, pathRe: RegExp): url is string {
   if (typeof url !== 'string') return false;
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && siteOf(u.hostname) !== 'other' && OWN_IMAGE.test(u.pathname);
+    return u.protocol === 'https:' && siteOf(u.hostname) !== 'other' && pathRe.test(u.pathname);
   } catch {
     return false;
   }
@@ -118,6 +128,8 @@ export interface FeedPost {
   avatarKey: string | null;
   content: string;
   image: string | null;
+  /** The post's first media item when it is a video (then `image` is null). Optional: older callers know only pictures. */
+  video?: string | null;
   sentAt: number;
   likes: number;
 }
@@ -139,7 +151,16 @@ function imageOf(mediaKeys: string): string | null {
   }
 }
 
-const toPost = (r: Row): FeedPost => ({ id: r.id, handle: r.handle, name: r.name, avatarKey: r.avatar_key, content: r.content, image: imageOf(r.media_keys), sentAt: r.sent_at, likes: r.likes });
+function videoOf(mediaKeys: string): string | null {
+  try {
+    const first = (JSON.parse(mediaKeys) as unknown[])[0];
+    return isOwnVideoUrl(first) ? first : null;
+  } catch {
+    return null;
+  }
+}
+
+const toPost = (r: Row): FeedPost => ({ id: r.id, handle: r.handle, name: r.name, avatarKey: r.avatar_key, content: r.content, image: imageOf(r.media_keys), video: videoOf(r.media_keys), sentAt: r.sent_at, likes: r.likes });
 
 export interface Page { posts: FeedPost[]; next: string | null }
 
