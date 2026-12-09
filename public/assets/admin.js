@@ -1324,23 +1324,25 @@
         return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><div class="min-w-0">' + who({ handle: b.handle, name: '', email: b.email }) + '<div class="text-xs text-white/45">' + esc(when(b.createdAt)) + (b.reason ? ' · ' + esc(b.reason) : '') + '</div></div>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="postrep-unblock" data-user="' + esc(b.userId) + '">Unblock</button></div>';
       }).join('');
-      show(seq, title('Reports', 'Posts of the feed that people reported. The author is told in Activity when a post is deleted or posting is switched off, with the reason you give.') +
+      show(seq, title('Reports', 'Posts, accounts and comments that people reported. The author is told in Activity when a post or comment is deleted or posting or commenting is switched off, with the reason you give.') +
         '<div class="mb-4 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.posts.length) + '</div>' +
         '<div class="space-y-3">' + (r.data.posts.map(reportedCard).join('') || empty('No reports.')) + '</div>' +
         '<div class="mt-6">' + card('Blocked from posting', blocked || empty('Nobody is blocked.')) + '</div>' +
-        '<div id="accountReports" class="mt-10"><div class="skeleton h-32"></div></div>');
+        '<div id="accountReports" class="mt-10"><div class="skeleton h-32"></div></div>' +
+        '<div id="commentReports" class="mt-10"><div class="skeleton h-32"></div></div>');
       loadAccountReports(seq);
+      loadCommentReports(seq);
     });
   };
   function putPostReport(body, okText) {
     call('PUT', '/api/admin/post-reports', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); route(); });
   }
   /** Asks for the reason (the author reads it) before deleting or blocking. */
-  function askReason(text, actLabel, body, okText) {
+  function askReason(text, actLabel, body, okText, put) {
     openModal('<h3 class="text-lg font-semibold">Are you sure?</h3><p class="mt-2 text-sm text-white/65">' + esc(text) + '</p>' +
       '<div class="mt-4">' + field('repReason', 'Reason (the author will see it, optional)', '', { attrs: 'maxlength="300"' }) + '</div>' +
       '<div class="mt-6 flex justify-end gap-2"><button class="btn btn-ghost" type="button" data-act="modal-close">Cancel</button><button id="confirmYes" class="btn btn-danger" type="button">' + esc(actLabel) + '</button></div>');
-    $('confirmYes').addEventListener('click', function () { body.reason = $('repReason').value.trim(); closeModal(); putPostReport(body, okText); });
+    $('confirmYes').addEventListener('click', function () { body.reason = $('repReason').value.trim(); closeModal(); (put || putPostReport)(body, okText); });
   }
   function postReportAction(a, el) {
     var postId = el.dataset.id, userId = el.dataset.user;
@@ -1410,6 +1412,51 @@
     else if (a === 'accrep-dismiss') putAccountReport({ action: 'dismiss', userId: userId }, 'Reports dismissed.');
     else if (a === 'accrep-unban') putAccountReport({ action: 'unban', userId: userId }, 'Ban lifted.');
     else if (a === 'accrep-hide') confirmBox('The public page and its posts leave the site. You can bring it back in Profiles.', 'Hide the page', function () { putAccountReport({ action: 'hide', userId: userId }, 'Hidden.'); }, true);
+  }
+
+  // ── Reports on comments, under the accounts: dismiss, delete the comment, delete all comments of its author, or switch commenting off (lib/commentmoderation.ts).
+  function commentCard(c) {
+    var st = POST_STATUS[c.status] || [c.status, ''];
+    var btn = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-act="' + act + '" data-id="' + esc(c.commentId) + '" data-user="' + esc(c.authorId) + '" data-n="' + c.authorComments + '">' + label + '</button>'; };
+    var list = c.reports.map(function (r) {
+      return '<div class="mt-1 text-xs"><span class="text-white/80">' + esc(POST_REASON[r.reason] || r.reason) + '</span> <span class="text-white/40">' + esc(r.reporter) + ' · ' + esc(when(r.createdAt)) + '</span>' + (r.details ? '<div class="break-words text-white/65">“' + esc(r.details) + '”</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5' + (c.status === 'open' ? '' : ' opacity-60') + '">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 text-sm">' + who(c) + ' ' + tag(st[0], st[1]) + (c.authorBlocked ? ' ' + tag('Commenting off', 'bad') : '') + '</div>' +
+        '<div class="text-[11px] text-white/45">' + num(c.reports.length) + (c.reports.length === 1 ? ' report' : ' reports') + ' · ' + num(c.authorComments) + (c.authorComments === 1 ? ' comment by this author' : ' comments by this author') + '</div></div>' +
+      '<div class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-sm text-white/85">' + esc(c.body) + '</div>' +
+      '<div class="mt-2">' + list + '</div>' +
+      '<div class="mt-3 flex flex-wrap gap-2">' +
+        (c.status === 'open' ? btn('comrep-dismiss', 'Dismiss') : '') +
+        (c.exists ? btn('comrep-remove', 'Delete this comment', 'btn-danger') : '') +
+        (c.authorComments > 0 ? btn('comrep-removeall', 'Delete all comments of the author', 'btn-danger') : '') +
+        (c.authorBlocked ? btn('comrep-unblock', 'Allow commenting') : btn('comrep-block', 'Forbid commenting')) +
+      '</div></div>';
+  }
+  function loadCommentReports(seq) {
+    call('GET', '/api/admin/comment-reports').then(function (r) {
+      var box = $('commentReports');
+      if (!alive(seq) || !box) return;
+      if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
+      var blocked = r.data.blocked.map(function (b) {
+        return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><div class="min-w-0">' + who({ handle: b.handle, name: '', email: b.email }) + '<div class="text-xs text-white/45">' + esc(when(b.createdAt)) + (b.reason ? ' · ' + esc(b.reason) : '') + '</div></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="comrep-unblock" data-user="' + esc(b.userId) + '">Allow commenting</button></div>';
+      }).join('');
+      box.innerHTML = '<h2 class="text-lg font-semibold tracking-tight">Comments</h2><div class="mb-4 mt-1 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.comments.length) + '. The author is told in Activity, with the reason you give.</div>' +
+        '<div class="space-y-3">' + (r.data.comments.map(commentCard).join('') || empty('No reports.')) + '</div>' +
+        '<div class="mt-6">' + card('Not allowed to comment', blocked || empty('Nobody is blocked from commenting.')) + '</div>';
+    });
+  }
+  function putCommentReport(body, okText) {
+    call('PUT', '/api/admin/comment-reports', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); route(); });
+  }
+  function commentReportAction(a, el) {
+    var id = el.dataset.id, userId = el.dataset.user, n = Number(el.dataset.n) || 0;
+    if (a === 'comrep-dismiss') putCommentReport({ action: 'dismiss', commentId: id }, 'Reports dismissed.');
+    else if (a === 'comrep-remove') askReason('This comment and the replies under it are deleted. This cannot be undone.', 'Delete comment', { action: 'remove', commentId: id }, 'Comment deleted.', putCommentReport);
+    else if (a === 'comrep-removeall') askReason('Every comment and reply this person wrote (' + num(n) + ') is deleted, with the replies under them. This cannot be undone.', 'Delete all', { action: 'removeAll', userId: userId }, 'All comments of the author deleted.', putCommentReport);
+    else if (a === 'comrep-block') askReason('This person can no longer comment or reply. Their posts and the comments already written stay.', 'Forbid commenting', { action: 'block', userId: userId }, 'Commenting switched off.', putCommentReport);
+    else if (a === 'comrep-unblock') putCommentReport({ action: 'unblock', userId: userId }, 'Commenting allowed again.');
   }
 
   // ── Chats: reports from the chat between profiles. Only reported chats are ever shown here, with their last messages.
@@ -1650,6 +1697,7 @@
     var a = el.dataset.act;
     if (a.indexOf('postrep-') === 0) postReportAction(a, el);
     else if (a.indexOf('accrep-') === 0) accountReportAction(a, el);
+    else if (a.indexOf('comrep-') === 0) commentReportAction(a, el);
     else if (a === 'range') { S.days = Number(el.dataset.days); route(); }
     else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }

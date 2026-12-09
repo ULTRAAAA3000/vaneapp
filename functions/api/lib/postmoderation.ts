@@ -25,8 +25,8 @@ export const MAX_REPORT_DETAILS = 500;
 export const MAX_MOD_REASON = 300;
 export const BLOCKED_MESSAGE = 'Vane moderation switched off posting to the Vane feed for this account. Remove your Vane profile from the channels to post elsewhere.';
 
-/** 'warning' comes from account_warnings (lib/accountmoderation.ts), the others from moderation_notices. */
-export type NoticeKind = 'post_removed' | 'posting_blocked' | 'posting_unblocked' | 'warning';
+/** 'warning' comes from account_warnings (lib/accountmoderation.ts), the comment ones from comment_notices (lib/commentmoderation.ts), the others from moderation_notices. */
+export type NoticeKind = 'post_removed' | 'posting_blocked' | 'posting_unblocked' | 'warning' | 'comment_removed' | 'comments_removed' | 'commenting_blocked' | 'commenting_unblocked';
 
 /** May this account not post to the feed? A database without the table yet blocks nobody. */
 export async function feedBlocked(env: Pick<Env, 'DB'>, userId: string): Promise<boolean> {

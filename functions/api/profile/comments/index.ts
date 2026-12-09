@@ -4,6 +4,7 @@
  * GET  /api/profile/comments?postId=<uuid>&parentId=<uuid>&limit=20&after=<next>
  *                                                                   — the replies of one comment, oldest first.
  * POST /api/profile/comments   { postId, body, parentId? }           — add a comment, or a reply to the comment `parentId` (sign-in required).
+ * An account that moderation switched off commenting for gets 403 comments_blocked (lib/commentmoderation.ts).
  * The same profanity filter as posts (lib/moderation.ts) applies; only a post that is public right now takes a comment.
  * Answer (GET):  { ok, comments: [...], next }
  * Answer (POST): { ok, comment, count }   (count = every comment and reply of the post)
@@ -11,6 +12,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../../types';
 import { requireUser } from '../../lib/auth';
+import { commentsBlocked, COMMENTS_BLOCKED_MESSAGE } from '../../lib/commentmoderation';
 import { addComment, featureMissing, listComments, listReplies, MAX_COMMENT_LENGTH } from '../../lib/comments';
 import { siteOrigin, toCommentDto } from '../../lib/feedapi';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../../lib/http';
@@ -46,6 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
+  if (await commentsBlocked(env, auth.userId)) return failCode(403, 'comments_blocked', COMMENTS_BLOCKED_MESSAGE);
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;

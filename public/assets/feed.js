@@ -8,7 +8,7 @@
  * The open post is in the address (#post-<id>), so it can be shared, reloaded and closed with Back.
  *
  * Data: GET /api/feed (limit, before), GET /api/feed/post?id=, GET/POST /api/profile/comments (a reply sends parentId, the replies of one
- * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/profile/like and /api/profile/repost.
+ * comment are GET …&parentId=), DELETE /api/profile/comments/:id, POST /api/feed/report-comment (the flag on a comment), POST /api/profile/like and /api/profile/repost.
  * The flag on a post opens a small dialog and sends POST /api/feed/report. Your own post has a bin instead: DELETE /api/feed/post.
  * Keys: J / K next and previous post, L like, C reply, Esc close. Counters roll, hearts spark, reposts spin; prefers-reduced-motion switches it all off.
  * Hashtags (documentation/HASHTAGS.md): #tags in a post are links; /tag/<tag> is this same page showing only the posts with that tag
@@ -211,6 +211,7 @@
     repost: { icon: 'repost',  tone: 'repost', title: 'Log in to repost' },
     reply:  { icon: 'comment', tone: 'acc',    title: 'Log in to reply' },
     report: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a post' },
+    reportc: { icon: 'flag',   tone: 'acc',    title: 'Log in to report a comment' },
     act:    { icon: 'user',    tone: 'acc',    title: 'Log in to join in' }
   };
   function askLogin(what) {
@@ -246,13 +247,15 @@
 
   // ───────────────────────── reporting a post (POST /api/feed/report; the admin decides, lib/postmoderation.ts) ─────────────────────────
   var REASONS = [['spam', 'Spam or scam'], ['offensive', 'Insults or hate'], ['adult', 'Sexual content'], ['violence', 'Violence'], ['illegal', 'Illegal content'], ['other', 'Something else']];
-  function reportPost(id) {
-    if (ME === false) { askLogin('report'); return; }
+  function reportPost(id) { reportThing('post', id); }
+  /** What = 'post' (POST /api/feed/report) or 'comment' (POST /api/feed/report-comment, lib/commentmoderation.ts): the same questions, the same reasons. */
+  function reportThing(what, id) {
+    if (ME === false) { if (what === 'post') askLogin('report'); else askLogin('reportc'); return; }
     var dlg = document.createElement('dialog');
     if (!dlg.showModal) return;
     dlg.className = 'rdlg';
-    dlg.setAttribute('aria-label', 'Report this post');
-    dlg.innerHTML = '<form method="dialog"><h3>Report this post</h3><p>Vane moderation will look at it. The author does not see who reported.</p>' +
+    dlg.setAttribute('aria-label', 'Report this ' + what);
+    dlg.innerHTML = '<form method="dialog"><h3>Report this ' + what + '</h3><p>Vane moderation will look at it. The author does not see who reported.</p>' +
       REASONS.map(function (r) { return '<label><input type="radio" name="reason" value="' + r[0] + '" /> ' + r[1] + '</label>'; }).join('') +
       '<textarea name="details" maxlength="500" rows="3" placeholder="Details (optional)" aria-label="Details"></textarea>' +
       '<div class="rrow"><button type="button" class="rcancel">Cancel</button><button type="submit" class="rsend" disabled>Send report</button></div></form>';
@@ -267,7 +270,9 @@
       var picked = form.querySelector('input[name=reason]:checked');
       if (!picked) return;
       send.disabled = true;
-      Vane.api('POST', '/api/feed/report', { postId: id, reason: picked.value, details: form.details.value.trim() }, { noRedirect: true }).then(function (r) {
+      var body = { reason: picked.value, details: form.details.value.trim() };
+      body[what === 'post' ? 'postId' : 'commentId'] = id;
+      Vane.api('POST', what === 'post' ? '/api/feed/report' : '/api/feed/report-comment', body, { noRedirect: true }).then(function (r) {
         if (r.status === 401) { dlg.close(); login('report'); return; }
         if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not send the report.'); return; }
         dlg.close();
@@ -474,7 +479,7 @@
       ? '<a href="' + esc(Vane.profileUrl(c.handle)) + '"><b>' + esc(c.name) + '</b></a> <small>@' + esc(c.handle) + '</small>'
       : '<b>' + esc(c.name) + '</b>';
     row.innerHTML = '<div class="ci"><span class="cl">' + avatar({ avatarUrl: c.avatarUrl, name: c.name, handle: c.handle }, 'cav') + '</span>' +
-      '<div class="cb"><div class="ch">' + name + '<small>· ' + esc(ago(c.createdAt)) + '</small>' + (c.mine ? '<button type="button" class="cdel" aria-label="Delete this reply">Delete</button>' : '') + '</div>' +
+      '<div class="cb"><div class="ch">' + name + '<small>· ' + esc(ago(c.createdAt)) + '</small>' + (c.mine ? '<button type="button" class="cdel" aria-label="Delete this reply">Delete</button>' : '<button type="button" class="cdel cflag" aria-label="Report this comment" title="Report">Report</button>') + '</div>' +
       '<p class="ctxt"></p>' +
       '<div class="cact"><button type="button" class="crep">' + ic('reply') + 'Reply</button></div>' +
       (top ? '<div class="rcomp"><div class="rcin"></div></div><div class="rlist"></div>' : '') +
@@ -1125,6 +1130,7 @@
     if (t.closest('#cMore')) { loadComments(true); return; }
     if (t.closest('#cRetry')) { loadComments(false); return; }
     if ((b = t.closest('.rmore'))) { var owner = b.closest('.c'); if (owner) loadReplies(owner); return; }
+    if ((b = t.closest('.cflag'))) { reportThing('comment', b.closest('.c').dataset.id); return; }
     if ((b = t.closest('.cdel'))) { removeComment(b.closest('.c')); return; }
     if ((b = t.closest('.crep'))) {
       var row = b.closest('.c');

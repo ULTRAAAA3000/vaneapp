@@ -16,7 +16,8 @@
  *     It is on by default and the switch is in the Activity menu.
  *   - People blocked in either direction (the chat's blocks) never show and are never recorded.
  *   - Notices from moderation (a removed post, posting switched off or on: moderation_notices, lib/postmoderation.ts; a warning:
- *     account_warnings, lib/accountmoderation.ts) have no person behind them:
+ *     account_warnings, lib/accountmoderation.ts; a removed comment, commenting switched off or on: comment_notices, lib/commentmoderation.ts)
+ *     have no person behind them:
  *     they are read on their own, merged in by time, shown under "all" only, and count as new like the rest.
  *   - "New" is everything after the last time Activity was opened (activity_state.seen_at); the number goes on the chat button too.
  */
@@ -166,10 +167,11 @@ const parseCursor = (c: string | null): { at: number; k: string } | null => {
 
 interface NoticeRow { id: string; kind: NoticeKind; post_text: string; reason: string; created_at: number }
 
-/** The two places a notice can come from, in one shape. Each is read on its own, so a database that has only one of the tables still works. */
+/** The places a notice can come from, in one shape. Each is read on its own, so a database that has only one of the tables still works. */
 const NOTICE_SOURCES = [
   'SELECT id, kind, post_text, reason, created_at FROM moderation_notices',
   `SELECT id, kind, post_text, reason, created_at FROM (SELECT id, user_id, 'warning' AS kind, '' AS post_text, reason, created_at FROM account_warnings)`,
+  `SELECT id, kind, post_text, reason, created_at FROM comment_notices`,
 ];
 
 /** The moderation notices of `me` that belong on this page, newest first. A database without the tables yet has none. */
