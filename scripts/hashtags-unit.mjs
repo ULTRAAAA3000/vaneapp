@@ -79,7 +79,7 @@ async function api(handler, w, query, { method = 'GET', body, cookie = false } =
 const contents = (page) => page.posts.map((p) => p.content);
 
 // the browser's copy of the rules, loaded the way the page loads it
-const ctx = { window: null, Vane: { productUrl: () => 'https://feed.vaneapp.dev/' }, document: { createElement: () => ({}), createTextNode: (t) => ({ t }) } };
+const ctx = { window: null, URL, Vane: { productUrl: () => 'https://feed.vaneapp.dev/' }, document: { createElement: () => ({}), createTextNode: (t) => ({ t }) } };
 ctx.window = ctx;
 vm.runInNewContext(read('public/assets/hashtags.js'), ctx);
 const B = ctx.Vane.hashtags;
@@ -123,6 +123,30 @@ console.log('\nThe browser and the server agree');
   const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const html = B.html('<b>#Vane</b> & "q"', esc);
   check('html() escapes everything and links the tag', html.includes('&lt;b&gt;') && html.includes('href="https://feed.vaneapp.dev/tag/vane"') && html.includes('#Vane</a>') && !html.includes('<b>'), html);
+
+  // addresses in a post: a link that opens in a new tab (the feed stays open), https only, the same markup as the public profile page
+  const addr = B.html('read https://a.com/x?y=1&z=2, then (https://b.org/p).', esc);
+  check('an https address is a link that opens in a new tab and is marked as user content', addr.includes('<a href="https://a.com/x?y=1&amp;z=2" target="_blank" rel="noopener noreferrer ugc nofollow">https://a.com/x?y=1&amp;z=2</a>'), addr);
+  check('the punctuation that closes a sentence stays outside the link', addr.includes('</a>, then (<a href="https://b.org/p"') && addr.endsWith('>https://b.org/p</a>).'), addr);
+  const plain = B.html('http://a.com ftp://b.com javascript:alert(1) https:// https://', esc);
+  check('http://, other schemes and a bare "https://" are not links', !plain.includes('<a ') && plain === esc('http://a.com ftp://b.com javascript:alert(1) https:// https://'), plain);
+  check('a link text cannot break out of the markup', !B.html('https://a.com/<b>x</b>"onmouseover="x', esc).includes('<b>') && !B.html('https://a.com/"onmouseover="x', esc).includes('"onmouseover'));
+  check('a #fragment of an address stays part of the link, never a tag', B.html('https://x.com/#top #real', esc).split('<a ').length === 3 && B.html('https://x.com/#top', esc).includes('href="https://x.com/#top"'));
+  check('B.link: the address, what it shows and what stays outside; null when it is not https', JSON.stringify(B.link('https://a.com/b).')) === JSON.stringify({ href: 'https://a.com/b', text: 'https://a.com/b', rest: ').' }) && B.link('http://a.com') === null && B.link('https://') === null);
+
+  // the same on both sides: html() in the browser, fill() in the browser and linkifyPost on the server give the same links for the same text
+  const el = () => ({ children: [], set textContent(v) { this.children = []; this.text = v; }, get textContent() { return this.text; }, appendChild(c) { this.children.push(c); return c; } });
+  const cf = { window: null, URL, Vane: { productUrl: () => 'https://feed.vaneapp.dev/' }, document: { createElement: () => el(), createTextNode: (t) => ({ text: t, isText: true }) } }; cf.window = cf;
+  vm.runInNewContext(read('public/assets/hashtags.js'), cf);
+  const dom = (n) => n.isText ? esc(n.text) : n.href !== undefined
+    ? `<a${n.className ? ` class="${n.className}"` : ''} href="${esc(n.href)}"${n.target ? ` target="${n.target}"` : ''} rel="${n.rel}">${esc(n.text)}</a>`
+    : n.children.map(dom).join('');
+  const linked = ['plain text', 'see https://a.com/x.', '(https://b.org/p?q=1&r=2), then #Vane!', 'http://nope.com and https://ok.com/#frag #tag', 'https://a.com\nhttps://b.com', 'a https://x.com/<b>y</b> "q"', 'https://', '#one https://a.com/#two #three', 'https://a.com/wiki/Foo_(bar).', '', '<script>alert(1)</script> https://e.com'];
+  check('fill() builds the same links html() writes', linked.every((x) => dom(cf.Vane.hashtags.fill(el(), x)) === B.html(x, esc)), linked.filter((x) => dom(cf.Vane.hashtags.fill(el(), x)) !== B.html(x, esc)).join(' | '));
+  const own = (x) => B.html(x, esc), theirs = (x) => pub.linkifyPost(x);
+  check('and the public profile page writes the same markup for them', linked.every((x) => own(x) === theirs(x)), linked.filter((x) => own(x) !== theirs(x)).map((x) => `${JSON.stringify(own(x))} vs ${JSON.stringify(theirs(x))}`).join(' | '));
+  const links = dom(cf.Vane.hashtags.fill(el(), 'go https://a.com/x now'));
+  check('in the page a link opens in a new tab without giving the feed away', links.includes('target="_blank"') && links.includes('rel="noopener noreferrer ugc nofollow"'), links);
 }
 
 console.log('\nThe index and the hook that fills it');
@@ -326,6 +350,7 @@ console.log('\nThe pages and the routes');
   check('the feed page has the search box, the tag bar, trending and loads the shared module first', ['id="tagSearch"', 'id="q"', 'id="sug"', 'id="tagbar"', 'id="trending"'].every((x) => fh.includes(x)) && fh.indexOf('/assets/hashtags.js') > 0 && fh.indexOf('/assets/hashtags.js') < fh.indexOf('/assets/feed.js'));
   check('anything hidden by the attribute is hidden (the "Show more" fault)', /\[hidden\]\{display:none!important\}/.test(fh));
   check('the feed script reads the tag, asks for it, and puts links (not HTML) in the text', /\/api\/feed\?limit=20' \+ \(TAG \? '&tag='/.test(fj) && /H\.fill\(art\.querySelector\('\.txt'\), p\.content\)/.test(fj) && !/innerHTML = p\.content/.test(fj));
+  check('an address in a post opens in a new tab: the card and the open post both use it, a click on a link does not open the post, and the page styles it', /H\.fill\(dBody\.querySelector\('\.dtxt'\), p\.content\)/.test(fj) && /card && !t\.closest\('a, button, textarea, input(, video)?'\)/.test(fj) && /\.txt a:not\(\.tag\),\.dtxt a:not\(\.tag\)\{/.test(fh));
   check('the search box: suggestions as you type, arrows and Enter, the newest keystroke wins', /\/api\/feed\/search\?q=/.test(fj) && /ArrowDown/.test(fj) && /if \(mine !== seq\) return/.test(fj) && /role', 'option'/.test(fj));
   check('trending is on the home page only', /if \(TAG !== null\) tagHeader\(\); else if \(AUTHOR !== null\) authorHeader\(null\); else trending\(\);/.test(fj));
   check('a page that is not a hashtag says so and asks for nothing', /TAG === false/.test(fj) && /Not a hashtag/.test(fj));

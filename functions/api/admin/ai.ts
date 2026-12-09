@@ -144,7 +144,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const parsed = await readJson(request, 2048);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
-  if (!isRecord(b) || typeof b.model !== 'string' || !/^[@A-Za-z0-9._/:-]{3,80}$/.test(b.model)) return fail(400, 'model is required (its Workers AI id, e.g. @cf/meta/llama-3.1-8b-instruct).');
+  if (!isRecord(b) || typeof b.model !== 'string' || !/^[@A-Za-z0-9._/:-]{3,80}$/.test(b.model)) return fail(400, 'model is required (its Workers AI id, e.g. @cf/google/gemma-4-26b-a4b-it).');
   const fields = ['inputUsdPerM', 'outputUsdPerM', 'inputNeuronsPerM', 'outputNeuronsPerM'] as const;
   const v: Record<string, number> = {};
   for (const f of fields) {

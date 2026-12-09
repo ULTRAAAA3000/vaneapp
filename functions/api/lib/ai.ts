@@ -12,16 +12,19 @@ import { CONTENT_LIMIT } from '../posts/create';
 import { contextOf, recordAiUsage } from './aimeter';
 import { graphemeLength, mastodonLength, threadsLength } from './text';
 
-/** The model the AI tools run on. Cloudflare retires models from time to time: set AI_MODEL (a Pages variable) to switch without a code change. */
-export const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
-export const MULTILINGUAL_MODEL = '@cf/google/gemma-3-12b-it';
-const NON_LATIN = /[\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u9FFF\uAC00-\uD7AF]/;
-export const modelsFor = (env: Env, text: string): string[] => {
-  const pinned = typeof env.AI_MODEL === 'string' ? env.AI_MODEL.trim() : '';
-  if (/^@cf\/[\w.\/-]+$/.test(pinned)) return [pinned];
-  return NON_LATIN.test(text) ? [MULTILINGUAL_MODEL, AI_MODEL] : [AI_MODEL];
-};
-export const modelOf = (env: Env): string => (typeof env.AI_MODEL === 'string' && /^@cf\/[\w.\/-]+$/.test(env.AI_MODEL.trim()) ? env.AI_MODEL.trim() : AI_MODEL);
+/**
+ * The model the AI tools run on: Gemma 4 26B A4B, the smaller model Cloudflare itself names in place of the ones it retired
+ * (llama-3.1-8b-instruct-fp8, our old default, stopped answering on 2026-11-20; gemma-3-12b-it, which we used for non-Latin text, on 2026-05-30).
+ * It is multilingual, so one model serves every language (English, Russian, Ukrainian, Greek, Hindi, Chinese…): no second model for non-Latin text any more.
+ * Cloudflare retires models from time to time: set AI_MODEL (a Pages variable) to switch without a code change.
+ */
+export const AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const MODEL_ID = /^@cf\/[\w.\/-]+$/;
+export const modelOf = (env: Env): string => (typeof env.AI_MODEL === 'string' && MODEL_ID.test(env.AI_MODEL.trim()) ? env.AI_MODEL.trim() : AI_MODEL);
+
+/** Models that think before they answer (Gemma 4, Qwen 3). Thinking is switched off for them: it would spend max_tokens on a hidden draft and leave the answer empty or cut short. */
+const THINKS = /^@cf\/(google\/gemma-4|qwen\/qwen3)/;
+export const extraFor = (model: string): Record<string, unknown> => (THINKS.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {});
 export const FREE_TOOLS = ['clean', 'hashtags'] as const;
 export const PREMIUM_TOOLS = ['tone', 'hook', 'cta', 'reformat', 'generate', 'plan', 'winners', 'repurpose', 'review', 'translate', 'ideas'] as const;
 export type AiTool = (typeof FREE_TOOLS)[number] | (typeof PREMIUM_TOOLS)[number];
@@ -80,18 +83,16 @@ export async function ask(env: Env, system: string, user: string, maxTokens = 70
   if (!env.AI) throw new AiError('ai_unavailable', 'AI is not enabled on this server yet.', 503);
   const ai = env.AI;
   let out: unknown;
-  const models = modelsFor(env, user);
-  let model = models[0];
+  const model = modelOf(env);
   const started = Date.now();
   const inputChars = system.length + user.length;
   let lastError = '';
   // Workers AI sometimes answers with a short capacity error: one more try after a moment.
   for (let attempt = 0; attempt < 2 && out === undefined; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 700));
-    model = models[Math.min(attempt, models.length - 1)];
     try {
       out = await Promise.race([
-        ai.run(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: maxTokens, temperature }),
+        ai.run(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: maxTokens, temperature, ...extraFor(model) }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
       ]);
     } catch (err) {
@@ -103,14 +104,15 @@ export async function ask(env: Env, system: string, user: string, maxTokens = 70
   if (out === undefined) {
     // the ledger: a call that never got an answer (a retried call that finally fails is one row: only answers are billed)
     await recordAiUsage(env, contextOf(env), { model, inputChars, outputChars: 0, ok: false, ms: Date.now() - started });
-    if (/deprecated|5028/i.test(lastError)) throw new AiError('ai_failed', 'The AI model of this server was retired by Cloudflare. The owner needs to set AI_MODEL to a current model.', 503);
+    if (/deprecated|5028|\b410\b/i.test(lastError)) throw new AiError('ai_failed', 'The AI model of this server was retired by Cloudflare. The owner needs to set AI_MODEL to a current model.', 503);
     if (/4006|neurons|allocation|daily/i.test(lastError)) throw new AiError('ai_failed', 'The free daily AI allowance of this server is used up. It resets at 00:00 UTC.', 503);
     if (lastError === 'timeout') throw new AiError('ai_failed', 'The AI took too long. Try again in a moment.', 504);
     throw new AiError('ai_failed', `The AI did not answer (${lastError.replace(/\s+/g, ' ').slice(0, 120) || 'no details'}). Try again in a moment.`, 500);
   }
   const o = out && typeof out === 'object' ? (out as { response?: unknown; choices?: { message?: { content?: unknown } }[] }) : null;
   const r = o?.response ?? o?.choices?.[0]?.message?.content;
-  const text = typeof r === 'string' ? r : '';
+  // a model that was told not to think can still wrap a draft in <think> tags (a pinned AI_MODEL of another family): never show it
+  const text = typeof r === 'string' ? r.replace(/<think>[\s\S]*?<\/think>\s*/gi, '') : '';
   // the ledger: tokens used by this call (an empty answer still cost tokens)
   await recordAiUsage(env, contextOf(env), { model, output: out, inputChars, outputChars: text.length, ok: !!text.trim(), ms: Date.now() - started });
   if (!text.trim()) throw new AiError('ai_failed', 'The AI sent an empty answer. Try again.', 502);
@@ -223,6 +225,7 @@ const NETWORK_BRIEF: Partial<Record<ChannelType, string>> = {
   hashnode: 'Hashnode article: the FIRST line is the title (a clear, specific headline), then the body in Markdown with short paragraphs and, if it fits, a list or a code block.',
   devto: 'Dev.to article: the FIRST line is the title (a clear, specific headline), then the body in Markdown with short paragraphs and, if it fits, a list; end with a question for the readers.',
   reddit: 'Reddit post: the FIRST line is the title (honest, specific, no clickbait, at most 300 characters), then the body in Markdown; Reddit dislikes self-promotion, so give value first.',
+  instagram: 'Instagram caption: at most 2200 characters, the first line carries the hook, short paragraphs, a few relevant hashtags at the end; links are not clickable',
   pinterest: 'Pinterest pin: the FIRST line is the pin title (at most 100 characters, keyword-rich and specific), then a description of at most 700 characters with useful keywords; put the link to open on its own line.',
   facebook: 'Facebook Page post: friendly and conversational, a clear first sentence, short paragraphs, a few emoji, one call to action.',
   webhook: 'plain text summary.',

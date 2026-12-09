@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -883,7 +883,19 @@
       if (!r.ok) return show(seq, errorBox(r.error));
       var groups = [];
       r.data.modules.forEach(function (m) { if (groups.indexOf(m.group) < 0) groups.push(m.group); });
-      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once.') +
+      var ex = r.data.exceptions || [];
+      var exceptions = card('Exceptions (' + num(ex.length) + ')',
+        '<p class="mb-3 text-sm text-white/50">A module that is switched off stays on for the accounts listed here: no “Soon” label, its API answers, its pages open, and the RSS feeds of the account keep posting while Feeds is off. Use it to try a module before it opens to everybody. Enter the e-mail of an account that already exists (yours, or a tester’s). Beta plan locks are set in Beta and still apply.</p>' +
+        '<div class="mb-4 flex flex-wrap items-end gap-3">' +
+          '<div class="min-w-[14rem] flex-1"><label class="lbl" for="modExEmail">E-mail of the account</label><input id="modExEmail" class="field" type="email" maxlength="254" autocomplete="off" placeholder="tester@example.com" /></div>' +
+          '<button type="button" class="btn btn-white" data-act="mod-except-add">Add</button></div>' +
+        table([
+          { h: 'Account', r: function (e) { return '<div class="font-medium">' + esc(e.email) + '</div>' + (e.name ? '<div class="text-[11px] text-white/40">' + esc(e.name) + '</div>' : ''); } },
+          { h: 'Added', r: function (e) { return esc(when(e.addedAt)); } },
+          { h: '', cls: 'text-right', r: function (e) { return '<button type="button" class="btn btn-ghost btn-sm" data-act="mod-except-del" data-id="' + esc(e.userId) + '" data-name="' + esc(e.email) + '">Remove</button>'; } }
+        ], ex, { empty: 'Nobody. Every switch below applies to everybody.' }));
+      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once. Accounts under Exceptions are not affected, so you can test.') +
+        exceptions + '<div class="mt-4"></div>' +
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
@@ -1097,7 +1109,7 @@
   function openAiPrice(el) {
     var d = el.dataset, adding = !d.model;
     openModal('<form id="aiPriceForm"><h3 class="text-lg font-semibold">' + (adding ? 'Add a model price' : 'Price of ' + esc(d.model)) + '</h3>' +
-      '<div class="mt-5 grid gap-4 sm:grid-cols-2">' + field('apModel', 'Model id', d.model, { ph: '@cf/meta/llama-3.1-8b-instruct', cls: 'sm:col-span-2', attrs: adding ? '' : 'disabled' }) +
+      '<div class="mt-5 grid gap-4 sm:grid-cols-2">' + field('apModel', 'Model id', d.model, { ph: '@cf/google/gemma-4-26b-a4b-it', cls: 'sm:col-span-2', attrs: adding ? '' : 'disabled' }) +
       field('apIn', '$ per 1M input tokens', d.i, { type: 'number', attrs: 'min="0" step="0.001"' }) + field('apOut', '$ per 1M output tokens', d.o, { type: 'number', attrs: 'min="0" step="0.001"' }) +
       field('apNIn', 'Neurons per 1M input tokens', d.ni, { type: 'number', attrs: 'min="0" step="1"' }) + field('apNOut', 'Neurons per 1M output tokens', d.no, { type: 'number', attrs: 'min="0" step="1"' }) + '</div>' +
       '<p class="mt-3 text-xs text-white/40">Applies to calls made from now on; the cost of earlier calls is not rewritten.</p>' +
@@ -1281,6 +1293,61 @@
       show(seq, title('Feedback', 'What people want next. The dashboard shows the most voted first; ideas you mark Shipped close for votes, Declined and hidden ones disappear from the board.') + results + add + '<div class="mt-4"></div>' + list);
     });
   };
+
+  // ── Reports: posts of the feed somebody reported. Dismiss, remove the post, or block the author from posting (lib/postmoderation.ts).
+  var POST_REASON = { spam: 'Spam or scam', offensive: 'Insults or hate', adult: 'Sexual content', violence: 'Violence', illegal: 'Illegal content', other: 'Something else' };
+  var POST_STATUS = { open: ['Open', 'warn'], dismissed: ['Dismissed', ''], removed: ['Removed', 'bad'] };
+  function reportedCard(p) {
+    var st = POST_STATUS[p.status] || [p.status, ''];
+    var btn = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-act="' + act + '" data-id="' + esc(p.postId) + '" data-user="' + esc(p.authorId) + '">' + label + '</button>'; };
+    var list = p.reports.map(function (r) {
+      return '<div class="mt-1 text-xs"><span class="text-white/80">' + esc(POST_REASON[r.reason] || r.reason) + '</span> <span class="text-white/40">' + esc(r.reporter) + ' · ' + esc(when(r.createdAt)) + '</span>' + (r.details ? '<div class="break-words text-white/65">“' + esc(r.details) + '”</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/5' + (p.status === 'open' ? '' : ' opacity-60') + '">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 text-sm">' + who(p) + ' ' + tag(st[0], st[1]) + (p.authorBlocked ? ' ' + tag('Posting blocked', 'bad') : '') + '</div>' +
+        '<div class="text-[11px] text-white/45">' + num(p.reports.length) + (p.reports.length === 1 ? ' report' : ' reports') + '</div></div>' +
+      '<div class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-sm text-white/85">' + esc(p.content) + '</div>' +
+      (p.image ? '<a href="' + esc(p.image) + '" target="_blank" rel="noopener"><img src="' + esc(p.image) + '" alt="The picture of the post" class="mt-2 rounded-xl" style="max-height:14rem" loading="lazy" /></a>' : '') +
+      '<div class="mt-2">' + list + '</div>' +
+      '<div class="mt-3 flex flex-wrap gap-2">' +
+        (p.status === 'open' ? btn('postrep-dismiss', 'Dismiss') : '') +
+        (p.exists ? btn('postrep-remove', 'Delete post', 'btn-danger') : '') +
+        (p.exists && !p.authorBlocked ? btn('postrep-removeblock', 'Delete and block author', 'btn-danger') : '') +
+        (p.authorBlocked ? btn('postrep-unblock', 'Unblock author') : btn('postrep-block', 'Block author')) +
+      '</div></div>';
+  }
+  VIEWS.reports = function (seq) {
+    call('GET', '/api/admin/post-reports').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      var blocked = r.data.blocked.map(function (b) {
+        return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><div class="min-w-0">' + who({ handle: b.handle, name: '', email: b.email }) + '<div class="text-xs text-white/45">' + esc(when(b.createdAt)) + (b.reason ? ' · ' + esc(b.reason) : '') + '</div></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="postrep-unblock" data-user="' + esc(b.userId) + '">Unblock</button></div>';
+      }).join('');
+      show(seq, title('Reports', 'Posts of the feed that people reported. The author is told in Activity when a post is deleted or posting is switched off, with the reason you give.') +
+        '<div class="mb-4 text-sm text-white/55">' + num(r.data.open) + ' waiting of ' + num(r.data.posts.length) + '</div>' +
+        '<div class="space-y-3">' + (r.data.posts.map(reportedCard).join('') || empty('No reports.')) + '</div>' +
+        '<div class="mt-6">' + card('Blocked from posting', blocked || empty('Nobody is blocked.')) + '</div>');
+    });
+  };
+  function putPostReport(body, okText) {
+    call('PUT', '/api/admin/post-reports', body).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? okText : r.error); route(); });
+  }
+  /** Asks for the reason (the author reads it) before deleting or blocking. */
+  function askReason(text, actLabel, body, okText) {
+    openModal('<h3 class="text-lg font-semibold">Are you sure?</h3><p class="mt-2 text-sm text-white/65">' + esc(text) + '</p>' +
+      '<div class="mt-4">' + field('repReason', 'Reason (the author will see it, optional)', '', { attrs: 'maxlength="300"' }) + '</div>' +
+      '<div class="mt-6 flex justify-end gap-2"><button class="btn btn-ghost" type="button" data-act="modal-close">Cancel</button><button id="confirmYes" class="btn btn-danger" type="button">' + esc(actLabel) + '</button></div>');
+    $('confirmYes').addEventListener('click', function () { body.reason = $('repReason').value.trim(); closeModal(); putPostReport(body, okText); });
+  }
+  function postReportAction(a, el) {
+    var postId = el.dataset.id, userId = el.dataset.user;
+    if (a === 'postrep-dismiss') putPostReport({ action: 'dismiss', postId: postId }, 'Reports dismissed.');
+    else if (a === 'postrep-remove') askReason('The post is deleted from the feed and the author’s page. This cannot be undone.', 'Delete post', { action: 'remove', postId: postId }, 'Post deleted.');
+    else if (a === 'postrep-removeblock') askReason('The post is deleted and the author can no longer post to the Vane feed.', 'Delete and block', { action: 'remove', postId: postId, block: true }, 'Post deleted, author blocked.');
+    else if (a === 'postrep-block') askReason('The author can no longer post to the Vane feed. Their other networks keep working.', 'Block author', { action: 'block', userId: userId }, 'Author blocked.');
+    else if (a === 'postrep-unblock') putPostReport({ action: 'unblock', userId: userId }, 'Author unblocked.');
+  }
 
   // ── Chats: reports from the chat between profiles. Only reported chats are ever shown here, with their last messages.
   var CH_REASON = { spam: 'Spam or ads', abuse: 'Insults or threats', sexual: 'Sexual content', other: 'Something else' };
@@ -1528,7 +1595,8 @@
     var el = e.target.closest('[data-act]');
     if (!el) { if (e.target.id === 'drawerBackdrop') closeDrawer(); if (e.target.id === 'modalBackdrop') closeModal(); return; }
     var a = el.dataset.act;
-    if (a === 'range') { S.days = Number(el.dataset.days); route(); }
+    if (a.indexOf('postrep-') === 0) postReportAction(a, el);
+    else if (a === 'range') { S.days = Number(el.dataset.days); route(); }
     else if (a === 'fwin') { S.win = Number(el.dataset.days); route(); }
     else if (a === 'gsc-range') { S.gscDays = Number(el.dataset.days); route(); }
     else if (a === 'sec-range') { S.secDays = Number(el.dataset.days); route(); }
@@ -1601,6 +1669,17 @@
       var open = el.getAttribute('aria-checked') !== 'true';   // the switch says "allowed"
       var locked = S.beta.features.filter(function (f) { return f.key === el.dataset.key ? !open : f.locked; }).map(function (f) { return f.key; });
       putBeta({ locked: locked }, el.dataset.name + (open ? ' is allowed for Beta accounts.' : ' is locked for Beta accounts.'));
+    }
+    else if (a === 'mod-except-add') {
+      var exMail = $('modExEmail').value.trim();
+      if (!exMail) { Vane.toast('err', 'Enter the e-mail of the account.'); return; }
+      call('POST', '/api/admin/modules', { email: exMail }).then(function (r) {
+        Vane.toast(r.ok ? 'ok' : 'err', r.ok ? (r.data.added ? exMail + ' is on the list: the switches do not apply to it.' : exMail + ' was already on the list.') : r.error);
+        if (r.ok) route();
+      });
+    }
+    else if (a === 'mod-except-del') {
+      call('DELETE', '/api/admin/modules?userId=' + encodeURIComponent(el.dataset.id)).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? el.dataset.name + ' is off the list: the switches apply to it again.' : r.error); route(); });
     }
     else if (a === 'mod-toggle') {
       var modOn = el.getAttribute('aria-checked') !== 'true';
@@ -1677,7 +1756,10 @@
       putSetting(el.dataset.key, on);
     }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+    else if (e.key === 'Enter' && e.target && e.target.id === 'modExEmail') { e.preventDefault(); var add = document.querySelector('[data-act="mod-except-add"]'); if (add) add.click(); }
+  });
 
   // ───────────────────────── boot ─────────────────────────
   call('GET', '/api/admin/me').then(function (r) {

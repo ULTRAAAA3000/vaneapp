@@ -45,6 +45,8 @@ export interface PostDto {
   liked?: boolean;
   /** only present when somebody is signed in */
   reposted?: boolean;
+  /** only present when somebody is signed in: they wrote it */
+  mine?: boolean;
 }
 
 /** The library key of a media address: `https://host/api/media/<key>` → `<key>`. */
@@ -74,6 +76,7 @@ export async function mediaSizes(env: Env, posts: FeedPost[]): Promise<MediaSize
 export function toDto(
   p: FeedPost, site: string, liked: Set<string> | null, comments: Record<string, number> | null,
   reposts: Record<string, number> | null = null, reposted: Set<string> | null = null, sizes: MediaSizes | null = null,
+  own: Set<string> | null = null,
 ): PostDto {
   const url = p.image ?? p.video ?? null;
   const size = url ? sizes?.[mediaKey(url) ?? ''] : undefined;
@@ -86,6 +89,7 @@ export function toDto(
   };
   if (liked) dto.liked = liked.has(p.id);
   if (reposted) dto.reposted = reposted.has(p.id);
+  if (own) dto.mine = own.has(p.id);
   return dto;
 }
 

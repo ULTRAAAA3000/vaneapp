@@ -35,12 +35,14 @@ import { loadRedditCreds, redditBlob, refreshRedditToken, sendRedditPost } from 
 import { loadFacebookCreds, sendFacebookPost } from '../../functions/api/channels/facebook';
 import { loadPinterestCreds, pinterestBlob, refreshPinterestToken, sendPinterestPin } from '../../functions/api/channels/pinterest';
 import { THREADS_RENEW_BEFORE_SECONDS, loadThreadsCreds, refreshThreadsToken, sendThreadsPost, threadsBlob, type ThreadsCreds } from '../../functions/api/channels/threads';
+import { INSTAGRAM_RENEW_BEFORE_SECONDS, instagramPostBlob, loadInstagramCreds, refreshInstagramToken, sendInstagramPost } from '../../functions/api/channels/instagram';
 import { encryptToken } from '../../functions/api/lib/crypto';
 import { isValidMediaUrl, sendTelegramPost } from '../../functions/api/channels/telegram';
 import { enqueueWebhookEvent } from '../../functions/api/lib/webhooks';
 import { pausedNetworks } from '../../functions/api/lib/networks';
 import { refundIdleOverage } from '../../functions/api/lib/overagerefund';
 import { paidUsersSql } from '../../functions/api/lib/paidsql';
+import { BLOCKED_MESSAGE, feedBlocked } from '../../functions/api/lib/postmoderation';
 
 export const BATCH_SIZE = 20;               // per run and lane: keeps us inside Workers' subrequest limits
 export const PRIORITY_BATCH_SIZE = 40;      // the priority lane is for paid accounts only, so it can afford a bigger batch
@@ -236,12 +238,17 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     if (ch.type === 'discord') return deliverDiscord(post, ch);
     if (ch.type === 'devto') return deliverDevto(post, ch);
     // A post on the author's own public profile: the row itself is the post, nothing leaves Vane, so it is simply marked sent.
-    if (ch.type === 'vane') return finish(post, 'sent', null, { externalId: post.id, network: 'Vane' });
+    // Unless moderation blocked the author after the post was scheduled (lib/postmoderation.ts).
+    if (ch.type === 'vane') {
+      if (await feedBlocked(env, post.user_id)) return finish(post, 'failed', BLOCKED_MESSAGE);
+      return finish(post, 'sent', null, { externalId: post.id, network: 'Vane' });
+    }
     if (ch.type === 'slack') return deliverSlack(post, ch);
     if (ch.type === 'hashnode') return deliverHashnode(post, ch);
     if (ch.type === 'webhook') return deliverWebhook(post, ch);
     if (ch.type === 'linkedin') return deliverLinkedin(post, ch);
     if (ch.type === 'threads') return deliverThreads(post, ch);
+    if (ch.type === 'instagram') return deliverInstagram(post, ch);
     if (ch.type === 'reddit') return deliverReddit(post, ch);
     if (ch.type === 'facebook') return deliverFacebook(post, ch);
     if (ch.type === 'pinterest') return deliverPinterest(post, ch);
@@ -478,6 +485,28 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     const res = await sendThreadsPost(creds, post.content, media.url, nowSec);
     // the permalink, or (when Threads would not give one) the post id
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url || res.id, network: 'Threads' });
+    if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
+    return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
+  }
+
+  async function deliverInstagram(post: Claimed, ch: ChannelInfo): Promise<void> {
+    let creds = await loadInstagramCreds(ch.credentials, env.ENCRYPTION_KEY);
+    if (!creds) {
+      console.error(`vane-cron: could not read credentials of channel ${ch.id} (wrong ENCRYPTION_KEY or corrupt data)`);
+      return finish(post, post.attempts < MAX_ATTEMPTS ? 'retry' : 'failed', CREDS_ERROR.unreadable);
+    }
+    if (creds.expiresAt && creds.expiresAt - nowSec < INSTAGRAM_RENEW_BEFORE_SECONDS) {
+      const renewed = await refreshInstagramToken(creds, nowSec);
+      if (renewed) {
+        creds = renewed;
+        await saveCreds(ch, instagramPostBlob(renewed));
+      }
+    }
+    const media = mediaOf(post);
+    if ('error' in media) return finish(post, 'failed', media.error);
+
+    const res = await sendInstagramPost(creds, post.content, media.url, nowSec);
+    if (res.ok) return finish(post, 'sent', null, { externalId: res.url || res.id, network: 'Instagram' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
   }
