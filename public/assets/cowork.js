@@ -31,13 +31,14 @@
     var sel = it ? it.channelIds : [];
     return '<form id="itForm" class="space-y-3" autocomplete="off"><textarea id="itText" class="field w-full" rows="5" maxlength="5000" placeholder="The text of the post" aria-label="Text">' + esc(it ? it.content : '') + '</textarea>' +
       (D.channels.length ? '<fieldset><legend class="text-xs text-white/50">Channels (the owner’s)</legend><div class="mt-1 flex flex-wrap gap-2">' + D.channels.map(function (c) { return '<label class="flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs"><input type="checkbox" name="ch" value="' + esc(c.id) + '"' + (sel.indexOf(c.id) >= 0 ? ' checked' : '') + ' /> ' + esc(c.name) + ' <span class="text-white/40">' + esc(c.type) + '</span></label>'; }).join('') + '</div></fieldset>' : '<p class="text-xs text-amber-200">The owner has no connected channels yet.</p>') +
+      '<label class="block text-xs text-white/50">Picture or video from the owner’s Library<select id="itMedia" class="field mt-1 w-full" data-current="' + esc(it && it.mediaUrl ? it.mediaUrl : '') + '"><option value="">No file</option></select></label>' +
       '<label class="block text-xs text-white/50">Wanted time<input id="itTime" type="datetime-local" class="field mt-1 w-full" value="' + localValue(it && it.scheduledAt) + '" /></label>' +
       '<div class="flex gap-2"><button type="submit" class="btn btn-white btn-sm">' + (it ? 'Save' : 'Save draft') + '</button><button type="button" class="btn btn-ghost btn-sm" data-cancel="1">Cancel</button></div></form>';
   }
   function formBody() {
     var ch = [].map.call(document.querySelectorAll('#itForm input[name="ch"]:checked'), function (x) { return x.value; });
     var t = $('itTime').value;
-    return { content: $('itText').value, channelIds: ch, scheduledAt: t ? Math.floor(new Date(t).getTime() / 1000) : null };
+    return { content: $('itText').value, channelIds: ch, mediaUrl: $('itMedia').value || null, scheduledAt: t ? Math.floor(new Date(t).getTime() / 1000) : null };
   }
 
   function drawPost() {
@@ -67,7 +68,62 @@
   function drawLog() {
     $('teamLog').innerHTML = D.log.length ? D.log.slice(0, 10).map(function (l) { return '<li>' + esc(l.email || (/^client_/.test(l.action) ? 'The client' : 'Someone')) + ' ' + esc(T[l.action] || l.action) + '</li>'; }).join('') : '<li>Nothing yet.</li>';
   }
-  function draw() { drawBoard(); drawPost(); drawLog(); }
+  var media = null;
+  function fillMedia() {
+    var sel = $('itMedia');
+    if (!sel) return;
+    var put = function () {
+      var cur = sel.getAttribute('data-current') || '', list = media.slice();
+      if (cur && !list.some(function (a) { return a.url === cur; })) list.unshift({ url: cur, name: 'Attached file', kind: '' });
+      sel.innerHTML = '<option value="">No file</option>' + list.map(function (a) { return '<option value="' + esc(a.url) + '"' + (a.url === cur ? ' selected' : '') + '>' + esc(a.name) + (a.kind ? ' (' + a.kind + ')' : '') + '</option>'; }).join('');
+    };
+    if (media) return put();
+    Vane.api('GET', '/api/cowork/media').then(function (r) { media = r.ok ? r.data.assets : []; put(); });
+  }
+  function draw() { drawBoard(); drawPost(); drawLog(); fillMedia(); }
+
+  // ── the shared library: snippets and hashtag sets of the team ──
+  var lib = { entries: [], userId: null, editing: null };
+  function drawLibrary() {
+    var box = $('teamLibrary');
+    if (!box) return;
+    if (!D.ready) { box.innerHTML = ''; return; }
+    var e = lib.editing;
+    box.innerHTML = '<div class="mt-6 flex items-center justify-between"><h3 class="text-sm font-semibold">Shared library</h3>' + (canEdit() ? '<button type="button" class="btn btn-ghost btn-sm" data-lib-new="1">Add</button>' : '') + '</div>' +
+      (e ? '<form id="libForm" class="mt-2 space-y-2" autocomplete="off"><select id="libKind" class="field w-full"' + (e.id ? ' disabled' : '') + '><option value="snippet"' + (e.kind === 'snippet' ? ' selected' : '') + '>Snippet</option><option value="hashtags"' + (e.kind === 'hashtags' ? ' selected' : '') + '>Hashtags</option></select>' +
+        '<input id="libTitle" class="field w-full" maxlength="60" placeholder="Name" value="' + esc(e.title || '') + '" aria-label="Name" /><textarea id="libBody" class="field w-full" rows="3" maxlength="2000" placeholder="The text" aria-label="Text">' + esc(e.body || '') + '</textarea>' +
+        '<div class="flex gap-2"><button type="submit" class="btn btn-white btn-sm">Save</button><button type="button" class="btn btn-ghost btn-sm" data-lib-cancel="1">Cancel</button></div></form>' : '') +
+      (lib.entries.length ? lib.entries.map(function (x) {
+        var mine = D.role === 'owner' || (D.role === 'editor' && x.createdBy === lib.userId);
+        return '<div class="mt-2 rounded-xl border border-white/10 px-3 py-2 text-xs"><div class="flex items-center justify-between gap-2"><span class="min-w-0 truncate font-medium text-white/80">' + esc(x.title) + ' <span class="font-normal text-white/40">' + (x.kind === 'hashtags' ? 'hashtags' : 'snippet') + '</span></span>' +
+          '<span class="flex shrink-0 gap-1"><button type="button" class="btn btn-white btn-sm" data-lib-use="' + esc(x.id) + '">Use</button>' + (mine ? '<button type="button" class="btn btn-ghost btn-sm" data-lib-edit="' + esc(x.id) + '">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-lib-del="' + esc(x.id) + '">Delete</button>' : '') + '</span></div>' +
+          '<p class="mt-1 line-clamp-2 whitespace-pre-wrap text-white/50">' + esc(x.body) + '</p></div>';
+      }).join('') : '<p class="mt-2 text-xs text-white/40">Nothing shared yet.</p>');
+  }
+  function loadLibrary() {
+    Vane.api('GET', '/api/cowork/library').then(function (r) { if (r.ok) { lib.entries = r.data.entries; lib.userId = r.data.userId; } drawLibrary(); });
+  }
+  $('teamLibrary').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-lib-new],[data-lib-cancel],[data-lib-use],[data-lib-edit],[data-lib-del]') : null;
+    if (!t) return;
+    var id = t.getAttribute('data-lib-use') || t.getAttribute('data-lib-edit') || t.getAttribute('data-lib-del');
+    var x = lib.entries.filter(function (y) { return y.id === id; })[0];
+    if (t.hasAttribute('data-lib-new')) { lib.editing = { kind: 'snippet' }; return drawLibrary(); }
+    if (t.hasAttribute('data-lib-cancel')) { lib.editing = null; return drawLibrary(); }
+    if (t.hasAttribute('data-lib-edit') && x) { lib.editing = x; return drawLibrary(); }
+    if (t.hasAttribute('data-lib-del')) return Vane.api('DELETE', '/api/cowork/library?id=' + encodeURIComponent(id)).then(function (r) { if (!r.ok) note(r.error || 'Could not delete.', true); loadLibrary(); });
+    if (t.hasAttribute('data-lib-use') && x) {
+      var ta = $('itText');
+      if (ta) { ta.value = (ta.value ? ta.value + (x.kind === 'hashtags' ? ' ' : '\n') : '') + x.body; ta.focus(); note('Inserted.'); }
+      else if (navigator.clipboard) navigator.clipboard.writeText(x.body).then(function () { note('Copied. Paste it into a post.'); });
+    }
+  });
+  $('teamLibrary').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var ed = lib.editing, body = { title: $('libTitle').value, body: $('libBody').value };
+    var p = ed && ed.id ? Vane.api('PATCH', '/api/cowork/library', Object.assign({ id: ed.id }, body)) : Vane.api('POST', '/api/cowork/library', Object.assign({ kind: $('libKind').value }, body));
+    p.then(function (r) { if (!r.ok) return note(r.error || 'Could not save.', true); lib.editing = null; loadLibrary(); });
+  });
 
   function loadLinks() {
     var box = $('teamLinks');
@@ -84,7 +140,7 @@
     return Vane.api('GET', '/api/cowork/items').then(function (r) {
       if (!r.ok) { D.ready = false; pipeline.innerHTML = ''; $('teamPost').innerHTML = '<p class="text-xs text-white/45">' + (r.status === 404 ? 'Create a workspace to start.' : esc(r.error || 'Could not load.')) + '</p>'; return; }
       D.items = r.data.items; D.channels = r.data.channels; D.log = r.data.log; D.role = r.data.role; D.userId = r.data.userId; D.ready = true;
-      loadLinks();
+      loadLinks(); loadLibrary();
       if (openId && !D.items.some(function (i) { return i.id === openId; })) { openId = null; detail = null; }
       return openId ? open(openId, true) : draw();
     });

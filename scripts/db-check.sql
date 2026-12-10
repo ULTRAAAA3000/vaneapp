@@ -127,6 +127,7 @@ WITH expected(name, fix) AS (VALUES
   ('workspace_comments', 'migrations/0024-cowork-approval.sql'),
   ('workspace_log', 'migrations/0024-cowork-approval.sql'),
   ('approval_links', 'migrations/0025-cowork-client-link.sql'),
+  ('workspace_snippets', 'migrations/0026-cowork-library.sql'),
   ('account_bans', 'migrations/0021-account-moderation.sql'),
   ('account_warnings', 'migrations/0021-account-moderation.sql'),
   ('comment_reports', 'migrations/0022-comment-moderation.sql'),

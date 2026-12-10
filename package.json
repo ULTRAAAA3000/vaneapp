@@ -43,6 +43,7 @@
     "db:migrate:profile-posts": "wrangler d1 execute vane-db --remote --file=./migrations/0013-profile-posts.sql",
     "db:migrate:profile-post-comments": "wrangler d1 execute vane-db --remote --file=./migrations/0016-profile-post-comments.sql",
     "db:migrate:profile-post-reposts": "wrangler d1 execute vane-db --remote --file=./migrations/0017-profile-post-reposts.sql",
+    "db:migrate:cowork-library": "wrangler d1 execute vane-db --remote --file=./migrations/0026-cowork-library.sql",
     "db:migrate:cowork-client": "wrangler d1 execute vane-db --remote --file=./migrations/0025-cowork-client-link.sql",
     "db:migrate:cowork-approval": "wrangler d1 execute vane-db --remote --file=./migrations/0024-cowork-approval.sql",
     "db:migrate:cowork": "wrangler d1 execute vane-db --remote --file=./migrations/0023-cowork-workspaces.sql",
