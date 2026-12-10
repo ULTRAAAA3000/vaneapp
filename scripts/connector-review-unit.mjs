@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const out = join(dir, 'mcp.mjs');
 await build({
-  stdin: { contents: "export { onRequestPost, onRequestGet } from './functions/api/v1/mcp.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { ACCESS_PREFIX, validRedirectUri } from './functions/api/lib/oauth.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { onRequestPost, onRequestGet } from './functions/api/v1/mcp.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { ACCESS_PREFIX, validRedirectUri, redirectMatches } from './functions/api/lib/oauth.ts'; export { signJWT } from './functions/api/lib/auth.ts'; export { onRequestPost as authorizePost, onRequestGet as authorizeGet } from './functions/api/oauth/authorize.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent',
 });
 const m = await import(pathToFileURL(out).href);
@@ -126,6 +126,38 @@ console.log('\nSign-in the way Claude expects it');
   check('dynamic client registration accepts the callbacks of claude.ai and claude.com (and refuses a plain-http one)', m.validRedirectUri('https://claude.ai/api/mcp/auth_callback') && m.validRedirectUri('https://claude.com/api/mcp/auth_callback') && !m.validRedirectUri('http://evil.example/cb'));
   const wk = read('functions/.well-known/[[path]].ts');
   check('PKCE S256 is the only method offered, with public clients (no secret) and a registration endpoint', /code_challenge_methods_supported: \['S256'\]/.test(wk) && /registration_endpoint/.test(wk) && /token_endpoint_auth_methods_supported: \['none'\]/.test(wk), wk.match(/token_endpoint_auth_methods_supported[^\n]*/)?.[0] ?? '');
+}
+
+console.log('\nReconnecting, and the consent page');
+{
+  env.JWT_SECRET = 'j'.repeat(48);
+  const jwt = await m.signJWT({ sub: 'paid', exp: NOW + 3600 }, env.JWT_SECRET);
+  const challenge = 'A'.repeat(43);
+  const addClient = (id, uris) => db.prepare(`INSERT INTO oauth_clients (client_id, client_name, redirect_uris) VALUES (?, 'Claude', ?)`).run(id, JSON.stringify(uris));
+  const authorize = async (clientId, redirect) => {
+    const req = new Request('https://vaneapp.dev/api/oauth/authorize', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt}` }, body: JSON.stringify({ client_id: clientId, redirect_uri: redirect, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 's' }) });
+    const res = await m.authorizePost({ request: req, env, waitUntil: () => {} });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const cb = 'https://claude.ai/api/mcp/auth_callback';
+  const before = db.prepare(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = 'paid' AND name = 'Claude connector' AND revoked_at IS NULL`).get().n;
+  for (let i = 0; i < 4; i++) { const id = `clientnumber${i}-abcdefghij`; addClient(id, [cb]); const r = await authorize(id, cb); if (r.status !== 200) check(`connect #${i + 1} succeeds`, false, JSON.stringify(r.body)); }
+  const after = db.prepare(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = 'paid' AND name = 'Claude connector' AND revoked_at IS NULL`).get().n;
+  check('connecting four times (a new client_id each time, as Claude does) leaves ONE "Claude connector" key, not four', after - before === 1, `${before} → ${after}`);
+
+  check('a loopback address matches on any port (Claude Code picks a free one)', m.redirectMatches(['http://localhost/callback'], 'http://localhost:53682/callback') && m.redirectMatches(['http://127.0.0.1:1/callback'], 'http://127.0.0.1:60000/callback'));
+  check('…but not another path, another host, or a web address with another port', !m.redirectMatches(['http://localhost/callback'], 'http://localhost:5000/other') && !m.redirectMatches(['http://localhost/callback'], 'http://127.0.0.1:5000/callback') && !m.redirectMatches(['https://claude.ai/api/mcp/auth_callback'], 'https://claude.ai:8443/api/mcp/auth_callback') && !m.redirectMatches(['https://claude.ai/api/mcp/auth_callback'], 'https://evil.example/api/mcp/auth_callback'));
+  addClient('clientloopback-abcdefghij', ['http://localhost/callback']);
+  const lb = await authorize('clientloopback-abcdefghij', 'http://localhost:53682/callback');
+  check('authorize sends the code back to the port Claude Code is listening on', lb.status === 200 && lb.body.redirect.startsWith('http://localhost:53682/callback?code='), JSON.stringify(lb.body));
+  const wrong = await authorize('clientnumber0-abcdefghij', 'https://evil.example/cb');
+  check('an address the client never registered is refused', wrong.status === 400 && wrong.body.code === 'invalid_redirect');
+
+  const html = read('public/connect.html'), js = read('public/assets/connect.js'), az = read('functions/api/oauth/authorize.ts');
+  check('the consent page names the address you go back to, and warns when it is on your own computer', /id="returnHost"/.test(html) && /id="localNote"/.test(html) && /returnHost'\)\.textContent = host/.test(js) && /localhost\|127\\\.0\\\.0\\\.1/.test(js) && /client: \{ name: asked\.client\.name, host \}/.test(az));
+  const mcp = read('functions/api/v1/mcp.ts');
+  check('the 401 text tells a Claude user to reconnect, not to set an environment variable', /Reconnect Vane in Claude/.test(mcp) && !/Check VANE_API_KEY/.test(mcp));
+  check('the connector doc counts eight tools everywhere and points at claude.com/docs/connectors', !/все 7 инструментов|Все семь инструментов/.test(read('documentation/CLAUDE_CONNECTOR.md')) && /claude\.com\/docs\/connectors\/building\/submission/.test(read('documentation/CLAUDE_CONNECTOR.md')));
 }
 
 console.log('\nWhat a submission carries');

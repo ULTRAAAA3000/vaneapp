@@ -35,7 +35,7 @@ MCP prompts (слэш-команды): post, draft, channels, upcoming, recent. 
 Сверено с официальным чек-листом Anthropic (Connector pre-submission checklist и Submit a connector, декабрь 2026). Тест `scripts/connector-review-unit.mjs` проверяет в коде всё, что можно проверить автоматически.
 
 ### Где подавать и кто может
-**claude.ai/directory/manage** → «Submit new» → «MCP connector» (то же через Admin settings → Directory → Submissions). Любой платный план Claude (Pro, Max, Team, Enterprise; на Team/Enterprise подаёт Owner). С бесплатного аккаунта подать нельзя. Старая форма через support.claude.com и Console не работает.
+**claude.ai/directory/manage** → «Submit new» → «MCP connector» (то же через Admin settings → Directory → Submissions). Любой платный план Claude (Pro, Max, Team, Enterprise; на Team/Enterprise подаёт Owner). С бесплатного аккаунта подать нельзя. Старая форма через support.claude.com и Console не работает. Актуальные правила Anthropic: `https://claude.com/docs/connectors/building/submission`, критерии ревью: `.../building/review-criteria`, требования к авторизации: `.../building/authentication`.
 
 ### Что проверяет ревью (и что у нас)
 | Требование каталога | У Vane |
@@ -113,8 +113,9 @@ Own first-party API. Не обрабатываются медицинские д
 5. Ask: "Schedule 'Review test' to Telegram tomorrow at 9:00 UTC." (vane_create_post). Claude asks for confirmation first. The test account uses a test key, so nothing is published.
 6. Ask: "How are my posts doing?" (vane_analyze_performance), "When should I post next?" (vane_best_times), "Show my tone of voice" (vane_get_voice).
 7. Ask: "Plan three posts about our launch, preview first." then confirm (vane_create_series, dry_run then real).
-8. Disconnect: Claude → Settings → Connectors → Vane → Disconnect; or delete the key "Claude connector" in the Vane dashboard → API keys.
-Все семь инструментов вызваны вручную через MCP Inspector и как custom connector перед отправкой (чекбокс в портале).
+8. Ask: "Cancel the post 'Review test'." (vane_cancel_post). Claude first shows a preview, then repeats the call with confirm: true after you agree. In test mode the cancel is simulated too.
+9. Disconnect: Claude → Settings → Connectors → Vane → Disconnect; or delete the key "Claude connector" in the Vane dashboard → API keys. Reconnecting reuses the same key (no new key per attempt).
+Все восемь инструментов вызваны вручную через MCP Inspector и как custom connector перед отправкой (чекбокс в портале).
 
 ### Compliance (шаг 9): все семь пунктов можно ставить
 Политика каталога соблюдена; используется только свой API; финансовых транзакций нет; медиа ИИ не генерируется; описания инструментов не содержат инструкций для Claude (проверено тестом); данные переписки не собираются; документация публична.
@@ -124,7 +125,7 @@ Own first-party API. Не обрабатываются медицинские д
 
 ### Перед отправкой: чек-лист владельца
 - [ ] Миграции применены на проде (`db:migrate:*`), сервер собран и открывается `https://vaneapp.dev/claude`.
-- [ ] Тестовый аккаунт создан по инструкции выше, все 7 инструментов вызваны вручную.
+- [ ] Тестовый аккаунт создан по инструкции выше, все 8 инструментов вызваны вручную.
 - [ ] Иконка Vane (квадрат, PNG) загружена в портал.
 - [ ] Email поддержки отвечает; страница `/about#contact` работает.
 - [ ] `npm run test:unit` зелёный (в нём `connector-review-unit.mjs`).
