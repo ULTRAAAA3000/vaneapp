@@ -23,7 +23,9 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 
 Выкатка в публичный доступ = один переключатель в admin → Modules + включение плана `cowork` (is_public, is_active) в admin → Plans.
 
-## Модель данных (этап 1+)
+## Модель данных
+
+Этап 2 (сделано): `workspaces`, `workspace_members`, `workspace_invites` (миграция `0023-cowork-workspaces.sql`, `npm run db:migrate:cowork`). Колонка `workspace_id` в `posts`, `post_drafts`, `rules`, `links`, `media_assets`, `snippets` добавляется на тех этапах, где она начинает использоваться (3 и 5). Остальное ниже — этапы 3–5.
 
 - `workspaces(id, owner_id, name, created_at)` — по одному на владельца с планом Cowork.
 - `workspace_members(workspace_id, user_id, role, added_at)`, роли `owner | editor | viewer`.
@@ -61,7 +63,7 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 ## Этапы
 
 1. **Превью (сделано здесь):** закрытый модуль, вкладка Team на демо-данных, страница `/approve` на демо-данных, скрытая строка плана, тесты.
-2. Рабочие пространства и роли: таблицы, приглашения, `requireWorkspace`, места как квота.
+2. **Рабочие пространства и роли (сделано):** таблицы, приглашения по ссылке (токен в `#fragment`, в базе только хэш, принять может только аккаунт с этим e-mail, 7 дней), `requireWorkspace(request, env, action)` и матрица прав `can(role, action)`, 5 мест включено, до 10 с доп. местами (приглашения занимают место), API `/api/cowork/workspace|members|invites`, блок участников во вкладке Team. Приглашённый тестер пока тоже должен быть в списке исключений. Тест `scripts/cowork-workspace-unit.mjs`.
 3. Согласование и комментарии: pipeline, журнал правок (в логах уже есть `user_id`), серверный запрет планирования без утверждения.
 4. Ссылка для клиента: `approval_links`, настоящая `/approve`.
 5. Общая библиотека: медиа, сниппеты, хэштеги.
@@ -69,4 +71,4 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 
 ## Тесты
 
-`scripts/cowork-preview-unit.mjs`: превью закрыто для публики и открыто исключениям; `setModule` переключает `modules_on`; план скрыт; вкладка/страница на месте и без токенов в коде; `/approve` под noindex.
+`scripts/cowork-preview-unit.mjs` и `scripts/cowork-workspace-unit.mjs`: превью закрыто для публики и открыто исключениям; `setModule` переключает `modules_on`; план скрыт; вкладка/страница на месте и без токенов в коде; `/approve` под noindex.

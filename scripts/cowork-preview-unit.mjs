@@ -84,7 +84,7 @@ check('/approve is noindex and has no referrer', /name="robots" content="noindex
 check('/approve is noindex in _headers', /\/approve\n(  .*\n)*?  X-Robots-Tag: noindex/.test(read('public/_headers')));
 check('nothing public links to /approve', !['public/index.html', 'public/pricing.html', 'public/sitemap.xml', 'public/robots.txt'].some((f) => /\/approve\b/.test(read(f)) && !f.includes('robots')));
 check('return needs a comment', read('public/assets/approve.js').includes('a return needs a reason'));
-check('the preview scripts call no server', !/fetch\(|XMLHttpRequest|Vane\.api/.test(read('public/assets/cowork.js') + read('public/assets/approve.js')));
+check('the client page calls no server yet', !/fetch\(|XMLHttpRequest|Vane\.api/.test(read('public/assets/approve.js')));
 check('the plan doc exists and is linked', existsSync('documentation/COWORK_IMPLEMENTATION.md') && read('documentation/future/cowork.md').includes('COWORK_IMPLEMENTATION.md'));
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

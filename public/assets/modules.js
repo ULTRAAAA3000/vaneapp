@@ -69,11 +69,13 @@
   }
 
   function guardHash() {
-    var id = tabOf(location.hash);
-    if (id && off.indexOf(id) >= 0 && document.querySelector('[data-module="' + id + '"]')) {
+    var id = tabOf(location.hash).split('/')[0];
+    var tab = id ? document.querySelector('[data-tab="' + id + '"][data-module]') : null;   // a tab may carry another module's name (Team → cowork)
+    var mod = tab ? tab.getAttribute('data-module') : id;
+    if (mod && off.indexOf(mod) >= 0 && document.querySelector('[data-module="' + mod + '"]')) {
       history.replaceState(null, '', location.pathname + location.search + '#create');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
-      dialog(id);
+      if (!tab || !tab.hasAttribute('data-module-hide')) dialog(mod);   // a closed preview is not announced
     }
   }
 
