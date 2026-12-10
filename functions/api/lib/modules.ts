@@ -25,7 +25,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'wordpress', name: 'WordPress tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'automation', name: 'Make & Zapier tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'obsidian', name: 'Obsidian tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
-  { id: 'cowork', name: 'Cowork (team workspace)', group: 'Closed previews', preview: true, about: 'Closed preview, still being built: the Team tab (members, approval, comments) and the approval page for a client. Off and hidden for everybody; the accounts on the exceptions list see it. Switching it on here opens it for everybody.', api: ['/api/cowork'] },
+  { id: 'cowork', name: 'Cowork (team workspace)', group: 'Closed previews', preview: true, about: 'Closed preview, still being built: the Team tab (members, approval, comments) and the approval page for a client (its link keeps working for the client: it needs the secret token, not an account). Off and hidden for everybody; the accounts on the exceptions list see it. Switching it on here opens it for everybody.', api: ['/api/cowork/workspace', '/api/cowork/members', '/api/cowork/invites', '/api/cowork/items', '/api/cowork/comments', '/api/cowork/links'] },
 ];
 
 export const isModuleId = (v: unknown): v is string => typeof v === 'string' && MODULES.some((m) => m.id === v);

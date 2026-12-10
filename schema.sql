@@ -447,6 +447,7 @@ CREATE TABLE IF NOT EXISTS workspace_comments (
   item_id       TEXT    NOT NULL REFERENCES workspace_items(id) ON DELETE CASCADE,
   author_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body          TEXT    NOT NULL,
+  client_label  TEXT,                                                 -- set = written by a client through an approval link (author_id is then the link's owner)
   created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_comments_item ON workspace_comments(item_id, created_at);
@@ -459,6 +460,22 @@ CREATE TABLE IF NOT EXISTS workspace_log (
   created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_log_ws ON workspace_log(workspace_id, id DESC);
+
+-- Cowork stage 4: a link for a client who has no account (closed preview). Only the SHA-256 of the token is stored. The link covers the listed
+-- items (JSON array of workspace_items ids) and only lets the client approve, return with a comment or comment.
+CREATE TABLE IF NOT EXISTS approval_links (
+  id            TEXT    PRIMARY KEY,                                  -- uuid
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  token_hash    TEXT    NOT NULL UNIQUE,
+  label         TEXT    NOT NULL DEFAULT '',                          -- who it is for, shown to the client and on their comments
+  item_ids      TEXT    NOT NULL DEFAULT '[]',
+  created_by    TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at    INTEGER NOT NULL,
+  revoked_at    INTEGER,
+  last_used_at  INTEGER,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_approval_links_ws ON approval_links(workspace_id);
 
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
 -- in /admin → Plans like any other plan. Not on the price list (is_public 0) and price 0, so it can never be bought; it is given by hand in

@@ -18,8 +18,8 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 - Для всех он **выключен**, пока админ не включит его в Modules. Настройка `modules_on` хранит список открытых превью-модулей.
 - Аккаунты из списка исключений видят его всегда (`/api/modules` отдаёт им `off: []`).
 - Вкладка Team в дашборде имеет `data-module-hide`: у остальных её нет вообще (без «Soon»).
-- Все `/api/cowork/*` закрыты middleware (`moduleOfPath`) — 503 для чужих.
-- Страница `/approve` не индексируется, ссылок на неё нигде нет.
+- Владельческие `/api/cowork/*` закрыты middleware (`moduleOfPath`) — 503 для чужих.
+- Страница `/approve` не индексируется, ссылок на неё нигде нет; её API `/api/cowork/client` открыт по секретному токену и от переключателя не зависит.
 
 Выкатка в публичный доступ = один переключатель в admin → Modules + включение плана `cowork` (is_public, is_active) в admin → Plans.
 
@@ -65,10 +65,10 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 1. **Превью (сделано здесь):** закрытый модуль, вкладка Team на демо-данных, страница `/approve` на демо-данных, скрытая строка плана, тесты.
 2. **Рабочие пространства и роли (сделано):** таблицы, приглашения по ссылке (токен в `#fragment`, в базе только хэш, принять может только аккаунт с этим e-mail, 7 дней), `requireWorkspace(request, env, action)` и матрица прав `can(role, action)`, 5 мест включено, до 10 с доп. местами (приглашения занимают место), API `/api/cowork/workspace|members|invites`, блок участников во вкладке Team. Приглашённый тестер пока тоже должен быть в списке исключений. Тест `scripts/cowork-workspace-unit.mjs`.
 3. **Согласование и комментарии (сделано):** элемент рабочего пространства (`workspace_items`) — это не пост, а предложение. Статусы draft → review → approved → scheduled, плюс returned (возврат только с комментарием). Утверждает и ставит в расписание только владелец, и пост создаётся в его аккаунте теми же проверками, что любой пост (каналы, лимиты, квота). У редактора нет пути к таблице `posts`, поэтому запрет «без утверждения» держится на сервере. Правка запрещена в review/approved/scheduled (сначала «Withdraw»). Комментарии (`workspace_comments`, пишут все, включая viewer) и журнал (`workspace_log`). API `/api/cowork/items|comments`, миграция `0024-cowork-approval.sql` (`npm run db:migrate:cowork-approval`), тест `scripts/cowork-approval-unit.mjs`. Колонка `workspace_id` в `posts` и др. не понадобилась.
-4. Ссылка для клиента: `approval_links`, настоящая `/approve`.
+4. **Ссылка для клиента (сделано):** `approval_links` (в базе только SHA-256 токена; 14 дней по умолчанию, максимум 30; отзыв в один клик), страница `/approve#<токен>` на реальных данных. Клиент видит только посты своей ссылки (текст, названия каналов, время; без id и токенов) и может «Approve», «Return with comment» (комментарий обязателен) или оставить комментарий. Планирует по-прежнему только владелец. Ссылку можно сделать только для постов в статусе review. Публичный `/api/cowork/client` вне переключателя модуля (ссылка существует, только если владелец её создал); неверный/просроченный/отозванный токен всегда 404, 30 промахов в час с IP → 429. Комментарии клиента — `workspace_comments.client_label` (миграция `0025-cowork-client-link.sql`, `npm run db:migrate:cowork-client`; на свежей базе из schema.sql её запускать не нужно). Тест `scripts/cowork-client-unit.mjs`.
 5. Общая библиотека: медиа, сниппеты, хэштеги.
 6. Уведомления (Telegram/e-mail), командный календарь, недельный отчёт, права по каналам.
 
 ## Тесты
 
-`scripts/cowork-preview-unit.mjs`, `scripts/cowork-workspace-unit.mjs` и `scripts/cowork-approval-unit.mjs`: превью закрыто для публики и открыто исключениям; `setModule` переключает `modules_on`; план скрыт; вкладка/страница на месте и без токенов в коде; `/approve` под noindex.
+`scripts/cowork-preview-unit.mjs`, `scripts/cowork-workspace-unit.mjs` и `scripts/cowork-approval-unit.mjs` и `scripts/cowork-client-unit.mjs`: превью закрыто для публики и открыто исключениям; `setModule` переключает `modules_on`; план скрыт; вкладка/страница на месте и без токенов в коде; `/approve` под noindex.

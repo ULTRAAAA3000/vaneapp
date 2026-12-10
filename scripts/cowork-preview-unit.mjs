@@ -38,6 +38,7 @@ console.log('\nThe module');
 const cw = modules.MODULES.find((m) => m.id === 'cowork');
 check('cowork is a preview module', !!cw && cw.preview === true);
 check('/api/cowork belongs to it', modules.moduleOfPath('/api/cowork/members') === 'cowork');
+check('the client endpoint is not behind the module switch', modules.moduleOfPath('/api/cowork/client') === null && modules.moduleOfPath('/api/cowork/links') === 'cowork');
 check('no other module is a preview', modules.MODULES.filter((m) => m.preview).length === 1);
 
 console.log('\nThe switch');
@@ -84,7 +85,7 @@ check('/approve is noindex and has no referrer', /name="robots" content="noindex
 check('/approve is noindex in _headers', /\/approve\n(  .*\n)*?  X-Robots-Tag: noindex/.test(read('public/_headers')));
 check('nothing public links to /approve', !['public/index.html', 'public/pricing.html', 'public/sitemap.xml', 'public/robots.txt'].some((f) => /\/approve\b/.test(read(f)) && !f.includes('robots')));
 check('return needs a comment', read('public/assets/approve.js').includes('a return needs a reason'));
-check('the client page calls no server yet', !/fetch\(|XMLHttpRequest|Vane\.api/.test(read('public/assets/approve.js')));
+check('the client page sends no cookies and keeps the token out of the URL it calls', /credentials: 'omit'/.test(read('public/assets/approve.js')) && !/fetch\([^)]*token/.test(read('public/assets/approve.js')) && read('public/assets/approve.js').includes('location.hash'));
 check('the plan doc exists and is linked', existsSync('documentation/COWORK_IMPLEMENTATION.md') && read('documentation/future/cowork.md').includes('COWORK_IMPLEMENTATION.md'));
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

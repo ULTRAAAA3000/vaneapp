@@ -22,7 +22,7 @@ export interface Item {
   id: string; authorId: string; authorEmail: string; content: string; channelIds: string[]; mediaUrl: string | null; scheduledAt: number | null;
   status: Status; groupId: string | null; decidedBy: string | null; decidedAt: number | null; createdAt: number; updatedAt: number; comments: number;
 }
-export interface Comment { id: string; authorId: string; authorEmail: string; body: string; createdAt: number }
+export interface Comment { id: string; authorId: string; authorEmail: string; fromClient: boolean; body: string; createdAt: number }
 export interface LogRow { id: number; userId: string | null; email: string | null; itemId: string | null; action: string; createdAt: number }
 
 interface Row {
@@ -52,9 +52,9 @@ export async function getItem(env: Env, workspaceId: string, id: string): Promis
 }
 
 export async function listComments(env: Env, itemId: string): Promise<Comment[]> {
-  const { results } = await env.DB.prepare('SELECT c.id, c.author_id, u.email, c.body, c.created_at FROM workspace_comments c JOIN users u ON u.id = c.author_id WHERE c.item_id = ?1 ORDER BY c.created_at, c.rowid').bind(itemId)
-    .all<{ id: string; author_id: string; email: string; body: string; created_at: number }>();
-  return results.map((r) => ({ id: r.id, authorId: r.author_id, authorEmail: r.email, body: r.body, createdAt: r.created_at }));
+  const { results } = await env.DB.prepare('SELECT c.id, c.author_id, u.email, c.client_label, c.body, c.created_at FROM workspace_comments c JOIN users u ON u.id = c.author_id WHERE c.item_id = ?1 ORDER BY c.created_at, c.rowid').bind(itemId)
+    .all<{ id: string; author_id: string; email: string; client_label: string | null; body: string; created_at: number }>();
+  return results.map((r) => ({ id: r.id, authorId: r.author_id, authorEmail: r.client_label ?? r.email, fromClient: r.client_label !== null, body: r.body, createdAt: r.created_at }));
 }
 
 export async function listLog(env: Env, workspaceId: string, limit = 30): Promise<LogRow[]> {

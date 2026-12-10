@@ -8,7 +8,7 @@
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   var STAGES = [['draft', 'Draft'], ['review', 'In review'], ['approved', 'Approved'], ['scheduled', 'Scheduled']];
-  var T = { created: 'created a post', edited: 'edited a post', submitted: 'sent a post to review', withdrawn: 'withdrew a post', approved: 'approved a post', returned: 'returned a post', scheduled: 'scheduled a post', commented: 'commented', deleted: 'deleted a post' };
+  var T = { created: 'created a post', edited: 'edited a post', submitted: 'sent a post to review', withdrawn: 'withdrew a post', approved: 'approved a post', returned: 'returned a post', scheduled: 'scheduled a post', commented: 'commented', deleted: 'deleted a post', client_approved: 'approved a post (client)', client_returned: 'returned a post (client)', client_commented: 'commented (client)', link_created: 'made a client link', link_revoked: 'revoked a client link' };
   var D = { items: [], channels: [], log: [], role: null, userId: null, ready: false }, openId = null, detail = null, mode = 'view';   // mode: view | new | edit | return
 
   function note(t, bad) { if (window.Vane && Vane.toast) Vane.toast(bad ? 'err' : 'ok', t); }
@@ -51,28 +51,40 @@
     var owner = D.role === 'owner', st = it.status, touch = mayTouch(it), b = [];
     if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(['submit', 'Send to review', 'white']); }
     if (touch && (st === 'review' || st === 'approved')) b.push(['withdraw', 'Withdraw', 'ghost']);
-    if (owner && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with comment', 'ghost']); }
+    if (owner && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with comment', 'ghost']); b.push(['link', 'Link for a client', 'ghost']); }
     if (owner && st === 'approved') b.push(['schedule', 'Schedule', 'white']);
     if (touch && st !== 'scheduled') b.push(['delete', 'Delete', 'ghost']);
     box.innerHTML = head +
       '<p class="whitespace-pre-wrap text-sm leading-relaxed text-white/85">' + esc(it.content) + '</p>' +
       '<p class="mt-2 text-xs text-white/40">' + esc(it.authorEmail) + ' · ' + esc(chanNames(it.channelIds)) + ' · ' + esc(when(it.scheduledAt)) + ' · <span class="text-white/70">' + st + '</span></p>' +
       '<div class="mt-3 flex flex-wrap gap-2">' + b.map(function (x) { return '<button type="button" class="btn btn-' + x[2] + ' btn-sm" data-do="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      (mode === 'return' ? '<form id="retForm" class="mt-3 space-y-2"><textarea id="retText" class="field w-full" rows="3" maxlength="1000" placeholder="What should change?" aria-label="Comment"></textarea><button type="submit" class="btn btn-white btn-sm">Return</button></form>' : '') +
+      '<div id="itLink"></div>' + (mode === 'return' ? '<form id="retForm" class="mt-3 space-y-2"><textarea id="retText" class="field w-full" rows="3" maxlength="1000" placeholder="What should change?" aria-label="Comment"></textarea><button type="submit" class="btn btn-white btn-sm">Return</button></form>' : '') +
       '<h4 class="mt-4 text-xs font-semibold text-white/70">Comments</h4>' +
       (detail.comments.length ? '<ul class="mt-2 space-y-1.5">' + detail.comments.map(function (c) { return '<li class="rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-white/70"><span class="font-semibold text-white/85">' + esc(c.authorEmail) + ':</span> ' + esc(c.body) + '</li>'; }).join('') + '</ul>' : '<p class="mt-1 text-xs text-white/40">No comments yet.</p>') +
       '<form id="comForm" class="mt-2 flex gap-2"><input id="comText" class="field min-w-0 flex-1" maxlength="1000" placeholder="Write a comment" aria-label="Comment" /><button type="submit" class="btn btn-ghost btn-sm">Send</button></form>';
   }
 
   function drawLog() {
-    $('teamLog').innerHTML = D.log.length ? D.log.slice(0, 10).map(function (l) { return '<li>' + esc(l.email || 'Someone') + ' ' + esc(T[l.action] || l.action) + '</li>'; }).join('') : '<li>Nothing yet.</li>';
+    $('teamLog').innerHTML = D.log.length ? D.log.slice(0, 10).map(function (l) { return '<li>' + esc(l.email || (/^client_/.test(l.action) ? 'The client' : 'Someone')) + ' ' + esc(T[l.action] || l.action) + '</li>'; }).join('') : '<li>Nothing yet.</li>';
   }
   function draw() { drawBoard(); drawPost(); drawLog(); }
 
+  function loadLinks() {
+    var box = $('teamLinks');
+    if (!box) return;
+    if (D.role !== 'owner') { box.innerHTML = ''; return; }
+    Vane.api('GET', '/api/cowork/links').then(function (r) {
+      if (!r.ok) { box.innerHTML = ''; return; }
+      box.innerHTML = '<h3 class="mt-6 text-sm font-semibold">Client links</h3>' + (r.data.links.length ? r.data.links.map(function (l) {
+        return '<div class="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs"><span class="min-w-0 truncate">' + esc(l.label || 'Client') + ' · ' + l.itemCount + ' post' + (l.itemCount === 1 ? '' : 's') + ' · ' + (l.lastUsedAt ? 'opened' : 'not opened yet') + '</span><button type="button" class="btn btn-ghost btn-sm" data-unlink="' + esc(l.id) + '">Revoke</button></div>';
+      }).join('') : '<p class="mt-2 text-xs text-white/40">No active links.</p>');
+    });
+  }
   function loadItems(keep) {
     return Vane.api('GET', '/api/cowork/items').then(function (r) {
       if (!r.ok) { D.ready = false; pipeline.innerHTML = ''; $('teamPost').innerHTML = '<p class="text-xs text-white/45">' + (r.status === 404 ? 'Create a workspace to start.' : esc(r.error || 'Could not load.')) + '</p>'; return; }
       D.items = r.data.items; D.channels = r.data.channels; D.log = r.data.log; D.role = r.data.role; D.userId = r.data.userId; D.ready = true;
+      loadLinks();
       if (openId && !D.items.some(function (i) { return i.id === openId; })) { openId = null; detail = null; }
       return openId ? open(openId, true) : draw();
     });
@@ -86,12 +98,18 @@
 
   var teamBox = $('viewTeam');
   teamBox.addEventListener('click', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-post],[data-new],[data-do],[data-cancel]') : null;
+    var t = e.target.closest ? e.target.closest('[data-post],[data-new],[data-do],[data-cancel],[data-unlink]') : null;
     if (!t) return;
+    if (t.hasAttribute('data-unlink')) return Vane.api('DELETE', '/api/cowork/links?id=' + encodeURIComponent(t.getAttribute('data-unlink'))).then(function (r) { if (!r.ok) note(r.error || 'Could not revoke.', true); loadLinks(); loadItems(true); });
     if (t.hasAttribute('data-post')) return open(t.getAttribute('data-post'));
     if (t.hasAttribute('data-new')) { mode = 'new'; return draw(); }
     if (t.hasAttribute('data-cancel')) { mode = 'view'; return draw(); }
     var a = t.getAttribute('data-do');
+    if (a === 'link') return Vane.api('POST', '/api/cowork/links', { itemIds: [openId], label: window.prompt('Who is it for? (shown to the client, optional)', '') || '' }).then(function (r) {
+      if (!r.ok) return note(r.error || 'Could not make the link.', true);
+      var box = $('itLink'); if (box) { box.innerHTML = '<p class="mt-3 text-xs text-white/55">Send this link to your client. It is shown once and works for 14 days:</p><input class="field mt-1 w-full text-xs" readonly value="' + esc(r.data.link) + '" aria-label="Client link" />'; box.querySelector('input').select(); }
+      loadLinks();
+    });
     if (a === 'edit') { mode = 'edit'; return draw(); }
     if (a === 'return') { mode = 'return'; return draw(); }
     if (a === 'delete') { if (!window.confirm('Delete this post?')) return; return Vane.api('DELETE', '/api/cowork/items?id=' + encodeURIComponent(openId)).then(function (r) { openId = null; detail = null; return done(r, 'Deleted.'); }); }
