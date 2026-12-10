@@ -1709,3 +1709,11 @@ CREATE TABLE IF NOT EXISTS comment_notices (
   created_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_comment_notices_user ON comment_notices(user_id, created_at DESC);
+
+-- ───────────────────────── Feed only accounts (migrations/0030-feed-accounts.sql) ─────────────────────────
+-- A person who joined the feed without connecting a network: live in the feed with the Vane channel alone. terms_at: when they accepted the Terms.
+CREATE TABLE IF NOT EXISTS feed_accounts (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  terms_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

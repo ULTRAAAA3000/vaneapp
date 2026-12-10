@@ -105,7 +105,7 @@ console.log('\nTries are limited');
 console.log('\nThe page');
 const html = read('public/feed.html'), js = read('public/assets/feed.js'), mw = read('functions/_middleware.ts');
 check('the feed host serves /api/auth/ (sign-in, log out, delete)', /FEED_API = \[[^\]]*'\/api\/auth\/'/.test(mw));
-check('the feed has an Account button, shown only to a signed-in person', /id="acctBtn"[^>]*hidden/.test(html) && /if \(ME\) \$\('acctBtn'\)\.hidden = false/.test(js));
+check('the feed has an Account button, shown only to a signed-in person', /id="acctBtn"[^>]*hidden/.test(html) && /if \(ME\) \{ \$\('acctBtn'\)\.hidden = false/.test(js));
 check('the dialog offers log out and delete, and delete asks to type the e-mail', /\/api\/auth\/logout/.test(js) && /Type your e-mail/.test(js) && /'POST', '\/api\/auth\/delete', \{ confirm:/.test(js));
 check('the delete button stays off until the typed e-mail matches', /go\.disabled = inp\.value\.trim\(\)\.toLowerCase\(\) !== email\.toLowerCase\(\)/.test(js));
 

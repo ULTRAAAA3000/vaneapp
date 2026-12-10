@@ -12,6 +12,7 @@
 import type { Env } from '../../../types';
 import { blockedFromPost } from './feedaccess';
 import { siteOf } from './hosts';
+import { FEED_ONLY } from './feedonly';
 import { NOT_HIDDEN, withHiddenFilter } from './profilepromo';
 import { isMissingTable } from './socials';
 
@@ -22,7 +23,7 @@ export const PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 30;
 
 /** A profile is live when switched on and the author has a real channel (the 'vane' channel itself does not count). `p` = profiles. */
-export const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane')`;
+export const LIVE = `p.enabled = 1 AND (EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane') OR ${FEED_ONLY})`;
 
 const isMissing = (err: unknown): boolean => /no such table|no such column/i.test(err instanceof Error ? err.message : '');
 
