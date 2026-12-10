@@ -40,6 +40,7 @@ import { analyze, loadPerformance, MAX_SERIES, planSeriesTimes, renderAnalysis, 
 import { isPaidAccount } from '../lib/paid';
 import { isAnalyticsPro } from '../lib/analyticsdata';
 import { findInsights, renderFindings } from '../lib/insights';
+import { loadSuggestions, renderSuggestions } from '../lib/suggestions';
 import { ACCESS_PREFIX, CORS, grantForAccessToken, preflight, resourceMetadataUrl } from '../lib/oauth';
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -784,7 +785,7 @@ async function toolAnalyze(env: Env, request: Request, args: Record<string, unkn
   note(request, `${days} days`, true, `${plural(a.total, 'post')} analysed, ${a.measured} with results`);
   // Findings (which traits and times clearly work better) are a part of Analytics Pro; the basic facts above stay on every paid plan.
   const deeper = (await isAnalyticsPro(env, who.userId, now))
-    ? renderFindings(findInsights(rows, { tz: a.timeZone }))
+    ? `${renderFindings(findInsights(rows, { tz: a.timeZone }))}\n\n${renderSuggestions(await loadSuggestions(env, who.userId, now, a.timeZone))}`
     : 'Deeper findings (which times and traits of the posts clearly work better) are part of Analytics Pro. Mention it once if it helps; do not make findings up.';
   return text(`${renderAnalysis(a, days)}\n\n${deeper}`);
 }
@@ -809,7 +810,11 @@ async function toolGetVoice(env: Env, request: Request): Promise<ToolResult> {
   const v = await voiceBlock(env, who.userId);
   note(request, '', true, v.text ? (v.source === 'manual' ? 'saved voice returned' : 'voice learned from recent posts') : 'no voice saved yet');
   if (!v.text) return text('No tone of voice is saved yet, and there are too few sent posts to learn it from. Ask the user how they want to sound, or write neutrally. (They can save a voice in the Vane dashboard, AI tab.)');
-  return text(`${v.text}\n\nUse it as a style reference only: never copy facts or sentences from the examples.`);
+  // Analytics Pro: what has worked for this author, from their own results (empty until there is something clear to say)
+  const card = (await isAnalyticsPro(env, who.userId))
+    ? (await loadSuggestions(env, who.userId, Math.floor(Date.now() / 1000), await userTimeZone(env, who.userId, undefined))).styleCard
+    : '';
+  return text(`${v.text}\n\nUse it as a style reference only: never copy facts or sentences from the examples.${card ? `\n\n${card}` : ''}`);
 }
 
 async function toolCreateSeries(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {

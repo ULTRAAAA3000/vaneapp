@@ -417,6 +417,49 @@
   // ── Insights: the few clear findings about your own posts, each with the number of posts it rests on and how far to trust it
   var TRUST = { low: ['Low trust', 'bg-amber-400/15 text-amber-300'], medium: ['Moderate trust', 'bg-sky-400/15 text-sky-300'], high: ['High trust', 'bg-emerald-400/15 text-emerald-300'] };
   function pct(x) { var p = Math.round(x * 100); return p === 0 ? 'as usual' : (p > 0 ? '+' : '') + p + '%'; }
+  // ── Ideas under the insights: reuse what worked (saved as DRAFTS only) and a plan for next week
+  function slotText(at, tz) { try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at * 1000)); } catch (e) { return new Date(at * 1000).toUTCString(); } }
+  function renderIdeas(root) {
+    var wrap = el('div', 'space-y-3'); root.appendChild(wrap);
+    fetch('/api/analytics/suggestions', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok || S.tab !== 'insights') return;
+      if (j.ideas.length) {
+        wrap.appendChild(el('p', 'pt-2 text-sm font-semibold', 'Worth using again'));
+        j.ideas.forEach(function (d) {
+          var c = el('div', 'glass-d space-y-3 rounded-2xl p-4 sm:p-5');
+          var where = d.channels.map(function (x) { return (LABEL[x.type] || x.type) + ' · ' + x.name; }).join(', ');
+          c.appendChild(el('p', 'text-sm font-medium', d.kind === 'repackage'
+            ? 'Your ' + (LABEL[d.network] || d.network) + ' post got ' + pct(d.lift) + ' against your usual and never went to ' + where
+            : 'A post from ' + Math.floor((Date.now() / 1000 - d.sentAt) / 86400) + ' days ago got ' + pct(d.lift) + ' against your usual and was not repeated. Bring it back on ' + where));
+          c.appendChild(el('p', 'whitespace-pre-line rounded-xl bg-white/[0.04] p-3 text-sm text-white/70', d.text));
+          if (d.trimmed) c.appendChild(el('p', 'text-xs text-amber-300', 'Shortened to fit the shortest of these networks. Check it before you post.'));
+          var row = el('div', 'flex flex-wrap items-center gap-3'), btn = el('button', 'btn btn-white btn-sm', 'Save as draft'), msg = el('span', 'text-sm text-white/55');
+          btn.type = 'button';
+          btn.addEventListener('click', function () {
+            btn.disabled = true; msg.textContent = '';
+            fetch('/api/analytics/suggestions', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: d.kind, postId: d.postId }) })
+              .then(function (r) { return r.json(); }).then(function (x) {
+                if (x && x.ok) { msg.className = 'text-sm text-emerald-300'; msg.textContent = x.already ? 'This draft already exists.' : 'Saved as a draft. Nothing is scheduled: open it in Vane to review and pick a time.'; }
+                else { btn.disabled = false; msg.className = 'text-sm text-rose-300'; msg.textContent = (x && x.error) || 'Could not save the draft.'; }
+              }).catch(function () { btn.disabled = false; msg.className = 'text-sm text-rose-300'; msg.textContent = 'Could not save the draft.'; });
+          });
+          row.appendChild(btn); row.appendChild(msg); c.appendChild(row); wrap.appendChild(c);
+        });
+      }
+      var p = j.plan;
+      if (p && (p.slots.length || p.gaps.length || p.hints.length)) {
+        var box = el('div', 'glass-d space-y-3 rounded-2xl p-4 sm:p-5'); box.appendChild(el('p', 'text-sm font-semibold', 'Next week'));
+        if (p.slots.length) {
+          box.appendChild(el('p', 'text-xs font-semibold uppercase tracking-wide text-white/40', p.personal ? 'Best free slots, from your own results (' + p.timeZone + ')' : 'Sensible free slots (not enough results for your own yet, ' + p.timeZone + ')'));
+          var ul = el('ul', 'flex flex-wrap gap-2'); p.slots.forEach(function (x) { ul.appendChild(el('li', 'rounded-lg bg-white/[0.06] px-2.5 py-1 text-sm tabular-nums', slotText(x.at, p.timeZone))); }); box.appendChild(ul);
+        }
+        if (p.hints.length) { box.appendChild(el('p', 'text-xs font-semibold uppercase tracking-wide text-white/40', 'What has clearly worked')); p.hints.forEach(function (h) { box.appendChild(el('p', 'text-sm text-white/70', h)); }); }
+        if (p.gaps.length) { box.appendChild(el('p', 'text-xs font-semibold uppercase tracking-wide text-white/40', 'Quiet networks')); p.gaps.forEach(function (g) { box.appendChild(el('p', 'text-sm text-white/70', (LABEL[g.channel.type] || g.channel.type) + ' · ' + g.channel.name + ': ' + (g.days === null ? 'no post through Vane yet' : 'nothing for ' + g.days + ' days'))); }); }
+        box.appendChild(el('p', 'text-xs text-white/40', 'Ask Claude to write the posts and schedule them as a series, or write them yourself. Nothing is scheduled for you.'));
+        wrap.appendChild(box);
+      }
+    }).catch(function () { /* the insights above stand on their own */ });
+  }
   function renderInsights() {
     var root = $('tab-insights'); root.textContent = '';
     if (!S.d.pro) { root.appendChild(lock('What clearly works in your posts', 'Get the few differences in your own posts that are real, not luck: times, formats and topics, each with the number of posts it rests on.')); return; }
@@ -432,7 +475,7 @@
         box.appendChild(el('p', 'mt-1 text-sm text-white/60', f.note));
         var bar = el('div', 'mt-3 h-2 overflow-hidden rounded-full bg-white/10'), fill = el('div', 'h-full rounded-full bg-sky-300/80'); fill.style.width = Math.min(100, Math.round(f.measured / f.need * 100)) + '%'; bar.appendChild(fill); box.appendChild(bar);
         box.appendChild(el('p', 'mt-1.5 text-xs text-white/40', f.measured + ' of ' + f.need + ' posts. Telegram does not share results, so its posts do not count.'));
-        root.appendChild(box); return;
+        root.appendChild(box); renderIdeas(root); return;
       }
       if (!f.insights.length) root.appendChild(empty(f.note));
       f.insights.forEach(function (i) {
@@ -452,6 +495,7 @@
         root.appendChild(c);
       });
       if (f.insights.length) root.appendChild(el('p', 'text-xs leading-relaxed text-white/40', f.note));
+      renderIdeas(root);
     });
   }
   function renderCompare() {

@@ -22,6 +22,8 @@ export interface PerfRow {
   id: string; type: string; sent_at: number; len: number; has_media: number; snippet: string;
   /** the first 600 characters of the text (traits such as a link, hashtags or a question are read from it); falls back to `snippet` */
   content?: string;
+  /** which delivery this is: the post group and the channel it went to */
+  group_id?: string; channel_id?: string;
   views: number | null; likes: number | null; replies: number | null; reposts: number | null;
 }
 
@@ -33,7 +35,7 @@ export async function loadPerformance(env: Env, userId: string, since: number, l
   const only = channelIds ? (channelIds.length ? `AND p.channel_id IN (${channelIds.map((_, i) => `?${i + 5}`).join(',')})` : 'AND 0') : '';
   const { results } = await env.DB
     .prepare(
-      `SELECT p.id, c.type, p.sent_at, length(p.content) AS len, (p.media_keys IS NOT NULL AND p.media_keys NOT IN ('', '[]')) AS has_media,
+      `SELECT p.id, p.group_id, p.channel_id, c.type, p.sent_at, length(p.content) AS len, (p.media_keys IS NOT NULL AND p.media_keys NOT IN ('', '[]')) AS has_media,
               substr(p.content, 1, 120) AS snippet, substr(p.content, 1, 600) AS content, m.views, m.likes, m.replies, m.reposts
          FROM posts p
          JOIN channels c ON c.id = p.channel_id
