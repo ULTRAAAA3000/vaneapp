@@ -15,8 +15,8 @@
    * Vane.home(): where a signed-in user lands.  Vane.loginUrl(): where a signed-out visitor is sent.
    * On the main site that is Vane Post; in local dev (no subdomains) /app and /studio are plain paths, and ?next= carries the choice.
    */
-  var OWN_HOST = /^(post|studio|analytics|feed)\.vaneapp\.dev$/i;
-  var DEV_PAGES = ['/app', '/studio'];
+  var OWN_HOST = /^(post|studio|analytics|workspace|feed)\.vaneapp\.dev$/i;
+  var DEV_PAGES = ['/app', '/studio', '/workspace'];
   Vane.home = function () {
     var h = location.hostname;
     if (OWN_HOST.test(h)) return '/';
@@ -41,7 +41,7 @@
    */
   Vane.productUrl = function (product) {
     if (OWN_HOST.test(location.hostname) || /^(www\.)?vaneapp\.dev$/i.test(location.hostname)) return 'https://' + product + '.vaneapp.dev/';
-    return product === 'studio' ? '/studio' : product === 'analytics' ? '/analytics' : product === 'feed' ? '/feed' : '/app';
+    return product === 'studio' ? '/studio' : product === 'analytics' ? '/analytics' : product === 'feed' ? '/feed' : product === 'workspace' ? '/workspace' : '/app';
   };
 
   /**

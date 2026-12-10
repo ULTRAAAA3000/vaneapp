@@ -86,7 +86,7 @@ console.log('\nInvites');
   check('a bad e-mail is refused', (await inv('u1', { email: 'nope', role: 'editor' })).status === 400);
   check('the role must be editor or viewer', (await inv('u1', { email: 'user2@example.com', role: 'owner' })).status === 400);
   const a = await inv('u1', { email: ' USER2@example.com ', role: 'editor' });
-  check('the owner gets a link (201)', a.status === 201 && /^https:\/\/vaneapp\.dev\/app#team\/[0-9a-f]{64}$/.test(a.body.link));
+  check('the owner gets a link (201)', a.status === 201 && /^https:\/\/workspace\.vaneapp\.dev\/workspace#join\/[0-9a-f]{64}$/.test(a.body.link));
   check('only the hash of the token is stored', !JSON.stringify(db.prepare('SELECT * FROM workspace_invites').all()).includes(tokenOf(a.body.link)));
   check('the same e-mail cannot be invited twice (409)', (await inv('u1', { email: 'user2@example.com', role: 'viewer' })).status === 409);
   check('a pending invite takes a seat', (await call(env, wsApi.onRequestGet, 'u1', cookie, '/api/cowork/workspace')).body.seats.used === 2);

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=3dbcfbea8d" />
-  <link rel="stylesheet" href="/assets/app.css?v=0406023a04" />
+  <link rel="stylesheet" href="/assets/app.css?v=c971e78b1a" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -189,9 +189,10 @@
       <a href="#feeds" data-tab="feeds" data-module="feeds" class="dtab">Feeds</a>
       <a href="#shortcuts" data-tab="shortcuts" data-module="shortcuts" class="dtab">Shortcuts</a>
       <a href="#agents" data-tab="agents" data-module="agents" class="dtab">Agents</a>
-      <a href="#team" data-tab="team" data-module="cowork" data-module-hide hidden class="dtab">Team</a>
+      <a href="/workspace" id="wsTab" data-module="cowork" data-module-hide hidden class="dtab">Workspace ↗</a>
     </nav>
 
+    <section id="wsPanel" data-view="create" hidden class="wsp mt-5" aria-label="Workspace"></section>
     <div data-view="create" class="mt-5">
     <!-- ═══════════ COMPOSER ═══════════ -->
     <section id="composer" class="fade-up glass-d rounded-3xl p-5 sm:p-7 lg:p-8" style="animation-delay:.1s" aria-labelledby="composerTitle">
@@ -367,36 +368,7 @@
       </form>
       <div id="snipList" class="mt-5 space-y-3" aria-live="polite"></div>
     </section>
-    <!-- Cowork (documentation/COWORK_IMPLEMENTATION.md): the Team tab; hidden until the cowork module is switched on -->
-    <section id="viewTeam" data-view="team" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="teamTitle">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="teamTitle" class="text-lg font-semibold tracking-tight">Team</h2>
-          <p class="mt-1 text-xs text-white/45">Work on posts together. Posts here are proposals: only the owner approves and schedules them.</p>
-        </div>
-        <a href="/approve" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Open the client page</a>
-      </div>
-      <div class="mt-5 grid gap-4 lg:grid-cols-3">
-        <div class="lg:col-span-2">
-          <h3 class="text-sm font-semibold">Approval</h3>
-          <div id="teamPipeline" class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"></div>
-          <div id="teamPost" class="mt-4 rounded-2xl border border-white/10 p-4"></div>
-        </div>
-        <div>
-          <h3 class="text-sm font-semibold">Members <span id="teamSeats" class="font-normal text-white/45"></span></h3>
-          <div id="teamMembers" class="mt-3 space-y-2"></div>
-          <h3 class="mt-6 text-sm font-semibold">Activity</h3>
-          <ul id="teamLog" class="mt-3 space-y-2 text-xs text-white/55"></ul>
-          <div id="teamLinks"></div>
-          <div id="teamReport"></div>
-          <div id="teamProcess"></div>
-          <div id="teamClients"></div>
-          <div id="teamLibrary"></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="viewDrafts" data-view="drafts" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="draftsTitle">
+<section id="viewDrafts" data-view="drafts" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="draftsTitle">
       <h2 id="draftsTitle" class="text-lg font-semibold tracking-tight">Drafts</h2>
       <p class="mt-1 text-xs text-white/45">Unfinished posts. We keep the last 5; saving a sixth removes the oldest.</p>
       <div id="draftList" class="mt-5 space-y-3" aria-live="polite"></div>
@@ -1393,7 +1365,7 @@
   </dialog>
 
   <script src="/assets/status.js?v=5951604964" defer></script>
-  <script src="/assets/vane.js?v=14c8763aaf"></script>
+  <script src="/assets/vane.js?v=1873883272"></script>
   <script src="/assets/usage-meter.js?v=3f55d4917b"></script>
   <script src="/assets/media-picker.js?v=4c4df7c965"></script>
   <script src="/assets/insights.js?v=392ca169b9"></script>
@@ -1401,9 +1373,9 @@
   <script src="/assets/dashboard.js?v=2c515d5d0c"></script>
   <script src="/assets/ai.js?v=2f03b6b718"></script>
   <script src="/assets/lightbox.js?v=d992104045"></script>
-  <script src="/assets/library.js?v=b52e30ea7f"></script>
+  <script src="/assets/library.js?v=e6400e993b"></script>
   <script src="/assets/library-picker.js?v=ea039ee487"></script>
-  <script src="/assets/cowork.js?v=b5ce5ff28d"></script>
+  <script src="/assets/workspace-panel.js?v=8c1aa0885e" defer></script>
   <script src="/assets/snippets.js?v=2833a28950"></script>
   <script src="/assets/feeds.js?v=bce71eb587"></script>
   <script src="/assets/drafts.js?v=9ce82a983a"></script>
@@ -1420,5 +1392,6 @@
   <script src="/assets/agentlog.js?v=5d3a036e56"></script>
   <script src="/assets/composer-tools.js?v=0c636c4c2b"></script>
   <script src="/assets/track.js?v=a3d04e70d1" data-path="/app" defer></script>
+  <script src="/assets/invite-banner.js?v=6b7321ba0a" defer></script>
 </body>
 </html>

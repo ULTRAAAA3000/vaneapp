@@ -4,6 +4,7 @@
  * returned or commented → the owner and the author; a team comment → the owner and the author. Never the person who did it.
  * Each member chooses e-mail and Telegram (the Analytics bot, once linked) in the Team tab. Telling is best effort: it never fails or slows the step.
  */
+import { siteOf, productUrl } from './hosts';
 import type { Env } from '../../../types';
 import { sendText, botByUser, localParts, esc, type BotEnv } from './analyticsbot';
 import { emailConfigured, sendMail } from './mail';
@@ -52,7 +53,7 @@ export async function notify(env: Env, o: { workspaceId: string; ownerId: string
     if (!item) return;
     const who = await recipientsFor(env, o.workspaceId, o.ownerId, item.authorId, o.actorId, o.event);
     const lead = o.event.startsWith('client_') ? WHAT[o.event] : `${o.actor} ${WHAT[o.event]}`;
-    const text = `${lead}:\n“${cut(item.content, 120)}”\n\nOpen it: ${o.origin}/app#team`;
+    const text = `${lead}:\n“${cut(item.content, 120)}”\n\nOpen it: ${workspaceUrl(o.origin)}`;
     for (const r of who) await deliver(env, r, 'Vane Cowork', text);
   } catch (err) {
     console.error('cowork notify failed:', err instanceof Error ? err.message : 'unknown');
@@ -67,6 +68,9 @@ export interface Report {
   status: Record<string, number>;
   reviewHours: number | null;
 }
+
+/** The workspace lives on its own host in production; local dev and previews keep their origin. */
+const workspaceUrl = (origin: string): string => { try { return siteOf(new URL(origin).hostname) === 'other' ? `${origin}/workspace` : productUrl('workspace'); } catch { return `${origin}/workspace`; } };
 
 const COUNTED = ['created', 'submitted', 'approved', 'returned', 'scheduled', 'commented', 'client_approved', 'client_returned', 'client_commented'];
 

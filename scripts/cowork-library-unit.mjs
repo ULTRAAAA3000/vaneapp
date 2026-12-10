@@ -109,7 +109,7 @@ console.log('\nFiles');
   check('schema.sql and the migration create the table', s.includes('CREATE TABLE IF NOT EXISTS workspace_snippets') && m.includes('CREATE TABLE IF NOT EXISTS workspace_snippets'));
   check('the npm script exists', /"db:migrate:cowork-library"/.test(readFileSync('package.json', 'utf8')));
   const app = readFileSync('public/app.html', 'utf8');
-  check('the Team tab has the library panel', app.includes('id="teamLibrary"'));
+  check('the workspace post editor can insert from the library', readFileSync('public/assets/workspace-posts.js', 'utf8').includes('/api/cowork/library'));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

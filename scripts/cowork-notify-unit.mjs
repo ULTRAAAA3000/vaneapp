@@ -113,7 +113,7 @@ console.log('\nMail is really sent when configured');
   try {
     const id = (await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', post())).body.id;
     await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', { id, action: 'submit' });
-    check('submitting mails the owner', sent.length === 1 && sent[0].to[0] === 'user1@example.com' && /sent a post to review/.test(sent[0].text) && /Autumn menu/.test(sent[0].text) && /\/app#team/.test(sent[0].text));
+    check('submitting mails the owner', sent.length === 1 && sent[0].to[0] === 'user1@example.com' && /sent a post to review/.test(sent[0].text) && /Autumn menu/.test(sent[0].text) && /\/workspace/.test(sent[0].text));
     await call(itemApi.onRequestPost, 'u1', '/api/cowork/items', 'POST', { id, action: 'return', comment: 'Fix' });
     check('returning mails the author, not the owner', sent.length === 2 && sent[1].to[0] === 'user2@example.com' && /returned your post/.test(sent[1].text));
     const link = await call(linkApi.onRequestPost, 'u1', '/api/cowork/links', 'POST', { itemIds: [(await (async () => { await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', { id, action: 'submit' }); return id; })())], label: 'Cafe' });
@@ -206,7 +206,7 @@ console.log('\nFiles');
   check('schema.sql and the migration have the columns', ['notify_email', 'notify_telegram', 'channel_ids', 'report_sent_at'].every((c) => s.includes(c) && m.includes(c)));
   check('the npm script exists', /"db:migrate:cowork-notify"/.test(readFileSync('package.json', 'utf8')));
   check('the cron runs the reports', /runCoworkReports/.test(readFileSync('worker/src/index.ts', 'utf8')));
-  check('the Team tab has the report block', readFileSync('public/app.html', 'utf8').includes('id="teamReport"'));
+  check('the Team page has the report block', readFileSync('public/assets/workspace-team.js', 'utf8').includes('id="tRep"') && readFileSync('public/assets/workspace-team.js', 'utf8').includes('/api/cowork/report'));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

@@ -109,7 +109,7 @@ console.log('\n1. A file can only come from the owner’s Library');
   check('and so does editing: no swap to an outside address', patch.status === 400);
   const view = await w.call(itemApi.onRequestGet, 'u1', `/api/cowork/items?id=${ok.body.id}`);
   check('the owner gets the attachment in the post to review', view.body.item.mediaUrl === `https://vaneapp.dev/api/media/${OWNKEY}`);
-  check('the page shows it to the owner before approval', readFileSync('public/assets/cowork.js', 'utf8').includes('Attached file:') && readFileSync('public/assets/cowork.js', 'utf8').includes('No file attached.'));
+  check('the page shows it to the owner before approval', readFileSync('public/assets/workspace-posts.js', 'utf8').includes('Attached file') && readFileSync('public/assets/workspace-posts.js', 'utf8').includes('No file attached.'));
   // an old proposal made before the rule, with an outside address
   const old = crypto.randomUUID();
   w.db.prepare("INSERT INTO workspace_items (id, workspace_id, author_id, content, channel_ids, media_url, status) VALUES (?, (SELECT id FROM workspaces), 'u2', 'Old', ?, 'https://evil.example.net/z.jpg', 'draft')").run(old, JSON.stringify([CH]));

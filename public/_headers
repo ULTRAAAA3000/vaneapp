@@ -16,6 +16,10 @@
 /app
   Cache-Control: no-store
 
+/workspace
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
 /approve
   Cache-Control: no-store
   X-Robots-Tag: noindex, nofollow, noarchive

@@ -124,6 +124,18 @@ export async function acceptInvite(env: Env, userId: string, token: string): Pro
     .prepare('SELECT id, workspace_id, email, role, expires_at FROM workspace_invites WHERE token_hash = ?1')
     .bind(await hashApiKey(token))
     .first<{ id: string; workspace_id: string; email: string; role: InviteRole; expires_at: number }>();
+  return join(env, userId, inv);
+}
+
+type InviteRow = { id: string; workspace_id: string; email: string; role: InviteRole; expires_at: number } | null;
+
+/** The invite sits in the account's own inbox (sent to its e-mail): the same checks as the link, without the token. */
+export async function acceptInviteById(env: Env, userId: string, inviteId: string): Promise<Accepted> {
+  const inv = await env.DB.prepare('SELECT id, workspace_id, email, role, expires_at FROM workspace_invites WHERE id = ?1').bind(inviteId).first<NonNullable<InviteRow>>();
+  return join(env, userId, inv);
+}
+
+async function join(env: Env, userId: string, inv: InviteRow): Promise<Accepted> {
   if (!inv || inv.expires_at <= now()) return { ok: false, status: 404, error: 'This invite link does not work or has expired.' };
   const me = await env.DB.prepare('SELECT lower(email) AS email FROM users WHERE id = ?1').bind(userId).first<{ email: string }>();
   if (!me || me.email !== inv.email) return { ok: false, status: 403, error: 'This invite was sent to another e-mail. Sign in with that account.' };
@@ -142,6 +154,22 @@ export async function acceptInvite(env: Env, userId: string, token: string): Pro
   if (!joined.meta.changes) return { ok: false, status: 409, error: 'This workspace has no free seat right now. Ask its owner.' };
   await env.DB.prepare('DELETE FROM workspace_invites WHERE id = ?1').bind(inv.id).run();
   return { ok: true, workspaceId: inv.workspace_id, role: inv.role };
+}
+
+export interface InboxInvite { id: string; workspaceName: string; role: InviteRole; invitedBy: string; expiresAt: number }
+
+/** Invites waiting for this account (sent to its e-mail), newest first. Never the token, never anybody else's. */
+export async function inboxOf(env: Env, userId: string): Promise<InboxInvite[]> {
+  const { results } = await env.DB
+    .prepare(`SELECT i.id, w.name, i.role, u.name AS by_name, u.email AS by_email, i.expires_at
+                FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users u ON u.id = i.created_by
+               WHERE i.email = (SELECT lower(email) FROM users WHERE id = ?1) AND i.expires_at > ?2 ORDER BY i.created_at DESC LIMIT 10`)
+    .bind(userId, now()).all<{ id: string; name: string; role: InviteRole; by_name: string | null; by_email: string; expires_at: number }>();
+  return results.map((r) => ({ id: r.id, workspaceName: r.name, role: r.role, invitedBy: r.by_name || r.by_email, expiresAt: r.expires_at }));
+}
+
+export async function declineInvite(env: Env, userId: string, inviteId: string): Promise<boolean> {
+  return (await env.DB.prepare('DELETE FROM workspace_invites WHERE id = ?1 AND email = (SELECT lower(email) FROM users WHERE id = ?2)').bind(inviteId, userId).run()).meta.changes > 0;
 }
 
 export type Changed = { ok: true } | { ok: false; status: 404 | 409; error: string };

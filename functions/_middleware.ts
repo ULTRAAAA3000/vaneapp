@@ -30,9 +30,12 @@ import { profilePage } from './api/lib/publicprofile';
 const VIDEO_API = ['/api/video/', '/api/v1/video/'];
 
 /** What studio. may call: the video API, sign-in/out, and API keys (the video dashboard creates cvid_ keys). */
-const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan'];
+const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan', '/api/cowork/inbox'];
 
-const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/'];
+const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/', '/api/cowork/inbox'];
+
+/** What workspace. may call: sign-in, the whole Cowork API, the media files of posts and the plan state. */
+const WORKSPACE_API = ['/api/auth/', '/api/cowork/', '/api/media/', '/api/billing/plan', '/api/analytics/'];
 
 const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/blocks', '/api/tags', '/api/activity/new'];
 
@@ -60,6 +63,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (site === 'post' && startsWithAny(path, VIDEO_API)) return fail(404, 'Not found');
     if (site === 'studio' && !startsWithAny(path, STUDIO_API)) return fail(404, 'Not found');
     if (site === 'analytics' && !startsWithAny(path, ANALYTICS_API)) return fail(404, 'Not found');
+    if (site === 'workspace' && !startsWithAny(path, WORKSPACE_API)) return fail(404, 'Not found');
     if (site === 'feed' && !startsWithAny(path, FEED_API)) return fail(404, 'Not found');
     return next();
   }
@@ -76,18 +80,21 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
   } else if (site === 'studio') {
     if (path === '/') return rewrite('/studio');
     if (path === '/studio') return Response.redirect(keepQuery(here('/')), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
   } else if (site === 'analytics') {
     if (path === '/') return rewrite('/analytics');
     if (path === '/analytics') return Response.redirect(here('/'), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
   } else if (site === 'feed') {
     if (path === '/') {
       if (await moduleOffFor(env, request, 'profile')) return fail(404, 'The feed is not available right now.');
@@ -101,12 +108,21 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
+  } else if (site === 'workspace') {
+    if (path === '/') return rewrite('/workspace');
+    if (path === '/workspace') return Response.redirect(keepQuery(here('/')), 308);
+    if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
+    if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
+    if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
+    if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
   } else {
     if (path.length > 1 && path.charCodeAt(1) === 64 && !(await moduleOffFor(env, request, 'profile'))) return profilePage(env, path.slice(2), url.search);   // charCodeAt(1) === 64: '@'
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
   }
   return next();
 };

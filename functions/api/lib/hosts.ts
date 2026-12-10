@@ -6,12 +6,13 @@
  *   post.vaneapp.dev    Vane Post: the posting dashboard
  *   studio.vaneapp.dev  Vane Studio: the video dashboard
  *   analytics.vaneapp.dev  Vane Analytics: results of your posts across networks (coming soon)
+ *   workspace.vaneapp.dev  the Cowork workspace: boards, ideas, plan and team of a Cowork account
  *   feed.vaneapp.dev    Vane Feed: every author's public posts, one stream, newest first
  *   anything else       local dev (localhost) and *.pages.dev previews: nothing is rewritten, /app and /studio both work
  */
 export const ROOT_DOMAIN = 'vaneapp.dev';
 
-export type Site = 'apex' | 'post' | 'studio' | 'analytics' | 'feed' | 'other';
+export type Site = 'apex' | 'post' | 'studio' | 'analytics' | 'workspace' | 'feed' | 'other';
 
 export function siteOf(hostname: string): Site {
   const h = hostname.toLowerCase();
@@ -19,12 +20,13 @@ export function siteOf(hostname: string): Site {
   if (h === `post.${ROOT_DOMAIN}`) return 'post';
   if (h === `studio.${ROOT_DOMAIN}`) return 'studio';
   if (h === `analytics.${ROOT_DOMAIN}`) return 'analytics';
+  if (h === `workspace.${ROOT_DOMAIN}`) return 'workspace';
   if (h === `feed.${ROOT_DOMAIN}`) return 'feed';
   return 'other';
 }
 
 /** Absolute address of a product's own host. */
-export const productUrl = (product: 'post' | 'studio' | 'analytics' | 'feed', path = '/'): string => `https://${product}.${ROOT_DOMAIN}${path}`;
+export const productUrl = (product: 'post' | 'studio' | 'analytics' | 'workspace' | 'feed', path = '/'): string => `https://${product}.${ROOT_DOMAIN}${path}`;
 
 /**
  * Where public video links live: Vane Studio's own host in production (even when the request came through the main site),
