@@ -1,50 +1,116 @@
 (function () {
   'use strict';
-  // Cowork, closed preview: the Team tab. The approval board is still SAMPLE data (stage 3); the workspace, members and invites are real (/api/cowork).
+  // Cowork, closed preview: the Team tab. Everything here is real (/api/cowork): the workspace, its members and invites (stage 2),
+  // the posts a team proposes, their approval, comments and the journal (stage 3). The server decides what each role may do; the buttons only mirror it.
   var pipeline = document.getElementById('teamPipeline');
   if (!pipeline) return;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   var STAGES = [['draft', 'Draft'], ['review', 'In review'], ['approved', 'Approved'], ['scheduled', 'Scheduled']];
-  var posts = [
-    { id: 1, text: 'Autumn menu is live. Three new dishes, all made with local produce.', stage: 'draft', by: 'Anna K.', comments: [] },
-    { id: 2, text: 'Meet the team behind the bar: a short story about how we pick our coffee.', stage: 'review', by: 'Mark S.', comments: [{ who: 'Client', text: 'Please use the new logo.' }] },
-    { id: 3, text: 'Friday night: live music from 8 pm. Book a table in the link.', stage: 'approved', by: 'Anna K.', comments: [] },
-    { id: 4, text: 'Thank you for a great month. See you in November!', stage: 'scheduled', by: 'Mark S.', comments: [] }
-  ];
-  var log = ['Anna K. sent “Meet the team…” to review', 'Client left a comment on “Meet the team…”', 'You approved “Friday night…”'];
-  var openId = 2;
+  var T = { created: 'created a post', edited: 'edited a post', submitted: 'sent a post to review', withdrawn: 'withdrew a post', approved: 'approved a post', returned: 'returned a post', scheduled: 'scheduled a post', commented: 'commented', deleted: 'deleted a post' };
+  var D = { items: [], channels: [], log: [], role: null, userId: null, ready: false }, openId = null, detail = null, mode = 'view';   // mode: view | new | edit | return
 
-  function draw() {
+  function note(t, bad) { if (window.Vane && Vane.toast) Vane.toast(bad ? 'err' : 'ok', t); }
+  function when(sec) { return sec ? new Date(sec * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'no time set'; }
+  function localValue(sec) { if (!sec) return ''; var d = new Date(sec * 1000), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function chanNames(ids) { return ids.map(function (id) { var c = D.channels.filter(function (x) { return x.id === id; })[0]; return c ? c.name : 'removed channel'; }).join(', ') || 'no channel'; }
+  function canEdit() { return D.role === 'owner' || D.role === 'editor'; }
+  function mayTouch(it) { return D.role === 'owner' || (D.role === 'editor' && it.authorId === D.userId); }
+
+  function drawBoard() {
+    if (!D.ready) { pipeline.innerHTML = '<p class="text-xs text-white/45 sm:col-span-2 xl:col-span-4">Loading…</p>'; return; }
     pipeline.innerHTML = STAGES.map(function (s) {
-      var items = posts.filter(function (p) { return p.stage === s[0]; });
+      var items = D.items.filter(function (p) { return p.status === s[0] || (s[0] === 'draft' && p.status === 'returned'); });
       return '<div class="rounded-2xl border border-white/10 p-3"><div class="flex items-center justify-between text-xs text-white/55"><span class="font-semibold text-white/80">' + s[1] + '</span><span>' + items.length + '</span></div>' +
-        items.map(function (p) { return '<button type="button" data-post="' + p.id + '" class="mt-2 block w-full rounded-xl bg-white/[0.05] p-2.5 text-left text-xs leading-snug text-white/75 hover:bg-white/10"' + (p.id === openId ? ' aria-current="true"' : '') + '>' + esc(p.text.slice(0, 60)) + (p.text.length > 60 ? '…' : '') + '</button>'; }).join('') + '</div>';
+        items.map(function (p) { return '<button type="button" data-post="' + p.id + '" class="mt-2 block w-full rounded-xl bg-white/[0.05] p-2.5 text-left text-xs leading-snug text-white/75 hover:bg-white/10"' + (p.id === openId ? ' aria-current="true"' : '') + '>' + (p.status === 'returned' ? '<span class="mr-1 rounded-full bg-amber-400/20 px-1.5 text-[10px] text-amber-200">returned</span>' : '') + esc(p.content.slice(0, 60)) + (p.content.length > 60 ? '…' : '') + '</button>'; }).join('') + '</div>';
     }).join('');
-
-    var p = posts.filter(function (x) { return x.id === openId; })[0];
-    var next = { draft: ['review', 'Send to review'], review: ['approved', 'Approve'], approved: ['scheduled', 'Schedule'] }[p.stage];
-    $('teamPost').innerHTML = '<p class="text-sm leading-relaxed text-white/85">' + esc(p.text) + '</p><p class="mt-1 text-xs text-white/40">By ' + esc(p.by) + '</p>' +
-      (p.comments.length ? '<ul class="mt-3 space-y-1.5">' + p.comments.map(function (c) { return '<li class="rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-white/70"><span class="font-semibold text-white/85">' + esc(c.who) + ':</span> ' + esc(c.text) + '</li>'; }).join('') + '</ul>' : '<p class="mt-3 text-xs text-white/40">No comments yet.</p>') +
-      '<div class="mt-3 flex flex-wrap gap-2">' + (next ? '<button type="button" class="btn btn-white btn-sm" data-move="' + next[0] + '">' + next[1] + '</button>' : '') +
-      '<button type="button" class="btn btn-ghost btn-sm" data-comment="1">Add a comment</button></div>' +
-      '<p class="mt-3 text-[11px] text-white/35">An editor can only send a post to review: approving and scheduling are for the owner or the client by link.</p>';
-
-    $('teamLog').innerHTML = log.slice(0, 6).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
   }
 
-  document.addEventListener('click', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-post],[data-move],[data-comment]') : null;
-    if (!t || !pipeline) return;
-    var p = posts.filter(function (x) { return x.id === openId; })[0];
-    if (t.hasAttribute('data-post')) openId = Number(t.getAttribute('data-post'));
-    else if (t.hasAttribute('data-move')) { p.stage = t.getAttribute('data-move'); log.unshift('You moved “' + p.text.slice(0, 24) + '…” to ' + p.stage); }
-    else if (t.hasAttribute('data-comment')) { p.comments.push({ who: 'You', text: 'Sample comment' }); log.unshift('You commented on “' + p.text.slice(0, 24) + '…”'); }
-    else return;
-    draw();
+  function form(it) {
+    var sel = it ? it.channelIds : [];
+    return '<form id="itForm" class="space-y-3" autocomplete="off"><textarea id="itText" class="field w-full" rows="5" maxlength="5000" placeholder="The text of the post" aria-label="Text">' + esc(it ? it.content : '') + '</textarea>' +
+      (D.channels.length ? '<fieldset><legend class="text-xs text-white/50">Channels (the owner’s)</legend><div class="mt-1 flex flex-wrap gap-2">' + D.channels.map(function (c) { return '<label class="flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs"><input type="checkbox" name="ch" value="' + esc(c.id) + '"' + (sel.indexOf(c.id) >= 0 ? ' checked' : '') + ' /> ' + esc(c.name) + ' <span class="text-white/40">' + esc(c.type) + '</span></label>'; }).join('') + '</div></fieldset>' : '<p class="text-xs text-amber-200">The owner has no connected channels yet.</p>') +
+      '<label class="block text-xs text-white/50">Wanted time<input id="itTime" type="datetime-local" class="field mt-1 w-full" value="' + localValue(it && it.scheduledAt) + '" /></label>' +
+      '<div class="flex gap-2"><button type="submit" class="btn btn-white btn-sm">' + (it ? 'Save' : 'Save draft') + '</button><button type="button" class="btn btn-ghost btn-sm" data-cancel="1">Cancel</button></div></form>';
+  }
+  function formBody() {
+    var ch = [].map.call(document.querySelectorAll('#itForm input[name="ch"]:checked'), function (x) { return x.value; });
+    var t = $('itTime').value;
+    return { content: $('itText').value, channelIds: ch, scheduledAt: t ? Math.floor(new Date(t).getTime() / 1000) : null };
+  }
+
+  function drawPost() {
+    var box = $('teamPost');
+    if (!D.ready) { box.innerHTML = ''; return; }
+    if (mode === 'new') { box.innerHTML = form(null); return; }
+    var head = '<div class="mb-3 flex items-center justify-between"><span class="text-xs text-white/45">' + D.items.length + ' posts</span>' + (canEdit() ? '<button type="button" class="btn btn-white btn-sm" data-new="1">New post</button>' : '') + '</div>';
+    if (!openId || !detail) { box.innerHTML = head + '<p class="text-sm text-white/45">' + (D.items.length ? 'Pick a post on the board.' : 'No posts yet. ' + (canEdit() ? 'Press “New post” to propose the first one.' : 'The team has not proposed any.')) + '</p>'; return; }
+    var it = detail.item;
+    if (mode === 'edit') { box.innerHTML = head + form(it); return; }
+    var owner = D.role === 'owner', st = it.status, touch = mayTouch(it), b = [];
+    if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(['submit', 'Send to review', 'white']); }
+    if (touch && (st === 'review' || st === 'approved')) b.push(['withdraw', 'Withdraw', 'ghost']);
+    if (owner && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with comment', 'ghost']); }
+    if (owner && st === 'approved') b.push(['schedule', 'Schedule', 'white']);
+    if (touch && st !== 'scheduled') b.push(['delete', 'Delete', 'ghost']);
+    box.innerHTML = head +
+      '<p class="whitespace-pre-wrap text-sm leading-relaxed text-white/85">' + esc(it.content) + '</p>' +
+      '<p class="mt-2 text-xs text-white/40">' + esc(it.authorEmail) + ' · ' + esc(chanNames(it.channelIds)) + ' · ' + esc(when(it.scheduledAt)) + ' · <span class="text-white/70">' + st + '</span></p>' +
+      '<div class="mt-3 flex flex-wrap gap-2">' + b.map(function (x) { return '<button type="button" class="btn btn-' + x[2] + ' btn-sm" data-do="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      (mode === 'return' ? '<form id="retForm" class="mt-3 space-y-2"><textarea id="retText" class="field w-full" rows="3" maxlength="1000" placeholder="What should change?" aria-label="Comment"></textarea><button type="submit" class="btn btn-white btn-sm">Return</button></form>' : '') +
+      '<h4 class="mt-4 text-xs font-semibold text-white/70">Comments</h4>' +
+      (detail.comments.length ? '<ul class="mt-2 space-y-1.5">' + detail.comments.map(function (c) { return '<li class="rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-white/70"><span class="font-semibold text-white/85">' + esc(c.authorEmail) + ':</span> ' + esc(c.body) + '</li>'; }).join('') + '</ul>' : '<p class="mt-1 text-xs text-white/40">No comments yet.</p>') +
+      '<form id="comForm" class="mt-2 flex gap-2"><input id="comText" class="field min-w-0 flex-1" maxlength="1000" placeholder="Write a comment" aria-label="Comment" /><button type="submit" class="btn btn-ghost btn-sm">Send</button></form>';
+  }
+
+  function drawLog() {
+    $('teamLog').innerHTML = D.log.length ? D.log.slice(0, 10).map(function (l) { return '<li>' + esc(l.email || 'Someone') + ' ' + esc(T[l.action] || l.action) + '</li>'; }).join('') : '<li>Nothing yet.</li>';
+  }
+  function draw() { drawBoard(); drawPost(); drawLog(); }
+
+  function loadItems(keep) {
+    return Vane.api('GET', '/api/cowork/items').then(function (r) {
+      if (!r.ok) { D.ready = false; pipeline.innerHTML = ''; $('teamPost').innerHTML = '<p class="text-xs text-white/45">' + (r.status === 404 ? 'Create a workspace to start.' : esc(r.error || 'Could not load.')) + '</p>'; return; }
+      D.items = r.data.items; D.channels = r.data.channels; D.log = r.data.log; D.role = r.data.role; D.userId = r.data.userId; D.ready = true;
+      if (openId && !D.items.some(function (i) { return i.id === openId; })) { openId = null; detail = null; }
+      return openId ? open(openId, true) : draw();
+    });
+  }
+  function open(id, quiet) {
+    openId = id; if (!quiet) mode = 'view';
+    return Vane.api('GET', '/api/cowork/items?id=' + encodeURIComponent(id)).then(function (r) { detail = r.ok ? r.data : null; draw(); });
+  }
+  function done(r, msg) { if (!r.ok) { note(r.error || 'Could not do that.', true); return Promise.resolve(); } if (msg) note(msg); mode = 'view'; return loadItems(true); }
+  function act(action, comment) { return Vane.api('POST', '/api/cowork/items', { id: openId, action: action, comment: comment }).then(function (r) { return done(r, { submit: 'Sent to review.', withdraw: 'Withdrawn.', approve: 'Approved.', 'return': 'Returned.', schedule: 'Scheduled.' }[action]); }); }
+
+  var teamBox = $('viewTeam');
+  teamBox.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-post],[data-new],[data-do],[data-cancel]') : null;
+    if (!t) return;
+    if (t.hasAttribute('data-post')) return open(t.getAttribute('data-post'));
+    if (t.hasAttribute('data-new')) { mode = 'new'; return draw(); }
+    if (t.hasAttribute('data-cancel')) { mode = 'view'; return draw(); }
+    var a = t.getAttribute('data-do');
+    if (a === 'edit') { mode = 'edit'; return draw(); }
+    if (a === 'return') { mode = 'return'; return draw(); }
+    if (a === 'delete') { if (!window.confirm('Delete this post?')) return; return Vane.api('DELETE', '/api/cowork/items?id=' + encodeURIComponent(openId)).then(function (r) { openId = null; detail = null; return done(r, 'Deleted.'); }); }
+    return act(a);
   });
-  draw();
+  teamBox.addEventListener('submit', function (e) {
+    var id = e.target.id;
+    if (id === 'itForm') {
+      e.preventDefault();
+      if (mode === 'new') Vane.api('POST', '/api/cowork/items', formBody()).then(function (r) { if (r.ok) openId = r.data.id; return done(r, 'Saved.'); }).then(function () { if (openId) open(openId); });
+      else Vane.api('PATCH', '/api/cowork/items', Object.assign({ id: openId }, formBody())).then(function (r) { return done(r, 'Saved.'); });
+    } else if (id === 'retForm') {
+      e.preventDefault(); act('return', $('retText').value);
+    } else if (id === 'comForm') {
+      e.preventDefault();
+      var v = $('comText').value;
+      if (v.trim()) Vane.api('POST', '/api/cowork/comments', { itemId: openId, body: v }).then(function (r) { return done(r); });
+    }
+  });
 
   // ── the workspace: real data ──
   var ws = null;
@@ -80,6 +146,7 @@
   }
 
   function load() {
+    loadItems();
     Vane.api('GET', '/api/cowork/workspace').then(function (r) {
       if (!r.ok) { box.innerHTML = '<p class="text-xs text-white/45">' + esc(r.error || 'Could not load the workspace.') + '</p>'; return; }
       ws = r.data;
