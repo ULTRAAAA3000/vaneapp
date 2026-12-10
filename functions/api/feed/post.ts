@@ -6,7 +6,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, json, methodNotAllowed, UUID_RE } from '../lib/http';
 import { requireUser } from '../lib/auth';
-import { blockedFromPost } from '../lib/feedaccess';
+import { blockedFromPost, viewerBlockedAuthor } from '../lib/feedaccess';
 import { mediaSizes, siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { deleteOwnPost, ownedByViewer } from '../lib/postmoderation';
 import { commentCounts, featureMissing, likedByViewer, publicPostById, repostCounts, repostedByViewer } from '../lib/profileposts';
@@ -18,7 +18,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const viewer = await viewerId(request, env);
   try {
     const post = await publicPostById(env, id);
-    if (!post || (await blockedFromPost(env, viewer, id))) return fail(404, 'This post is not available.');
+    if (!post || (await blockedFromPost(env, viewer, id)) || (await viewerBlockedAuthor(env, viewer, id))) return fail(404, 'This post is not available.');
     const [liked, comments, reposts, reposted, verified, sizes, own] = await Promise.all([
       viewer ? likedByViewer(env, viewer, [id]) : Promise.resolve(null),
       commentCounts(env, [id]),

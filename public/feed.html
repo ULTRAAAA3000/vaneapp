@@ -351,6 +351,7 @@
     @media(hover:hover){.ftab[aria-selected=false]:hover{background:rgba(255,255,255,.08);color:var(--tx)}}
     .hfol{cursor:pointer;font-family:inherit;min-height:34px}.hfol[aria-pressed=true]{background:#fff;color:#010101;border-color:#fff}
     .hfol[hidden],.ftabs[hidden]{display:none}
+    .hblk[data-arm]{background:#f4212e;border-color:#f4212e;color:#fff}.hblk[aria-pressed=true]{background:none;color:var(--mut);border-color:var(--line)}
     .hflag{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;color:var(--dim);transition:color .2s,background .2s}.hflag:hover,.hflag:focus-visible{color:var(--tx);background:rgba(255,255,255,.08)}.hflag[hidden]{display:none}
     /* the report dialog */
     .rdlg{width:min(23rem,calc(100vw - 2rem));padding:1.2rem;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#101216;color:var(--tx)}
@@ -422,7 +423,7 @@
         <div id="sug" class="sug" role="listbox" aria-label="Search suggestions" hidden></div>
       </form>
       <section id="tagbar" class="hero" hidden><span class="hico" aria-hidden="true"><svg class="i"><use href="#i-hash"/></svg></span><div class="hmain"><h2 id="tagName"></h2><p id="tagStats"></p></div></section>
-      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aReport" class="hflag" href="#" rel="nofollow" aria-label="Report this account" title="Report this account" hidden><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></a><button type="button" id="aFollow" class="hbtn hfol" aria-pressed="false" hidden>Follow</button><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
+      <section id="authorbar" class="hero" hidden><span id="aAv"></span><div class="hmain"><h2><span id="aName"></span><span id="aVf"></span></h2><p id="aHandle"></p><p id="aBio" class="hbio" hidden></p></div><a id="aReport" class="hflag" href="#" rel="nofollow" aria-label="Report this account" title="Report this account" hidden><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></a><button type="button" id="aFollow" class="hbtn hfol" aria-pressed="false" hidden>Follow</button><button type="button" id="aBlock" class="hbtn hfol hblk" hidden>Block</button><a id="aOpen" class="hbtn" href="#">Profile<svg class="i" aria-hidden="true"><use href="#i-go"/></svg></a></section>
       <section id="trending" class="trend" aria-labelledby="trendTitle" hidden><h2 id="trendTitle">Trending</h2><div id="trendList"></div></section>
 
       <div id="list" aria-live="polite">
@@ -439,6 +440,6 @@
 
   <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/hashtags.js?v=8f501c21b9"></script>
-  <script src="/assets/feed.js?v=d37be8f2da"></script>
+  <script src="/assets/feed.js?v=3f8d1e8bf8"></script>
 </body>
 </html>

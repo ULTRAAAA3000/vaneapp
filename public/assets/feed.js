@@ -217,6 +217,7 @@
     report: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a post' },
     reportc: { icon: 'flag',   tone: 'acc',    title: 'Log in to report a comment' },
     follow: { icon: 'user',    tone: 'acc',    title: 'Log in to follow authors' },
+    block: { icon: 'user',     tone: 'acc',    title: 'Log in to block people' },
     act:    { icon: 'user',    tone: 'acc',    title: 'Log in to join in' }
   };
   function askLogin(what) {
@@ -912,14 +913,14 @@
     if (a) flag.href = Vane.siteHome().replace(/\/$/, '') + '/report?h=' + encodeURIComponent(a.handle);
     if (a || first) document.title = (a ? a.name + ' (@' + a.handle + ')' : name) + ' — Vane Feed';
     if (a) document.getElementById('title').textContent = a.name;
-    if (a) folSetup(a.handle);
+    if (a) { folSetup(a.handle); blkSetup(a.handle); }
   }
   function authorGone() {
     document.getElementById('aName').textContent = '@' + AUTHOR;
     document.getElementById('aHandle').textContent = 'This author is not available.';
     document.getElementById('aOpen').hidden = true;
     document.getElementById('aReport').hidden = true;
-    folBtn.hidden = true;
+    folBtn.hidden = true; blkBtn.hidden = true;
   }
 
   // ── trending (the home page only)
@@ -1314,10 +1315,14 @@
     if (t === TAB) return;
     if (t === 'following' && ME === false) { askLogin('follow'); return; }
     TAB = t;
-    GEN++;
-    loading = false; done = false; next = null; P = {}; ORDER = []; LIVE.newest = 0; LIVE.busy = false; liveStop();
     try { history.replaceState(null, '', t === 'following' ? '?tab=following' : location.pathname); } catch (e) { /* the address stays as it was */ }
     paintTabs();
+    reloadFeed();
+  }
+  /** Start the list again from the top (a new tab, or a person was blocked or unblocked); an answer still on its way for the old list is dropped. */
+  function reloadFeed() {
+    GEN++;
+    loading = false; done = false; next = null; P = {}; ORDER = []; LIVE.newest = 0; LIVE.busy = false; liveStop();
     list.innerHTML = '<div class="skel" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i><i></i></span></div><div class="skel" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i><i></i></span></div>';
     more.hidden = true;
     window.scrollTo(0, 0);
@@ -1337,21 +1342,61 @@
   }
 
   // ── the Follow button on an author's page (PUT /api/follows, the same as on the public profile)
-  var folBtn = $('aFollow'), FOL = { on: false, busy: false, handle: null };
+  var folBtn = $('aFollow'), FOL = { on: false, busy: false, handle: null, self: false };
   function folPaint() {
     folBtn.textContent = FOL.on ? 'Following' : 'Follow';
     folBtn.setAttribute('aria-pressed', String(FOL.on));
   }
   async function folSetup(handle) {
     if (FOL.handle === handle) return;
-    FOL.handle = handle; FOL.on = false; folBtn.hidden = false; folPaint();
+    FOL.handle = handle; FOL.on = false; FOL.self = false; folBtn.hidden = false; folPaint();
     var r = await Vane.api('GET', '/api/follows?handle=' + encodeURIComponent(handle), undefined, { noRedirect: true });
     if (FOL.handle !== handle) return;
     if (r.status === 401) { ME = false; return; }   // a guest sees the button and gets the sheet when pressing it
     if (!r.ok || !r.data) return;
-    if (r.data.self) { folBtn.hidden = true; return; }
+    if (r.data.self) { FOL.self = true; folBtn.hidden = true; return; }
     FOL.on = !!r.data.following; folPaint();
   }
+  // ── the Block button next to it (PUT /api/blocks): the person's posts and comments leave your feed, the follow ends. A second tap inside 4 seconds confirms.
+  var blkBtn = $('aBlock'), BLK = { on: false, busy: false, handle: null, arm: 0 };
+  function blkPaint() {
+    window.clearTimeout(BLK.arm); BLK.arm = 0; blkBtn.removeAttribute('data-arm');
+    blkBtn.textContent = BLK.on ? 'Blocked' : 'Block';
+    blkBtn.setAttribute('aria-pressed', String(BLK.on));
+    blkBtn.title = BLK.on ? 'Press to unblock @' + BLK.handle : 'Block @' + BLK.handle;
+    folBtn.hidden = BLK.on || FOL.self;
+  }
+  async function blkSetup(handle) {
+    if (BLK.handle === handle) return;
+    BLK.handle = handle; BLK.on = false; blkBtn.hidden = false; blkPaint();
+    var r = await Vane.api('GET', '/api/blocks?handle=' + encodeURIComponent(handle), undefined, { noRedirect: true });
+    if (BLK.handle !== handle) return;
+    if (r.status === 401) { ME = false; return; }
+    if (!r.ok || !r.data) return;
+    if (r.data.self) { blkBtn.hidden = true; return; }
+    BLK.on = !!r.data.blocked; blkPaint();
+  }
+  blkBtn.addEventListener('click', async function () {
+    if (ME === false) { askLogin('block'); return; }
+    if (BLK.busy || !BLK.handle) return;
+    if (!BLK.on && !BLK.arm) {   // first tap: ask again
+      blkBtn.textContent = 'Tap again to block'; blkBtn.setAttribute('data-arm', '1');
+      BLK.arm = window.setTimeout(blkPaint, 4000);
+      return;
+    }
+    BLK.busy = true;
+    var want = !BLK.on;
+    var r = await Vane.api('PUT', '/api/blocks', { handle: BLK.handle, block: want }, { noRedirect: true });
+    BLK.busy = false;
+    if (r.status === 401) { blkPaint(); login('block'); return; }
+    if (!r.ok) { blkPaint(); toast('err', (r.data && r.data.error) || 'Could not do that. Try again.'); return; }
+    BLK.on = want;
+    if (want) { FOL.on = false; folPaint(); }
+    blkPaint();
+    toast('ok', want ? 'You blocked @' + BLK.handle + '. Their posts are hidden.' : 'You unblocked @' + BLK.handle);
+    reloadFeed();
+  });
+
   folBtn.addEventListener('click', async function () {
     if (ME === false) { askLogin('follow'); return; }
     if (FOL.busy || !FOL.handle) return;
