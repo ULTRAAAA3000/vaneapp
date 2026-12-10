@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>Slack scheduler — Vane</title>
-  <meta name="description" content="Schedule a message to a channel in your Slack workspace. You paste an incoming webhook link, so Vane never needs access to your workspace. Flat pricing, no per-channel fees." />
+  <title>Slack message scheduler via incoming webhook — Vane</title>
+  <meta name="description" content="Schedule Slack messages with an incoming webhook, no code and no workspace access. Vane posts at the time you set, next to your other channels. Flat pricing." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#070708" />
   <link rel="canonical" href="https://vaneapp.dev/networks/slack" />
@@ -20,18 +20,18 @@
   <!-- i18n:end -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Vane" />
-  <meta property="og:title" content="Slack scheduler — Vane" />
-  <meta property="og:description" content="Schedule a message to a channel in your Slack workspace. You paste an incoming webhook link, so Vane never needs access to your workspace. Flat pricing, no per-channel fees." />
+  <meta property="og:title" content="Slack message scheduler via incoming webhook — Vane" />
+  <meta property="og:description" content="Schedule Slack messages with an incoming webhook, no code and no workspace access. Vane posts at the time you set, next to your other channels. Flat pricing." />
   <meta property="og:url" content="https://vaneapp.dev/networks/slack" />
   <meta property="og:image" content="https://vaneapp.dev/assets/og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Vane: publish everywhere, schedule anything" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Slack scheduler — Vane" />
-  <meta name="twitter:description" content="Schedule a message to a channel in your Slack workspace. You paste an incoming webhook link, so Vane never needs access to your workspace. Flat pricing, no per-channel fees." />
+  <meta name="twitter:title" content="Slack message scheduler via incoming webhook — Vane" />
+  <meta name="twitter:description" content="Schedule Slack messages with an incoming webhook, no code and no workspace access. Vane posts at the time you set, next to your other channels. Flat pricing." />
   <meta name="twitter:image" content="https://vaneapp.dev/assets/og.png" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://vaneapp.dev/#org","name":"Vane","alternateName":["Vane Post","vaneapp.dev"],"legalName":"AKERR-SHY s.r.o.","identifier":"04346360","url":"https://vaneapp.dev","logo":"https://vaneapp.dev/assets/logo.svg","address":{"@type":"PostalAddress","streetAddress":"Solec 10","postalCode":"294 02","addressLocality":"Kněžmost","addressCountry":"CZ"}},{"@type":"WebSite","@id":"https://vaneapp.dev/#site","url":"https://vaneapp.dev","name":"Vane","alternateName":"Vane autoposter (vaneapp.dev)","publisher":{"@id":"https://vaneapp.dev/#org"}},{"@type":"WebPage","@id":"https://vaneapp.dev/networks/slack#page","url":"https://vaneapp.dev/networks/slack","name":"Slack scheduler — Vane","description":"Schedule a message to a channel in your Slack workspace. You paste an incoming webhook link, so Vane never needs access to your workspace. Flat pricing, no per-channel fees.","isPartOf":{"@id":"https://vaneapp.dev/#site"},"publisher":{"@id":"https://vaneapp.dev/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Vane","item":"https://vaneapp.dev/"},{"@type":"ListItem","position":2,"name":"Networks","item":"https://vaneapp.dev/networks"},{"@type":"ListItem","position":3,"name":"Slack scheduler","item":"https://vaneapp.dev/networks/slack"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why a webhook and not a login?","acceptedAnswer":{"@type":"Answer","text":"A webhook can only post to one channel. Vane gets no access to your account or other channels."}},{"@type":"Question","name":"Can a scheduled post ping everyone?","acceptedAnswer":{"@type":"Answer","text":"No. Special mentions are escaped in posts sent through Vane."}},{"@type":"Question","name":"How do I stop Vane posting?","acceptedAnswer":{"@type":"Answer","text":"Remove the app or its webhook in Slack, or disconnect the channel in Vane."}},{"@type":"Question","name":"Slack does not accept the webhook.","acceptedAnswer":{"@type":"Answer","text":"The webhook may have been deleted or its channel archived. Add a new webhook to the workspace in your Slack app, copy the new URL and paste the whole link."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://vaneapp.dev/#org","name":"Vane","alternateName":["Vane Post","vaneapp.dev"],"legalName":"AKERR-SHY s.r.o.","identifier":"04346360","url":"https://vaneapp.dev","logo":"https://vaneapp.dev/assets/logo.svg","address":{"@type":"PostalAddress","streetAddress":"Solec 10","postalCode":"294 02","addressLocality":"Kněžmost","addressCountry":"CZ"}},{"@type":"WebSite","@id":"https://vaneapp.dev/#site","url":"https://vaneapp.dev","name":"Vane","alternateName":"Vane autoposter (vaneapp.dev)","publisher":{"@id":"https://vaneapp.dev/#org"}},{"@type":"WebPage","@id":"https://vaneapp.dev/networks/slack#page","url":"https://vaneapp.dev/networks/slack","name":"Slack message scheduler via incoming webhook — Vane","description":"Schedule Slack messages with an incoming webhook, no code and no workspace access. Vane posts at the time you set, next to your other channels. Flat pricing.","isPartOf":{"@id":"https://vaneapp.dev/#site"},"publisher":{"@id":"https://vaneapp.dev/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Vane","item":"https://vaneapp.dev/"},{"@type":"ListItem","position":2,"name":"Networks","item":"https://vaneapp.dev/networks"},{"@type":"ListItem","position":3,"name":"Slack scheduler","item":"https://vaneapp.dev/networks/slack"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why a webhook and not a login?","acceptedAnswer":{"@type":"Answer","text":"A webhook can only post to one channel. Vane gets no access to your account or other channels."}},{"@type":"Question","name":"Can a scheduled post ping everyone?","acceptedAnswer":{"@type":"Answer","text":"No. Special mentions are escaped in posts sent through Vane."}},{"@type":"Question","name":"How do I stop Vane posting?","acceptedAnswer":{"@type":"Answer","text":"Remove the app or its webhook in Slack, or disconnect the channel in Vane."}},{"@type":"Question","name":"Slack does not accept the webhook.","acceptedAnswer":{"@type":"Answer","text":"The webhook may have been deleted or its channel archived. Add a new webhook to the workspace in your Slack app, copy the new URL and paste the whole link."}},{"@type":"Question","name":"Is this Slack’s own scheduled message feature?","acceptedAnswer":{"@type":"Answer","text":"No. Slack lets you schedule a message by hand inside Slack. Vane schedules to Slack from outside it, so one post can go to Slack, Telegram, Discord and your other channels together, and it can come from the API or from Claude."}},{"@type":"Question","name":"Do I need to write code to use a Slack webhook?","acceptedAnswer":{"@type":"Answer","text":"No. You create an incoming webhook in Slack once, paste its link into Vane and schedule posts from the dashboard. No code and no bot permissions."}}]}]}</script>
   <link rel="icon" href="/favicon.ico" sizes="32x32" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/site.css?v=15a76276e6" />
-  <link rel="stylesheet" href="/assets/vane.css?v=9377054dd6" />
+  <link rel="stylesheet" href="/assets/vane.css?v=3dbcfbea8d" />
   <style>
     html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
     body { font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -137,7 +137,7 @@
 
       <section class="reveal mt-14">
         <h2>Questions about Slack</h2>
-        <div class="mt-5 grid gap-4"><div class="glass-d card"><h3>Why a webhook and not a login?</h3><p class="copy mt-2">A webhook can only post to one channel. Vane gets no access to your account or other channels.</p></div><div class="glass-d card"><h3>Can a scheduled post ping everyone?</h3><p class="copy mt-2">No. Special mentions are escaped in posts sent through Vane.</p></div><div class="glass-d card"><h3>How do I stop Vane posting?</h3><p class="copy mt-2">Remove the app or its webhook in Slack, or disconnect the channel in Vane.</p></div><div class="glass-d card"><h3>Slack does not accept the webhook.</h3><p class="copy mt-2">The webhook may have been deleted or its channel archived. Add a new webhook to the workspace in your Slack app, copy the new URL and paste the whole link.</p></div></div>
+        <div class="mt-5 grid gap-4"><div class="glass-d card"><h3>Why a webhook and not a login?</h3><p class="copy mt-2">A webhook can only post to one channel. Vane gets no access to your account or other channels.</p></div><div class="glass-d card"><h3>Can a scheduled post ping everyone?</h3><p class="copy mt-2">No. Special mentions are escaped in posts sent through Vane.</p></div><div class="glass-d card"><h3>How do I stop Vane posting?</h3><p class="copy mt-2">Remove the app or its webhook in Slack, or disconnect the channel in Vane.</p></div><div class="glass-d card"><h3>Slack does not accept the webhook.</h3><p class="copy mt-2">The webhook may have been deleted or its channel archived. Add a new webhook to the workspace in your Slack app, copy the new URL and paste the whole link.</p></div><div class="glass-d card"><h3>Is this Slack’s own scheduled message feature?</h3><p class="copy mt-2">No. Slack lets you schedule a message by hand inside Slack. Vane schedules to Slack from outside it, so one post can go to Slack, Telegram, Discord and your other channels together, and it can come from the API or from Claude.</p></div><div class="glass-d card"><h3>Do I need to write code to use a Slack webhook?</h3><p class="copy mt-2">No. You create an incoming webhook in Slack once, paste its link into Vane and schedule posts from the dashboard. No code and no bot permissions.</p></div></div>
       </section>
 
       <section class="reveal mt-14">
@@ -158,7 +158,7 @@
       </div>
     </footer>
   </div>
-  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=e08456c9d7" data-dict-uk="/assets/lang-uk.js?v=59cf69d4fd" defer></script>
+  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=d9f82d7f09" data-dict-uk="/assets/lang-uk.js?v=4039fa1877" defer></script>
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script>
     document.getElementById('year').textContent = new Date().getFullYear();

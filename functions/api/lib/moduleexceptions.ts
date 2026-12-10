@@ -16,6 +16,7 @@ import { requireUser } from './auth';
 import { EMAIL_RE } from './http';
 import { disabledModules } from './modules';
 import { isMissingTable } from './socials';
+import { loadSubscription } from './usage';
 
 export interface ModuleException { userId: string; email: string; name: string | null; addedAt: number }
 
@@ -88,6 +89,27 @@ async function accountOf(env: Env, request: Request): Promise<string | null> {
   return auth.ok ? auth.userId : null;
 }
 
+/**
+ * Cowork is a plan people pay for and a workspace other people were invited to. Closing its switch in /admin → Modules hides it from
+ * everybody who has no part in it, but never locks out a member of a workspace or an owner whose plan is the Cowork plan: they keep their
+ * team, and the paused-workspace rules (lib/coworkaccess.ts) say what they may still do. Never throws; any doubt means "no".
+ */
+async function inCowork(env: Env, userId: string): Promise<boolean> {
+  try {
+    if (await env.DB.prepare('SELECT 1 AS x FROM workspace_members WHERE user_id = ?1').bind(userId).first()) return true;
+    return (await loadSubscription(env, userId)).plan === 'cowork';
+  } catch {
+    return false;
+  }
+}
+
+/** Which of these off modules stay off for this account: the exceptions list switches them all on, Cowork also for its members and owners. */
+export async function modulesOffFor(env: Env, userId: string | null, off: string[]): Promise<string[]> {
+  if (off.length === 0 || userId === null) return off;
+  if (await isModuleExempt(env, userId)) return [];
+  return off.includes('cowork') && (await inCowork(env, userId)) ? off.filter((m) => m !== 'cowork') : off;
+}
+
 /** Is the person behind this request on the list? Never throws. */
 export async function isRequestExempt(env: Env, request: Request): Promise<boolean> {
   try {
@@ -100,10 +122,16 @@ export async function isRequestExempt(env: Env, request: Request): Promise<boole
 }
 
 /**
- * Is module `id` off for the person behind `request`? Off in /admin → Modules, unless the account is on the exceptions list.
- * Nobody is looked up while the module is on, so the common case costs nothing.
+ * Is module `id` off for the person behind `request`? Off in /admin → Modules, unless the account is on the exceptions list
+ * (or, for Cowork, belongs to a workspace or owns the Cowork plan). Nobody is looked up while the module is on, so the common case costs nothing.
  */
 export async function moduleOffFor(env: Env, request: Request, id: string): Promise<boolean> {
   if (!(await disabledModules(env)).includes(id)) return false;
-  return !(await isRequestExempt(env, request));
+  try {
+    const userId = await accountOf(env, request);
+    return (await modulesOffFor(env, userId, [id])).length > 0;
+  } catch (err) {
+    console.error('module exception check failed:', err instanceof Error ? err.message : 'unknown');
+    return true;
+  }
 }

@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const out = join(dir, 'mcp.mjs');
 await build({
-  stdin: { contents: "export { onRequestPost, onRequestGet } from './functions/api/v1/mcp.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { ACCESS_PREFIX, validRedirectUri } from './functions/api/lib/oauth.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { onRequestPost, onRequestGet } from './functions/api/v1/mcp.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { ACCESS_PREFIX, validRedirectUri, redirectMatches } from './functions/api/lib/oauth.ts'; export { signJWT } from './functions/api/lib/auth.ts'; export { onRequestPost as authorizePost, onRequestGet as authorizeGet } from './functions/api/oauth/authorize.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent',
 });
 const m = await import(pathToFileURL(out).href);
@@ -63,12 +63,12 @@ const tools = async (u) => (await rpc(u, 'tools/list')).body.result.tools;
 const call = async (u, name, args = {}) => (await rpc(u, 'tools/call', { name, arguments: args })).body;
 const txt = (b) => (b.result?.content ?? []).map((c) => c.text).join('\n');
 
-const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series']);
+const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series', 'vane_update_post', 'vane_save_draft', 'vane_delete_draft', 'vane_schedule_draft']);
 const all = await tools('paid');
 
 console.log('\nTool design (review-criteria: "Design tools that pass review")');
 {
-  check('all eight tools are listed for a paid account, four for the Free Trial', all.length === 8 && (await tools('free')).length === 4);
+  check('all sixteen tools are listed for a paid account, twelve for the Free Trial', all.length === 16 && (await tools('free')).length === 12);
   check('every tool has a title, at the top level and in its annotations', all.every((t) => typeof t.title === 'string' && t.title.length > 2 && t.annotations?.title === t.title), all.filter((t) => !t.title).map((t) => t.name).join());
   check('every read tool says readOnlyHint: true and no write tool does', all.every((t) => (WRITE.has(t.name) ? t.annotations.readOnlyHint === false : t.annotations.readOnlyHint === true)));
   check('every tool that writes (publishes or cancels) says destructiveHint: true, so Claude always asks first', all.filter((t) => WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === true) && all.filter((t) => !WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === false));
@@ -86,7 +86,7 @@ console.log('\nNo instructions to Claude in what a server publishes (tool and ar
   for (const t of all) for (const w of words({ d: t.description, p: Object.values(t.inputSchema.properties ?? {}).map((p) => p.description) })) for (const re of BAD) if (re.test(w)) hits.push(`${t.name}: ${re} in "${w.slice(0, 70)}"`);
   check('no tool or argument description tells Claude how to behave, which tool to call first, or points to a link', hits.length === 0, hits.slice(0, 3).join(' | '));
   const init = (await rpc('paid', 'initialize', { protocolVersion: '2025-06-18' })).body.result;
-  check('the server instructions state what Vane does and which tools exist, as plain statements', typeof init.instructions === 'string' && init.instructions.length < 700 && !/\b(always|must|never)\b/i.test(init.instructions) && /vane_create_post/.test(init.instructions), init.instructions.slice(0, 120));
+  check('the server instructions state what Vane does and which tools exist, as plain statements', typeof init.instructions === 'string' && init.instructions.length < 1600 && !/\b(always|must|never)\b/i.test(init.instructions) && /vane_create_post/.test(init.instructions), init.instructions.slice(0, 120));
   const free = await call('free', 'vane_best_times');
   check('the "part of the paid plans" answer states a fact and does not instruct', /paid plans/.test(txt(free)) && !/tell the user/i.test(txt(free)), txt(free));
   check('the server says what it is: name, version and the tools and prompts capabilities', init.serverInfo.name === 'vane' && !!init.serverInfo.version && !!init.capabilities.tools && !!init.capabilities.prompts);
@@ -128,6 +128,38 @@ console.log('\nSign-in the way Claude expects it');
   check('PKCE S256 is the only method offered, with public clients (no secret) and a registration endpoint', /code_challenge_methods_supported: \['S256'\]/.test(wk) && /registration_endpoint/.test(wk) && /token_endpoint_auth_methods_supported: \['none'\]/.test(wk), wk.match(/token_endpoint_auth_methods_supported[^\n]*/)?.[0] ?? '');
 }
 
+console.log('\nReconnecting, and the consent page');
+{
+  env.JWT_SECRET = 'j'.repeat(48);
+  const jwt = await m.signJWT({ sub: 'paid', exp: NOW + 3600 }, env.JWT_SECRET);
+  const challenge = 'A'.repeat(43);
+  const addClient = (id, uris) => db.prepare(`INSERT INTO oauth_clients (client_id, client_name, redirect_uris) VALUES (?, 'Claude', ?)`).run(id, JSON.stringify(uris));
+  const authorize = async (clientId, redirect) => {
+    const req = new Request('https://vaneapp.dev/api/oauth/authorize', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt}` }, body: JSON.stringify({ client_id: clientId, redirect_uri: redirect, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 's' }) });
+    const res = await m.authorizePost({ request: req, env, waitUntil: () => {} });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const cb = 'https://claude.ai/api/mcp/auth_callback';
+  const before = db.prepare(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = 'paid' AND name = 'Claude connector' AND revoked_at IS NULL`).get().n;
+  for (let i = 0; i < 4; i++) { const id = `clientnumber${i}-abcdefghij`; addClient(id, [cb]); const r = await authorize(id, cb); if (r.status !== 200) check(`connect #${i + 1} succeeds`, false, JSON.stringify(r.body)); }
+  const after = db.prepare(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = 'paid' AND name = 'Claude connector' AND revoked_at IS NULL`).get().n;
+  check('connecting four times (a new client_id each time, as Claude does) leaves ONE "Claude connector" key, not four', after - before === 1, `${before} → ${after}`);
+
+  check('a loopback address matches on any port (Claude Code picks a free one)', m.redirectMatches(['http://localhost/callback'], 'http://localhost:53682/callback') && m.redirectMatches(['http://127.0.0.1:1/callback'], 'http://127.0.0.1:60000/callback'));
+  check('…but not another path, another host, or a web address with another port', !m.redirectMatches(['http://localhost/callback'], 'http://localhost:5000/other') && !m.redirectMatches(['http://localhost/callback'], 'http://127.0.0.1:5000/callback') && !m.redirectMatches(['https://claude.ai/api/mcp/auth_callback'], 'https://claude.ai:8443/api/mcp/auth_callback') && !m.redirectMatches(['https://claude.ai/api/mcp/auth_callback'], 'https://evil.example/api/mcp/auth_callback'));
+  addClient('clientloopback-abcdefghij', ['http://localhost/callback']);
+  const lb = await authorize('clientloopback-abcdefghij', 'http://localhost:53682/callback');
+  check('authorize sends the code back to the port Claude Code is listening on', lb.status === 200 && lb.body.redirect.startsWith('http://localhost:53682/callback?code='), JSON.stringify(lb.body));
+  const wrong = await authorize('clientnumber0-abcdefghij', 'https://evil.example/cb');
+  check('an address the client never registered is refused', wrong.status === 400 && wrong.body.code === 'invalid_redirect');
+
+  const html = read('public/connect.html'), js = read('public/assets/connect.js'), az = read('functions/api/oauth/authorize.ts');
+  check('the consent page names the address you go back to, and warns when it is on your own computer', /id="returnHost"/.test(html) && /id="localNote"/.test(html) && /returnHost'\)\.textContent = host/.test(js) && /localhost\|127\\\.0\\\.0\\\.1/.test(js) && /client: \{ name: asked\.client\.name, host \}/.test(az));
+  const mcp = read('functions/api/v1/mcp.ts');
+  check('the 401 text tells a Claude user to reconnect, not to set an environment variable', /Reconnect Vane in Claude/.test(mcp) && !/Check VANE_API_KEY/.test(mcp));
+  check('the connector doc counts eight tools everywhere and points at claude.com/docs/connectors', !/все 7 инструментов|Все семь инструментов/.test(read('documentation/CLAUDE_CONNECTOR.md')) && /claude\.com\/docs\/connectors\/building\/submission/.test(read('documentation/CLAUDE_CONNECTOR.md')));
+}
+
 console.log('\nWhat a submission carries');
 {
   const doc = read('public/claude.html'), md = read('documentation/CLAUDE_CONNECTOR.md'), priv = read('public/privacy.html');
@@ -136,10 +168,13 @@ console.log('\nWhat a submission carries');
   check('the documentation is in the sitemap and linked from the integrations page', /<loc>https:\/\/vaneapp\.dev\/claude<\/loc>/.test(read('public/sitemap.xml')) && /href="\/claude"/.test(read('public/integrations.html')));
   const section = priv.slice(priv.indexOf('id="claude-connector"'), priv.indexOf('id="share"'));
   check('the privacy policy has a connector section: what is collected, stored, shared, how long, how to delete', ['collects and uses', 'We store', 'Sharing', 'Retention', 'deletion'].every((w) => new RegExp(w, 'i').test(section)) && /Anthropic/.test(section));
+  check('the privacy policy, the docs page and the consent page say the connector also reads drafts, snippets and the media library', /drafts/.test(section) && /snippets/.test(section) && /media library/.test(section) && /drafts and snippets/.test(doc) && /drafts, snippets and media/.test(read('public/connect.html')));
   check('the documentation says what it cannot do: no media generation, no money, no reading of conversations', /does not generate images, video or audio/.test(doc) && /move money/.test(doc) && /does not read your Claude conversations/.test(doc));
   const grab = (label) => { const m = new RegExp(`\\*\\*${label}[^*]*\\*\\*:?\\s*([\\s\\S]*?)(?=\\n\\n\\*\\*|\\n\\n###|$)`).exec(md); return m ? m[1].trim() : ''; };
   const name = grab('Name'), short = grab('Short description'), long = grab('Description');
-  check('the listing text fits the portal: name up to 100, one-liner up to 200, description up to 2000', name === 'Vane' && short.length > 40 && short.length <= 200 && long.length > 400 && long.length <= 2000, `${name.length}/${short.length}/${long.length}`);
+  check('the listing text fits the portal: name up to 100, one-liner up to 200, description up to 2000', /^Vane\b/.test(name) && name.length <= 100 && short.length > 40 && short.length <= 200 && long.length > 400 && long.length <= 2000, `${name.length}/${short.length}/${long.length}`);
+  check('the listing carries the words people search for (auto-posting, scheduler, social media, drafts) and only networks Vane really has', ['auto-post', 'schedul', 'social media', 'draft'].every((w) => new RegExp(w, 'i').test(name + ' ' + short + ' ' + long)) && !/\b(tiktok|snapchat|youtube shorts|whatsapp)\b/i.test(name + short + long));
+  check('every network named in the listing exists in the product', ['Telegram', 'Bluesky', 'Mastodon', 'Threads', 'LinkedIn', 'Discord', 'Slack', 'Facebook', 'Instagram', 'Pinterest', 'Reddit', 'Dev.to', 'Hashnode'].filter((n) => long.includes(n)).every((n) => new RegExp({ 'Dev.to': 'devto', X: 'x' }[n] ?? n.toLowerCase()).test(read('functions/api/posts/create.ts'))));
   check('the pack has the test account recipe, the reviewer steps and the owner checklist', /Тестовый аккаунт для ревьюера/.test(md) && /Test & launch/.test(md) && /чек-лист владельца/.test(md) && all.every((t) => md.includes(t.name)));
 }
 

@@ -68,6 +68,11 @@
       }
       if (!r.ok) { problem(r.error || 'This connection request is not valid. Start again from the app you are connecting.'); return; }
       names(r.data.client.name);
+      var host = r.data.client.host || '';
+      var local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+      $('returnHost').textContent = host || 'the app that sent you here';
+      $('localHost').textContent = host;
+      $('localNote').classList.toggle('hidden', !local);
       if (r.data.keyName) keyNames(r.data.keyName);
       $('who').textContent = r.data.user.email;
       $('testNote').classList.toggle('hidden', r.data.live);

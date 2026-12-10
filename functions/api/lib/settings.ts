@@ -14,6 +14,7 @@ export interface Settings {
   enforce_limits: boolean;      // apply the plan limits for connected channels and Library storage (the post quota is ALWAYS a hard stop, see lib/postgate.ts)
   checkout_preview: boolean;    // lets a browser signed into /admin open the checkout before any payment method is connected (nothing can be bought)
   modules_off: string;          // comma-separated ids of the modules switched off in /admin → Modules (see lib/modules.ts)
+  modules_on: string;           // comma-separated ids of the PREVIEW modules (closed previews, e.g. Cowork) the admin has opened for everybody; a preview module is off until it is listed here
   ai_budget_usd: number;        // monthly budget for AI model calls, shown against the real spend in /admin → AI (0 = none)
   beta_mode: boolean;           // Beta mode (see lib/beta.ts): every pay button says "Public in Beta", nothing can be bought, new sign-ups get the Beta plan
   beta_days: number;            // how many days a Beta plan lasts (from sign-up, or from an admin grant that gives no number of days)
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enforce_limits: false,
   checkout_preview: false,
   modules_off: '',
+  modules_on: '',
   ai_budget_usd: 0,
   beta_mode: false,
   beta_days: 30,

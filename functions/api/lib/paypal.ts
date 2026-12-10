@@ -104,6 +104,13 @@ export async function createSubscription(
   return { ok: true, id: made.data.id, approveUrl: approve };
 }
 
+/** Stops a PayPal subscription from charging again (it stays valid for what was already paid). true = PayPal accepted it. */
+export async function cancelSubscription(env: PayPalEnv, subscriptionId: string, reason: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9-]{6,64}$/.test(subscriptionId)) return false;
+  const r = await call<unknown>(env, 'POST', `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { reason: reason.slice(0, 128) });
+  return r.ok;
+}
+
 export interface PaypalPayment { id: string; cents: number; currency: string }
 
 export async function completedPayments(env: PayPalEnv, subscriptionId: string, sinceSeconds: number): Promise<PaypalPayment[]> {

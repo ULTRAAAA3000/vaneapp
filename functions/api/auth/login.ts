@@ -2,13 +2,14 @@
  * POST /api/auth/login  { email, password, turnstileToken? }
  *   → 200 + session cookie
  *   → 202 { ok, verify }, NO session yet   emailed codes on, and the account was not opened for more than
- *                                          3 days: a code was mailed, POST /api/auth/verify finishes the sign-in
+ *                                          3 days (and the admin did not exempt it): a code was mailed, POST /api/auth/verify finishes the sign-in
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env, UserPublic } from '../../../types';
 import { activeBan, bannedMessage } from '../lib/bans';
 import { awayTooLong, lastSeen, markSeen } from '../lib/activity';
 import { issueCode } from '../lib/emailcode';
+import { loginExempt } from '../lib/loginexempt';
 import { emailConfigured } from '../lib/mail';
 import { burnPasswordCheck, verifyPassword } from '../lib/password';
 import { createSession, purgeExpired, SESSION_TTL_SECONDS, sessionCookie } from '../lib/session';
@@ -89,7 +90,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   // The password is right, but nobody has opened this account for more than 3 days: also prove the mailbox.
   const codes = emailConfigured(env);
-  if (codes && awayTooLong(await lastSeen(env, user.id))) {
+  // (an account the admin exempted skips it: /admin → Users)
+  if (codes && awayTooLong(await lastSeen(env, user.id)) && !(await loginExempt(env, user.id))) {
     const issued = await issueCode(env, request, email, 'login');
     if (!issued.ok) return issued.response;
     return json({ ok: true, verify: issued.challenge }, 202);

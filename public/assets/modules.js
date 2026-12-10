@@ -48,6 +48,7 @@
     [].forEach.call(document.querySelectorAll('[data-module]'), function (el) {
       var id = el.getAttribute('data-module'), isOff = off.indexOf(id) >= 0, badge = el.querySelector('[data-mod-badge]');
       el.classList.toggle('mod-off', isOff);
+      if (el.hasAttribute('data-module-hide')) { el.hidden = isOff; return; }   // a closed preview: no “Soon”, nothing to see
       if (isOff) {
         el.setAttribute('aria-disabled', 'true');
         if (!badge && !el.hasAttribute('data-module-nobadge')) {
@@ -68,11 +69,13 @@
   }
 
   function guardHash() {
-    var id = tabOf(location.hash);
-    if (id && off.indexOf(id) >= 0 && document.querySelector('[data-module="' + id + '"]')) {
+    var id = tabOf(location.hash).split('/')[0];
+    var tab = id ? document.querySelector('[data-tab="' + id + '"][data-module]') : null;   // a tab may carry another module's name (Team → cowork)
+    var mod = tab ? tab.getAttribute('data-module') : id;
+    if (mod && off.indexOf(mod) >= 0 && document.querySelector('[data-module="' + mod + '"]')) {
       history.replaceState(null, '', location.pathname + location.search + '#create');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
-      dialog(id);
+      if (!tab || !tab.hasAttribute('data-module-hide')) dialog(mod);   // a closed preview is not announced
     }
   }
 

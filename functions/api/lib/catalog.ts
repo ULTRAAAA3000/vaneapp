@@ -14,7 +14,7 @@ export interface PlanLimits {
   postsPerMonth?: number | null;
   postsLifetime?: number | null;
   aiCredits?: number | null;
-  storageMb?: number | null;          // Library storage in MB (only on free, pro, video, suite and beta; empty = 10 for Free, 100 for the others; every other plan follows Pro); applied while "enforce_limits" is on
+  storageMb?: number | null;          // Library storage in MB (only on free, pro, video, suite, cowork and beta; empty = 10 for Free, 100 for the others; every other plan follows Pro); applied while "enforce_limits" is on
   apiPostsPerMonth?: number | null;
   seats?: number | null;
   apiAccess?: number | null;          // 1 = may use live API keys, 0 = no

@@ -395,6 +395,106 @@ CREATE TABLE IF NOT EXISTS module_exceptions (
   added_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Cowork (closed preview, documentation/COWORK_IMPLEMENTATION.md): a workspace is the owner's account shared with a team.
+-- One workspace per owner. Members have a role (owner, editor, viewer); an invite holds only the SHA-256 of its token.
+CREATE TABLE IF NOT EXISTS workspaces (
+  id           TEXT    PRIMARY KEY,                                   -- uuid
+  owner_id     TEXT    NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT    NOT NULL,
+  extra_seats  INTEGER NOT NULL DEFAULT 0 CHECK (extra_seats >= 0 AND extra_seats <= 5),
+  report_sent_at INTEGER,                                             -- Cowork stage 6: when the weekly report last went out
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS workspace_members (
+  workspace_id TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role         TEXT    NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+  added_at     INTEGER NOT NULL DEFAULT (unixepoch()),
+  notify_email    INTEGER NOT NULL DEFAULT 1 CHECK (notify_email IN (0, 1)),      -- Cowork stage 6: tell me by e-mail
+  notify_telegram INTEGER NOT NULL DEFAULT 1 CHECK (notify_telegram IN (0, 1)),   -- ...and in Telegram, when the Analytics bot is linked
+  channel_ids     TEXT,                                                           -- NULL = may use every channel of the owner; else a JSON array of the allowed ones
+  PRIMARY KEY (workspace_id, user_id)
+) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_members_user ON workspace_members(user_id);   -- an account belongs to one workspace
+CREATE TABLE IF NOT EXISTS workspace_invites (
+  id           TEXT    PRIMARY KEY,                                   -- uuid
+  workspace_id TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  email        TEXT    NOT NULL,                                      -- lower case; only the account with this e-mail can accept
+  role         TEXT    NOT NULL CHECK (role IN ('editor', 'viewer')),
+  token_hash   TEXT    NOT NULL UNIQUE,
+  expires_at   INTEGER NOT NULL,
+  created_by   TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_invites_ws ON workspace_invites(workspace_id);
+
+-- Cowork stage 3: the posts a team proposes, their comments and the journal. A workspace item is NOT a post: it becomes one (in the OWNER'S
+-- account, through the same checks as any post) only when the owner approves it and schedules it. An editor can never schedule.
+CREATE TABLE IF NOT EXISTS workspace_items (
+  id            TEXT    PRIMARY KEY,                                  -- uuid
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  author_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content       TEXT    NOT NULL,
+  channel_ids   TEXT    NOT NULL DEFAULT '[]',                        -- JSON array of the owner's channel ids
+  media_url     TEXT,
+  scheduled_at  INTEGER,                                              -- the wanted time, unix seconds; checked again when it is scheduled
+  status        TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'review', 'approved', 'returned', 'scheduled')),
+  group_id      TEXT,                                                 -- the post group made when it was scheduled
+  decided_by    TEXT    REFERENCES users(id) ON DELETE SET NULL,
+  decided_at    INTEGER,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_items_ws ON workspace_items(workspace_id, status, updated_at DESC);
+CREATE TABLE IF NOT EXISTS workspace_comments (
+  id            TEXT    PRIMARY KEY,                                  -- uuid
+  item_id       TEXT    NOT NULL REFERENCES workspace_items(id) ON DELETE CASCADE,
+  author_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body          TEXT    NOT NULL,
+  client_label  TEXT,                                                 -- set = written by a client through an approval link (author_id is then the link's owner)
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_comments_item ON workspace_comments(item_id, created_at);
+CREATE TABLE IF NOT EXISTS workspace_log (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  item_id       TEXT,
+  user_id       TEXT    REFERENCES users(id) ON DELETE SET NULL,
+  action        TEXT    NOT NULL,                                     -- created, edited, submitted, withdrawn, approved, returned, scheduled, commented, deleted
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_log_ws ON workspace_log(workspace_id, id DESC);
+
+-- Cowork stage 4: a link for a client who has no account (closed preview). Only the SHA-256 of the token is stored. The link covers the listed
+-- items (JSON array of workspace_items ids) and only lets the client approve, return with a comment or comment.
+CREATE TABLE IF NOT EXISTS approval_links (
+  id            TEXT    PRIMARY KEY,                                  -- uuid
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  token_hash    TEXT    NOT NULL UNIQUE,
+  label         TEXT    NOT NULL DEFAULT '',                          -- who it is for, shown to the client and on their comments
+  item_ids      TEXT    NOT NULL DEFAULT '[]',
+  created_by    TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at    INTEGER NOT NULL,
+  revoked_at    INTEGER,
+  last_used_at  INTEGER,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_approval_links_ws ON approval_links(workspace_id);
+
+-- Cowork stage 5: the team's shared library of texts (closed preview). Kind 'snippet' = a block of text, 'hashtags' = a set of tags.
+-- The team's media are the owner's own Library (read-only for the team), so there is no table for them.
+CREATE TABLE IF NOT EXISTS workspace_snippets (
+  id            TEXT    PRIMARY KEY,                                  -- uuid
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  kind          TEXT    NOT NULL CHECK (kind IN ('snippet', 'hashtags')),
+  title         TEXT    NOT NULL,
+  body          TEXT    NOT NULL,
+  created_by    TEXT    REFERENCES users(id) ON DELETE SET NULL,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_snippets_ws ON workspace_snippets(workspace_id, kind, updated_at DESC);
+
 -- Beta: the free plan of the test period (functions/api/lib/beta.ts). It starts as a copy of Pro with API access on; every number is edited
 -- in /admin → Plans like any other plan. Not on the price list (is_public 0) and price 0, so it can never be bought; it is given by hand in
 -- /admin → Users, and automatically at sign-up while Beta mode is on (/admin → Beta).
@@ -463,6 +563,13 @@ CREATE TABLE IF NOT EXISTS user_flags (
   user_id      TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   disabled     INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
   reason       TEXT,
+  updated_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Accounts the admin exempted from the second sign-in step: the emailed code after 3 idle days now, a 2FA code once there is one.
+-- Used for the test account of a directory reviewer. No row = the normal rule.
+CREATE TABLE IF NOT EXISTS user_login_exempt (
+  user_id      TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   updated_at   INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -943,6 +1050,20 @@ UPDATE plans SET is_public = 1, coming_soon = 1, badge = 'Best value', price_cen
   features = '["Everything in Vane Post Pro: 1,000 posts a month, unlimited channels, 100 MB media library","Everything in Vane Studio: video library and publishing","Analytics Pro: reports across all your networks","Vane AI Pass included, on top of the plan''s own AI credits","API access: 75 API posts a month","Priority dispatch and the advanced MCP tools of Pro","Post a new video to all your networks in one click","One payment, one renewal date, one invoice"]',
   limits = '{"postsPerMonth":1000,"apiPostsPerMonth":75,"aiCredits":100,"storageMb":100,"apiAccess":1,"overagePostUsd":0.015,"overageAiPostUsd":0.045}'
   WHERE id = 'suite' AND is_public = 0 AND is_active = 0 AND coming_soon = 0 AND updated_at = created_at;
+
+-- Cowork (documentation/COWORK_IMPLEMENTATION.md): a plan of its own for a team, with its own quotas. It stays hidden (not public, not active) until the
+-- "cowork" module is opened in /admin → Modules: that one switch also puts the plan on sale. Buying it is the ordinary checkout; moving over from another
+-- paid plan adds the rest of the paid period as extra days (lib/billing.ts → upgradeCredit). Seats: 5 included, extra ones are given in /admin → Cowork.
+INSERT OR IGNORE INTO plans (id, name, tagline, badge, price_cents, yearly_price_cents, features, limits, cta_label, highlight, coming_soon, is_public, is_active, sort) VALUES
+  ('cowork', 'Vane Cowork', 'Posting for a team: roles, approval and a client link.', 'For teams', 3599, NULL,
+   '["5 seats included (you and 4 teammates); more on request, up to 10","3,000 posts a month for the whole team, 150 AI credits, 500 MB library","Roles: owner, editor, viewer, and the channels each person may use","Nothing goes out without approval; comments and a journal of every step","Approval by a link: your client needs no account","Shared snippets and hashtags, a team calendar, a weekly report","Coming from another paid plan? The rest of your paid period is added as extra days"]',
+   '{"postsPerMonth":3000,"seats":5,"aiCredits":150,"storageMb":500,"overagePostUsd":0.015,"overageAiPostUsd":0.045}', 'Get Cowork', 0, 0, 0, 0, 48);
+-- A Cowork row from an earlier run of this file (hidden, never edited) gets the final text and numbers. An edited row is left alone
+-- (an existing database gets this from migrations/0028-cowork-launch.sql).
+UPDATE plans SET badge = 'For teams', price_cents = 3599, tagline = 'Posting for a team: roles, approval and a client link.',
+  features = '["5 seats included (you and 4 teammates); more on request, up to 10","3,000 posts a month for the whole team, 150 AI credits, 500 MB library","Roles: owner, editor, viewer, and the channels each person may use","Nothing goes out without approval; comments and a journal of every step","Approval by a link: your client needs no account","Shared snippets and hashtags, a team calendar, a weekly report","Coming from another paid plan? The rest of your paid period is added as extra days"]',
+  limits = '{"postsPerMonth":3000,"seats":5,"aiCredits":150,"storageMb":500,"overagePostUsd":0.015,"overageAiPostUsd":0.045}'
+  WHERE id = 'cowork' AND is_public = 0 AND is_active = 0 AND updated_at = created_at;
 
 -- ═════════════════════ Admin: networks on/off and the AI token ledger ═════════════════════
 

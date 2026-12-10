@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['cowork', 'Cowork'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -351,7 +351,7 @@
       var r = rs[0];
       if (!r.ok) return openDrawer(errorBox(r.error));
       var d = r.data, u = d.user, a = d.attribution, tos = d.timeOnSite || {};
-      var grantable = rs[1].ok ? rs[1].data.plans.filter(function (p) { return p.kind === 'plan' && p.isActive && p.id !== 'free'; }) : [];
+      var grantable = rs[1].ok ? rs[1].data.plans.filter(function (p) { return p.kind === 'plan' && (p.isActive || p.id === 'cowork') && p.id !== 'free'; }) : [];
       var postTotal = Object.keys(d.posts).reduce(function (x, k) { return x + d.posts[k]; }, 0);
       openDrawer(
         '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h2 class="truncate text-xl font-semibold">' + esc(u.email) + '</h2>' +
@@ -408,6 +408,9 @@
         '<h3 class="mt-7 text-sm font-semibold">Recent sign-in attempts</h3>' + table([
           { h: 'When', r: function (x) { return esc(when(x.ts)); } }, { h: 'What', r: function (x) { return esc(x.kind) + ' ' + (x.ok ? tag('ok', 'ok') : tag(x.reason || 'failed', 'bad')); } }, { h: 'From', r: function (x) { return place(x.country, x.city) + '<div class="text-[11px] text-white/35">' + esc(x.ip) + '</div>'; } }
         ], d.attempts, { empty: 'No attempts recorded.' }) +
+        '<h3 class="mt-7 text-sm font-semibold">Sign-in code</h3><div class="glass-d mt-3 flex items-center justify-between gap-3 rounded-2xl p-4 text-sm"><div><div class="font-medium">' + (d.loginExempt ? 'Switched off for this account' : 'Normal rule') + '</div>' +
+          '<div class="mt-0.5 text-xs text-white/45">' + (d.loginExempt ? 'No e-mailed code at sign-in and no 2FA, even after 3 days away. For a reviewer\'s test account only.' : 'An account nobody opened for 3 days must enter a code from e-mail (2FA too, once it exists).') + '</div></div>' +
+          '<button class="btn ' + (d.loginExempt ? 'btn-white' : 'btn-ghost') + ' btn-sm" type="button" data-act="login-code" data-id="' + esc(u.id) + '" data-exempt="' + (d.loginExempt ? '0' : '1') + '">' + (d.loginExempt ? 'Turn the code back on' : 'Switch the code off') + '</button></div>' +
         '<div class="mt-8 border-t border-white/[0.08] pt-5">' + (u.disabled
           ? '<button class="btn btn-white" type="button" data-act="enable" data-id="' + esc(u.id) + '">Enable account</button>'
           : '<button class="btn btn-danger" type="button" data-act="disable" data-id="' + esc(u.id) + '" data-email="' + esc(u.email) + '">Disable account…</button><p class="mt-2 text-xs text-white/40">Signs them out everywhere and refuses their sign-in. Their data is kept.</p>') + '</div>');
@@ -899,11 +902,38 @@
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
-            { h: 'Status', r: function (m) { return m.enabled ? '<span class="text-emerald-300">On</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
+            { h: 'Status', r: function (m) { return m.enabled ? '<span class="text-emerald-300">On</span>' : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
             { h: 'Stops the API', r: function (m) { return m.enforced ? 'Yes (503)' : '<span class="text-white/40">No, page only</span>'; } },
             { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
           ], r.data.modules.filter(function (m) { return m.group === g; })));
         }).join('<div class="mt-4"></div>'));
+    });
+  };
+
+  // ── Cowork: is everything ready to open it, and the workspaces that exist (extra seats are granted here)
+  VIEWS.cowork = function (seq) {
+    call('GET', '/api/admin/cowork').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      var l = r.data.launch, ws = r.data.workspaces;
+      function step(ok, label, hint) { return '<div class="flex items-start gap-3 py-2"><span class="mt-0.5">' + (ok ? tag('ready', 'ok') : tag('todo')) + '</span><div><div class="text-sm font-medium">' + esc(label) + '</div><div class="text-xs text-white/45">' + esc(hint) + '</div></div></div>'; }
+      var checklist = card('Launch',
+        '<p class="mb-3 text-sm text-white/50">To open Cowork for everybody switch it on in <a class="underline" href="#modules">Modules</a>: that one switch also puts the plan on sale on the pricing page. Switch it off and the plan disappears from sale again; teams that already paid keep working.</p>' +
+        step(l.billing, 'Payments are set up', 'At least one payment method must be configured, or nobody can buy the plan.') +
+        step(l.email, 'E-mail is set up (Resend)', 'Invites, approval requests and the Monday report go by e-mail. Without it the owner copies the invite link by hand.') +
+        step(l.priceCents > 0, 'The plan has a price', 'Plans → Cowork (' + (l.priceCents ? money0(l.priceCents) + ' / month' : 'no price') + ').') +
+        step(l.planOnSale, 'The plan is on sale', l.planOnSale ? 'Visible on the pricing page.' : 'Hidden for now: it appears when the module is switched on.') +
+        step(l.moduleOpen, 'The module is open for everybody', l.moduleOpen ? 'Everybody sees the Team tab.' : 'Closed preview: only the accounts on the exceptions list see it.'));
+      var list = card('Workspaces (' + num(ws.length) + ')', table([
+        { h: 'Workspace', r: function (w) { return '<div class="font-medium">' + esc(w.name) + '</div><div class="text-[11px] text-white/40">' + esc(w.owner) + '</div>'; } },
+        { h: 'Status', r: function (w) { return w.frozen ? tag('paused: plan ended', 'warn') : tag('active', 'ok'); } },
+        { h: 'Members', r: function (w) { return num(w.members) + ' of ' + num(w.seats) + (w.invites ? ' · ' + num(w.invites) + ' invited' : ''); } },
+        { h: 'Created', r: function (w) { return esc(when(w.createdAt)); } },
+        { h: 'Extra seats', cls: 'text-right', r: function (w) {
+          var o = ''; for (var i = 0; i <= l.seatsMax - l.seatsIncluded; i++) o += '<option value="' + i + '"' + (i === w.extraSeats ? ' selected' : '') + '>+' + i + '</option>';
+          return '<select class="field !w-auto !py-1" data-act="cw-seats" data-id="' + esc(w.id) + '" aria-label="Extra seats">' + o + '</select>'; } }
+      ], ws, { empty: 'No workspaces yet.' }));
+      show(seq, title('Cowork', 'The team workspace: members, approval of posts, client links. ' + l.seatsIncluded + ' seats are included, up to ' + l.seatsMax + ' on request.') + checklist + '<div class="mt-4"></div>' + list);
     });
   };
 
@@ -1734,6 +1764,8 @@
       call('PUT', '/api/admin/integrations?id=' + encodeURIComponent(intField.dataset.id), intBody).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); });
       return;
     }
+    var cwSeats = e.target.closest('[data-act="cw-seats"]');
+    if (cwSeats) { call('PUT', '/api/admin/cowork', { workspaceId: cwSeats.dataset.id, extraSeats: Number(cwSeats.value) }).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Seats: ' + r.data.seats + '.' : r.error); route(); }); return; }
     var betaPct = e.target.closest('[data-act="beta-pct-input"]');
     if (betaPct) { putBeta({ discountPercent: Math.round(Number(betaPct.value)) }, 'Saved.'); return; }
     var betaDays = e.target.closest('[data-act="beta-days-input"]');
@@ -1890,6 +1922,7 @@
         call('POST', '/api/admin/users', { action: 'disable', userId: el.dataset.id, reason: $('dReason').value.trim() }).then(function (r) { closeModal(); if (r.ok) { Vane.toast('ok', 'Account disabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
       });
     }
+    else if (a === 'login-code') call('POST', '/api/admin/users', { action: 'login_code', userId: el.dataset.id, exempt: el.dataset.exempt === '1' }).then(function (r) { if (r.ok) { Vane.toast('ok', el.dataset.exempt === '1' ? 'Sign-in code switched off for this account.' : 'Sign-in code is back on.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });
     else if (a === 'enable') call('POST', '/api/admin/users', { action: 'enable', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Account enabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
     else if (a === 'reset-interests') confirmBox('Reset the interests of <b>' + esc(el.dataset.email) + '</b>? They will be asked again on their next visit.', 'Reset', function () {
       call('POST', '/api/admin/users', { action: 'reset_interests', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Interests reset. They will be asked again.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });
