@@ -7,7 +7,7 @@
  *        → { redirect }: where to send the browser (back to Claude with ?code=&state=)
  *
  * What the connection uses: by default a new API key named "Claude connector" (live when the plan has the API, otherwise a test key that
- * posts nothing; one key per person and client, reused when they reconnect), or a key of the person's own that they click in the list
+ * posts nothing; one key per person and connector (Claude, Notion), reused when they reconnect even though the client_id is new each time), or a key of the person's own that they click in the list
  * (`keyId`) or paste (`apiKey`). The grant remembers which key it uses, never its secret: the MCP endpoint authenticates by that key's id.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
@@ -17,7 +17,7 @@ import { generateApiKey, hashApiKey, MAX_KEYS_PER_USER, parseApiKey } from '../l
 import { maxKeysFor } from '../lib/keylimit';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { isMissingSchema } from '../lib/integrations';
-import { CODE_TTL, connectorFor, hashSecret, loadClient, newCode, validChallenge, type OauthClient } from '../lib/oauth';
+import { CODE_TTL, connectorFor, hashSecret, loadClient, newCode, redirectMatches, validChallenge, type OauthClient } from '../lib/oauth';
 import { apiAllowed } from '../lib/plans';
 import { bump, retryAfter } from '../lib/throttle';
 import { loadSubscription } from '../lib/usage';
@@ -30,7 +30,7 @@ async function check(env: Env, p: Record<string, unknown>): Promise<Asked | Resp
   const client = await loadClient(env, str('client_id', 80));
   if (!client) return failCode(400, 'invalid_client', 'This connection request is not valid. Start again from the app you are connecting.');
   const redirectUri = str('redirect_uri', 512);
-  if (!client.redirectUris.includes(redirectUri)) return failCode(400, 'invalid_redirect', 'This connection request is not valid (redirect address). Start again from the app you are connecting.');
+  if (!redirectMatches(client.redirectUris, redirectUri)) return failCode(400, 'invalid_redirect', 'This connection request is not valid (redirect address). Start again from the app you are connecting.');
   if (str('code_challenge_method', 10) !== 'S256' || !validChallenge(p.code_challenge)) return failCode(400, 'invalid_request', 'This connection request is not valid (PKCE). Start again from the app you are connecting.');
   return { client, redirectUri, challenge: p.code_challenge as string, state: str('state', 512) };
 }
@@ -96,10 +96,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     keyId = row.id;
   } else {
     const connector = connectorFor(asked.client.name, asked.client.redirectUris);
+    // Claude registers a new client (a new client_id) on every fresh connection, so the key is found by person + connector name,
+    // not by client_id; otherwise every reconnect would add one more "Claude connector" key until the plan's key limit.
     const prev = await env.DB
       .prepare(`SELECT g.key_id FROM oauth_grants g JOIN api_keys k ON k.id = g.key_id
-                 WHERE g.user_id = ?1 AND g.client_id = ?2 AND k.revoked_at IS NULL AND k.name = ?3 ORDER BY g.created_at DESC LIMIT 1`)
-      .bind(auth.userId, asked.client.clientId, connector.keyName).first<{ key_id: string }>();
+                 WHERE g.user_id = ?1 AND k.revoked_at IS NULL AND k.name = ?2 ORDER BY g.created_at DESC LIMIT 1`)
+      .bind(auth.userId, connector.keyName).first<{ key_id: string }>();
     if (prev) {
       keyId = prev.key_id;
     } else {

@@ -65,7 +65,24 @@ export function validRedirectUri(raw: unknown): raw is string {
   return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]');
 }
 
-export const cleanName = (v: unknown, fallback: string): string => {
+/**
+ * Is `asked` one of the addresses the client registered? Exact match, except for loopback (RFC 8252 §7.3): Claude Code and Claude Desktop
+ * listen on a free local port each time, so http://localhost/callback and http://127.0.0.1/callback match on any port (same host, same path).
+ */
+export function redirectMatches(registered: readonly string[], asked: string): boolean {
+  if (registered.includes(asked)) return true;
+  let a: URL;
+  try { a = new URL(asked); } catch { return false; }
+  if (a.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(a.hostname)) return false;
+  return registered.some((r) => {
+    try {
+      const u = new URL(r);
+      return u.protocol === 'http:' && u.hostname === a.hostname && u.pathname === a.pathname && u.search === a.search;
+    } catch { return false; }
+  });
+}
+
+export const cleanName =(v: unknown, fallback: string): string => {
   const t = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
   return t || fallback;
 };

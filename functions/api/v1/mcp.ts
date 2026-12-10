@@ -276,7 +276,7 @@ async function callApi(env: Env, request: Request, handler: PagesFunction<Env, a
 
 const apiProblem = (status: number, data: any): ToolResult =>
   text(
-    status === 401 ? 'Vane rejected the API key. Check VANE_API_KEY (a key looks like cpost_live_…; create one in the Vane dashboard).'
+    status === 401 ? 'Vane rejected the connection\'s API key (it may have been revoked). Reconnect Vane in Claude (Settings → Connectors → Vane), or, with a key of your own, check that it is a valid cpost_live_… or cpost_test_… key from the Vane dashboard.'
       : `Vane could not do that (${status}${data?.code ? ', ' + data.code : ''}): ${data?.error ?? 'unexpected answer'}`,
     true,
   );

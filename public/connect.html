@@ -38,13 +38,15 @@
 
         <div id="viewSignin" class="hidden">
           <h1 class="text-xl font-semibold tracking-tight">Sign in to connect Vane</h1>
-          <p class="mt-3 text-sm leading-relaxed text-white/60"><span class="clientName font-medium text-white">Claude</span> wants to use your Vane account. Sign in first; you will come back to this page.</p>
+          <p class="mt-3 text-sm leading-relaxed text-white/60"><span class="clientName font-medium text-white">Claude</span> wants to use your Vane account. Sign in first; you will come back to this page. You will see where Allow sends you before you confirm.</p>
           <a id="signinLink" href="/login" class="btn btn-white mt-6 w-full !py-3">Sign in to Vane</a>
         </div>
 
         <div id="viewAllow" class="hidden">
           <h1 class="text-xl font-semibold tracking-tight">Connect <span class="clientName">Claude</span> to Vane</h1>
           <p class="mt-2 text-sm text-white/55">Signed in as <span id="who" class="text-white/80"></span></p>
+          <p class="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/60">After you press Allow, you go back to <b id="returnHost" class="font-semibold text-white"></b>. Only continue if you started this from that app.</p>
+          <p id="localNote" class="mt-3 hidden rounded-xl border border-amber-300/25 bg-amber-400/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-200/90">This app runs on your own computer (<span id="localHost"></span>), not on the web. Continue only if you started this connection yourself, for example from Claude Code.</p>
           <ul class="mt-5 space-y-2 text-sm text-white/70">
             <li class="flex gap-2"><span class="text-emerald-400">✓</span> See which channels you have connected</li>
             <li class="flex gap-2"><span class="text-emerald-400">✓</span> Schedule posts to them when you ask</li>
@@ -83,6 +85,6 @@
   </div>
 
   <script src="/assets/vane.js?v=14c8763aaf"></script>
-  <script src="/assets/connect.js?v=af28809fbf"></script>
+  <script src="/assets/connect.js?v=cc55881186"></script>
 </body>
 </html>
