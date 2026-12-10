@@ -12,6 +12,7 @@ import type { Env } from '../../../types';
 import { failCode, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { isValidMediaUrl } from '../channels/telegram';
 import { parseScheduledAt } from '../posts/create';
+import { ownerOwnsMedia } from '../lib/library';
 import { allowedChannels, requireWorkspace, type Gate } from '../lib/workspace';
 import { notify, type Event } from '../lib/workspacenotify';
 import { ACTIONS, addComment, BODY_MAX, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels } from '../lib/workspaceitems';
@@ -46,6 +47,12 @@ async function visibleChannels(env: Env, g: Extract<Gate, { ok: true }>): Promis
   return allowed === null ? all : all.filter((c) => allowed.includes(c.id));
 }
 
+/** A picture or video can only come from the owner's own Library: the owner sees and approves what it is, and nothing from elsewhere goes out under their name. */
+async function mediaRefused(env: Env, g: Extract<Gate, { ok: true }>, request: Request, url: string | null): Promise<Response | null> {
+  if (url === null || (await ownerOwnsMedia(env, g.workspace.ownerId, url, new URL(request.url).origin))) return null;
+  return failCode(400, 'media_not_allowed', 'Attach a file from the owner’s Library (pick it in the list).');
+}
+
 /** A member limited to some of the owner's channels cannot propose a post for the others. */
 async function channelsRefused(env: Env, g: Extract<Gate, { ok: true }>, ids: string[]): Promise<Response | null> {
   const allowed = await allowedChannels(env, g.workspace.id, g.userId, g.role);
@@ -77,7 +84,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
     if (!g.ok) return g.response;
     const f = fields(b);
     if (f instanceof Response) return f;
-    const no = await channelsRefused(env, g, f.channelIds);
+    const no = (await channelsRefused(env, g, f.channelIds)) ?? (await mediaRefused(env, g, request, f.mediaUrl));
     if (no) return no;
     const id = await createItem(env, g.workspace.id, g.userId, f);
     return id ? json({ ok: true, id }, 201) : failCode(409, 'items_limit', 'The workspace keeps up to 200 posts. Delete some first.');
@@ -92,6 +99,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const item = await getItem(env, g.workspace.id, b.id);
   if (!item) return fail(404, 'Not found.');
   if ((action === 'submit' || action === 'withdraw') && !mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can do that.');
+  if (action === 'submit' && item.mediaUrl) { const no = await mediaRefused(env, g, request, item.mediaUrl); if (no) return no; }   // an old proposal with a file from elsewhere cannot go to review
   if (action === 'submit' && g.role !== 'owner') { const no = await channelsRefused(env, g, item.channelIds); if (no) return no; }
   const comment = typeof b.comment === 'string' ? b.comment.trim().slice(0, 1000) : '';
   const r = await move(env, g.workspace, item, action, g.userId, comment);
@@ -114,7 +122,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if (!mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can change it.');
   const f = fields(b);
   if (f instanceof Response) return f;
-  const no = await channelsRefused(env, g, f.channelIds);
+  const no = (await channelsRefused(env, g, f.channelIds)) ?? (await mediaRefused(env, g, request, f.mediaUrl));
   if (no) return no;
   return (await editItem(env, g.workspace.id, b.id, g.userId, f)) ? json({ ok: true }) : failCode(409, 'locked', 'A post that is in review, approved or scheduled cannot be edited. Withdraw it first.');
 };

@@ -7,7 +7,7 @@ import { fulfillOrder, LATE_PAYMENT_SECONDS, ORDER_COLUMNS, PAY_WINDOW_SECONDS, 
 import { getInvoiceStatus, monobankCcy, monobankEnabled } from './monobank';
 import { findCryptoPayments } from './solana';
 import { FAILED_STATUSES, PAID_STATUSES, REVERSED_STATUSES, csobEnabled, paymentStatus } from './csob';
-import { completedPayments, paypalEnabled, type PaypalPayment } from './paypal';
+import { cancelSubscription, completedPayments, paypalEnabled, type PaypalPayment } from './paypal';
 
 type CheckEnv = Pick<Env, 'DB' | 'MONOBANK_TOKEN' | 'CRYPTO_WALLET' | 'SOLANA_RPC_URL' | 'PAYPAL_CLIENT_ID' | 'PAYPAL_CLIENT_SECRET' | 'PAYPAL_ENV' | 'PAYPAL_WEBHOOK_ID' | 'CSOB_MERCHANT_ID' | 'CSOB_PRIVATE_KEY' | 'CSOB_BANK_PUBLIC_KEY' | 'CSOB_ENV'>;
 
@@ -49,6 +49,19 @@ export async function settlePaypalPayment(env: Env, subscriptionId: string, pay:
 
   const now = Math.floor(Date.now() / 1000);
   const id = crypto.randomUUID();
+  // The account has moved to ANOTHER plan that is still running: this is the renewal of a plan it left. It must not switch the old plan back on.
+  // The money was taken, so the order is recorded (paid, with a note for the admin) and the subscription is stopped.
+  const cur = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(first.user_id).first<{ plan: string; status: string; current_period_end: number | null }>();
+  if (cur && cur.plan !== first.plan_id && cur.plan !== 'free' && cur.status === 'active' && (cur.current_period_end === null || cur.current_period_end > now)) {
+    const stopped = paypalEnabled(env) ? await cancelSubscription(env, subscriptionId, 'Replaced by another plan').catch(() => false) : false;
+    const note = `Renewal of ${first.plan_id} received while the account is on ${cur.plan}: not applied. Refund it in PayPal. ${stopped ? 'The subscription was cancelled.' : 'Cancel the subscription in PayPal (' + subscriptionId + ').'}`;
+    try {
+      await env.DB.prepare(`INSERT INTO orders (id, user_id, plan_id, plan_name, interval, amount_cents, currency, provider, provider_ref, tx_ref, status, billing, note, created_at, expires_at, paid_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'paypal', ?8, ?9, 'paid', ?10, ?11, ?12, ?12, ?12)`)
+        .bind(id, first.user_id, first.plan_id, first.plan_name, first.interval, first.amount_cents, first.currency, subscriptionId, pay.id, first.billing, note, now).run();
+    } catch { return 'already'; }
+    return 'already';
+  }
   try {
     await env.DB
       .prepare(

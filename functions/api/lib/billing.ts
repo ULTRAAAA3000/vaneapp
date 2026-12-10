@@ -11,7 +11,7 @@ import { BALANCE_PLAN_ID, creditTopUp, getBalanceMicro, MICRO_PER_USD } from './
 import { getSettings } from './settings';
 import { monobankEnabled } from './monobank';
 import { cryptoEnabled } from './solana';
-import { paypalEnabled } from './paypal';
+import { cancelSubscription, paypalEnabled } from './paypal';
 import { csobEnabled } from './csob';
 import { csasEnabled } from './csas';
 
@@ -141,7 +141,9 @@ export async function activate(env: Env, o: OrderRow, now: number): Promise<void
     return;
   }
   const credit = o.plan_id === 'cowork' ? await upgradeCredit(env, o, now) : null;   // read BEFORE the old plan is replaced
+  const before = await env.DB.prepare('SELECT plan FROM subscriptions WHERE user_id = ?1').bind(o.user_id).first<{ plan: string }>();
   await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : o.plan_id, now);
+  await retirePaypal(env, o, before?.plan ?? null);
   if (credit) {
     await env.DB.prepare('UPDATE subscriptions SET current_period_end = current_period_end + ?2 WHERE user_id = ?1').bind(o.user_id, credit.days * 86400).run();
     await env.DB.prepare("UPDATE orders SET note = COALESCE(note || ' · ', '') || ?2 WHERE id = ?1").bind(o.id, `upgrade credit: +${credit.days} days for the rest of ${credit.from}`).run();
@@ -153,18 +155,38 @@ export async function activate(env: Env, o: OrderRow, now: number): Promise<void
   }
 }
 
+/**
+ * A new plan replaces the old one, so the PayPal subscription of the OLD plan must stop charging: otherwise its next renewal would bill the
+ * buyer for a plan they left. Best effort (a failure is only logged, never fails the activation); the admin sees it in the order note.
+ */
+async function retirePaypal(env: Env, o: OrderRow, previous: string | null): Promise<void> {
+  try {
+    if (!previous || previous === 'free' || previous === o.plan_id || !paypalEnabled(env)) return;
+    const { results } = await env.DB
+      .prepare("SELECT DISTINCT provider_ref FROM orders WHERE user_id = ?1 AND provider = 'paypal' AND plan_id = ?2 AND status = 'paid' AND provider_ref IS NOT NULL AND provider_ref != COALESCE(?3, '')")
+      .bind(o.user_id, previous, o.provider === 'paypal' ? o.provider_ref : null).all<{ provider_ref: string }>();
+    for (const r of results) {
+      const stopped = await cancelSubscription(env, r.provider_ref, 'Replaced by another plan');
+      await env.DB.prepare("UPDATE orders SET note = COALESCE(note || ' · ', '') || ?2 WHERE id = ?1").bind(o.id, stopped ? `PayPal subscription of ${previous} cancelled` : `PayPal subscription of ${previous} could NOT be cancelled: cancel it in PayPal (${r.provider_ref})`).run();
+    }
+  } catch (err) {
+    console.error('could not retire the old PayPal subscription:', err instanceof Error ? err.message : 'unknown');
+  }
+}
+
 /** The days a paid period is worth when its owner moves to Cowork, never more than one period of the new order. */
 export const UPGRADE_CAP_DAYS = { month: 31, year: 365 };
 
 /**
  * Moving from another paid plan to Cowork: the rest of the period already paid for is not lost, it becomes extra days of Cowork.
  * Value = what the last paid order of the old plan cost × the share of its period that is left; days = value ÷ the new price per day.
- * Once, at the moment Cowork is switched on over a different plan that is still running. Nothing for Free, Beta or a plan given by hand
+ * Once, at the moment Cowork is switched on over a different plan that is still running. Nothing for Free, Beta or a plan given by hand,
+ * nor for the Suite bundle (its video, analytics and AI pass keep running to the end of their period, so crediting it would count them twice)
  * (no paid order to value), nothing when renewing Cowork itself.
  */
 export async function upgradeCredit(env: Env, o: OrderRow, now: number): Promise<{ days: number; from: string } | null> {
   const sub = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(o.user_id).first<Row>();
-  if (!sub || !sub.plan || sub.plan === 'cowork' || sub.plan === 'free' || sub.status !== 'active' || sub.current_period_end === null || sub.current_period_end <= now) return null;
+  if (!sub || !sub.plan || sub.plan === 'cowork' || sub.plan === 'free' || sub.plan === 'suite' || sub.status !== 'active' || sub.current_period_end === null || sub.current_period_end <= now) return null;
   const last = await env.DB.prepare("SELECT amount_cents, interval FROM orders WHERE user_id = ?1 AND plan_id = ?2 AND status = 'paid' AND id != ?3 ORDER BY paid_at DESC LIMIT 1").bind(o.user_id, sub.plan, o.id).first<{ amount_cents: number; interval: Interval }>();
   if (!last || last.amount_cents <= 0 || o.amount_cents <= 0) return null;
   const period = (last.interval === 'year' ? 365 : 30) * 86400;

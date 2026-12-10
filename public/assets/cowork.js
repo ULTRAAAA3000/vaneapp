@@ -69,6 +69,7 @@
     if (touch && st !== 'scheduled') b.push(['delete', 'Delete', 'ghost']);
     box.innerHTML = head +
       '<p class="whitespace-pre-wrap text-sm leading-relaxed text-white/85">' + esc(it.content) + '</p>' +
+      (it.mediaUrl ? '<p class="mt-2 text-xs text-white/55">Attached file: <a class="underline" href="' + esc(it.mediaUrl) + '" target="_blank" rel="noopener noreferrer">open</a></p>' + (/\.(jpg|png|webp)$/i.test(it.mediaUrl) ? '<img class="mt-2 max-h-48 rounded-xl border border-white/10" src="' + esc(it.mediaUrl) + '" alt="Attached picture" loading="lazy" />' : '') : '<p class="mt-2 text-xs text-white/35">No file attached.</p>') +
       '<p class="mt-2 text-xs text-white/40">' + esc(it.authorEmail) + ' · ' + esc(chanNames(it.channelIds)) + ' · ' + esc(when(it.scheduledAt)) + ' · <span class="text-white/70">' + st + '</span></p>' +
       '<div class="mt-3 flex flex-wrap gap-2">' + b.map(function (x) { return '<button type="button" class="btn btn-' + x[2] + ' btn-sm" data-do="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div id="itLink"></div>' + (mode === 'return' ? '<form id="retForm" class="mt-3 space-y-2"><textarea id="retText" class="field w-full" rows="3" maxlength="1000" placeholder="What should change?" aria-label="Comment"></textarea><button type="submit" class="btn btn-white btn-sm">Return</button></form>' : '') +

@@ -7,12 +7,16 @@
 import type { Env } from '../../../types';
 import { hashApiKey } from './apikeys';
 import { COMMENT_MAX, getItem, logAction, ownerChannels } from './workspaceitems';
+import { ownerOwnsMedia } from './library';
 import type { Workspace } from './workspace';
 
 export const LINK_DAYS = 14;
 export const LINK_DAYS_MAX = 30;
 export const LINK_ITEMS_MAX = 20;
 export const LABEL_MAX = 60;
+/** What one link may do in an hour, and how many comments a client may leave under one post: a link in the wrong hands cannot flood the owner. */
+export const CLIENT_ACTS_PER_HOUR = 20;
+export const CLIENT_COMMENTS_PER_POST = 30;
 
 export interface LinkInfo { id: string; label: string; itemCount: number; expiresAt: number; lastUsedAt: number | null; createdAt: number }
 export interface LinkRow { id: string; workspaceId: string; label: string; itemIds: string[]; createdBy: string; ownerId: string }
@@ -63,17 +67,24 @@ export async function resolveLink(env: Env, token: string): Promise<LinkRow | nu
 
 export interface ClientPost { id: string; content: string; mediaUrl: string | null; channels: string; scheduledAt: number | null; status: string; comments: { from: string; body: string; at: number }[] }
 
-/** What the client sees: the posts of the link, their text, channel names (no ids, no credentials), time, state and the comments. */
-export async function clientView(env: Env, link: LinkRow): Promise<ClientPost[]> {
+/**
+ * What the client sees: the posts of the link, their text, channel names (no ids, no credentials), time, state and the client's own comments.
+ * Not the team's talk: comments written by team members stay inside the workspace.
+ * A post that is back to a draft (withdrawn, being reworked) shows no text at all until it is sent to review again.
+ */
+export async function clientView(env: Env, link: LinkRow, origin: string): Promise<ClientPost[]> {
   const names = new Map((await ownerChannels(env, link.ownerId)).map((c) => [c.id, c.name]));
   const out: ClientPost[] = [];
   for (const id of link.itemIds) {
     const it = await getItem(env, link.workspaceId, id);
     if (!it) continue;
-    const { results } = await env.DB.prepare('SELECT c.body, c.client_label, c.created_at FROM workspace_comments c WHERE c.item_id = ?1 ORDER BY c.created_at, c.rowid')
+    if (it.status === 'draft') { out.push({ id: it.id, content: '', mediaUrl: null, channels: '', scheduledAt: null, status: 'draft', comments: [] }); continue; }
+    // only what the client wrote itself: the team's comments (and the reasons the owner gave when returning) are internal
+    const { results } = await env.DB.prepare('SELECT c.body, c.client_label, c.created_at FROM workspace_comments c WHERE c.item_id = ?1 AND c.client_label IS NOT NULL ORDER BY c.created_at, c.rowid')
       .bind(id).all<{ body: string; client_label: string | null; created_at: number }>();
+    const media = it.mediaUrl && (await ownerOwnsMedia(env, link.ownerId, it.mediaUrl, origin)) ? it.mediaUrl : null;
     out.push({
-      id: it.id, content: it.content, mediaUrl: it.mediaUrl, channels: it.channelIds.map((c) => names.get(c) ?? 'a channel').join(', '), scheduledAt: it.scheduledAt, status: it.status,
+      id: it.id, content: it.content, mediaUrl: media, channels: it.channelIds.map((c) => names.get(c) ?? 'a channel').join(', '), scheduledAt: it.scheduledAt, status: it.status,
       comments: results.map((c) => ({ from: c.client_label ?? 'Team', body: c.body, at: c.created_at })),
     });
   }
@@ -87,9 +98,14 @@ export async function clientAct(env: Env, link: LinkRow, itemId: string, action:
   if (!link.itemIds.includes(itemId)) return { ok: false, status: 404, error: 'Not found.' };
   const it = await getItem(env, link.workspaceId, itemId);
   if (!it) return { ok: false, status: 404, error: 'Not found.' };
+  if (it.status === 'draft') return { ok: false, status: 409, error: 'This post is being reworked by the team. It will be sent to you again.' };
   const text = comment.trim();
   if (text.length > COMMENT_MAX) return { ok: false, status: 400, error: `A comment can be at most ${COMMENT_MAX} characters.` };
   if ((action === 'return' || action === 'comment') && !text) return { ok: false, status: 400, error: action === 'return' ? 'Write what should change.' : 'Write a comment.' };
+  if (action !== 'approve') {
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_comments WHERE item_id = ?1 AND client_label IS NOT NULL').bind(itemId).first<{ n: number }>();
+    if ((n?.n ?? 0) >= CLIENT_COMMENTS_PER_POST) return { ok: false, status: 409, error: 'This post has enough comments from the link already. Please tell the sender directly.' };
+  }
   const who = link.label || 'Client';
   const note = (): Promise<unknown> => env.DB.prepare('INSERT INTO workspace_comments (id, item_id, author_id, body, client_label) VALUES (?1, ?2, ?3, ?4, ?5)').bind(crypto.randomUUID(), itemId, link.createdBy, text, who).run();
   if (action === 'comment') { await note(); await env.DB.prepare('INSERT INTO workspace_log (workspace_id, item_id, user_id, action) VALUES (?1, ?2, NULL, ?3)').bind(link.workspaceId, itemId, 'client_commented').run(); return { ok: true }; }

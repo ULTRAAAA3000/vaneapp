@@ -20,8 +20,9 @@
     if (!posts.length) { list.innerHTML = '<p class="text-sm text-white/45">There is nothing to review in this link.</p>'; return; }
     list.innerHTML = posts.map(function (p) {
       var st = STATE[p.status] || STATE.draft, waiting = p.status === 'review';
+      if (p.status === 'draft') return '<article class="glass-d rounded-2xl p-5" data-id="' + esc(p.id) + '"><p class="text-sm text-white/55">This post is being reworked by the team. It will appear here again when it is ready for your approval.</p></article>';
       return '<article class="glass-d rounded-2xl p-5" data-id="' + esc(p.id) + '"><p class="whitespace-pre-wrap text-sm leading-relaxed text-white/85">' + esc(p.content) + '</p>' +
-        (p.mediaUrl ? '<p class="mt-2 text-xs"><a class="text-white/60 underline" href="' + esc(p.mediaUrl) + '" target="_blank" rel="noopener noreferrer">Attached file</a></p>' : '') +
+        (p.mediaUrl ? '<p class="mt-2 text-xs"><a class="text-white/60 underline" href="' + esc(p.mediaUrl) + '" target="_blank" rel="noopener noreferrer">Attached file</a></p>' + (/\.(jpg|png|webp)$/i.test(p.mediaUrl) ? '<img class="mt-2 max-h-56 rounded-xl border border-white/10" src="' + esc(p.mediaUrl) + '" alt="Attached picture" loading="lazy" />' : '') : '') +
         '<p class="mt-2 text-xs text-white/40">' + esc(when(p.scheduledAt)) + ' · ' + esc(p.channels || 'no channel') + '</p>' +
         '<p class="mt-3 text-sm ' + st[1] + '">' + st[0] + '</p>' +
         (p.comments.length ? '<ul class="mt-3 space-y-1.5">' + p.comments.map(function (c) { return '<li class="rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-white/70"><span class="font-semibold text-white/85">' + esc(c.from) + ':</span> ' + esc(c.body) + '</li>'; }).join('') + '</ul>' : '') +

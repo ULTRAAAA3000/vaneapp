@@ -229,6 +229,19 @@ export async function ownMediaMissing(env: Env, url: string): Promise<boolean> {
   return m ? (await env.MEDIA.head(m[1])) === null : false;
 }
 
+/**
+ * Is this address one of THIS owner's own Library files on this site (https://<our host>/api/media/<key>, key in their media_assets)?
+ * Cowork uses it so a team member can only attach what the owner can see in their Library, not any address on the internet.
+ */
+export async function ownerOwnsMedia(env: Env, ownerId: string, url: string, origin: string): Promise<boolean> {
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if (u.origin !== origin || u.search || u.hash) return false;
+  const m = OWN_MEDIA_PATH.exec(u.pathname);
+  if (!m) return false;
+  return Boolean(await env.DB.prepare('SELECT 1 AS x FROM media_assets WHERE user_id = ?1 AND r2_key = ?2').bind(ownerId, m[1]).first());
+}
+
 const CURSOR = /^(\d+)_(\d+)$/;               // '<created_at>_<rowid>' of the last file on the previous page
 
 export async function listAssets(

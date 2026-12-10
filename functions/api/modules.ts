@@ -3,22 +3,23 @@
  * Anonymous visitors get the shared answer (cached 15 s). A signed-in Beta account also gets the modules locked for Beta in /admin → Beta,
  * so the pages show the same "Soon" label and window for them; that answer is the person's own and is not cached.
  * A signed-in account on the exceptions list (/admin → Modules → Exceptions) is told that nothing is off for it, so it can use and try a module
- * that is switched off for everybody else; that answer is its own too and is not cached. Beta locks are separate and still apply to it.
+ * that is switched off for everybody else; that answer is its own too and is not cached. Members and owners of a Cowork workspace are told
+ * Cowork is not off for them, so closing it in the admin does not lock out the teams that use it. Beta locks are separate and still apply to it.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../types';
 import { betaInfoFor } from './lib/beta';
 import { json, methodNotAllowed } from './lib/http';
 import { disabledModules } from './lib/modules';
-import { isModuleExempt } from './lib/moduleexceptions';
+import { modulesOffFor } from './lib/moduleexceptions';
 import { readSessionToken, userIdFromSession } from './lib/session';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const all = await disabledModules(env);
   const token = readSessionToken(request);
   const userId = token ? await userIdFromSession(env, token).catch(() => null) : null;
-  const exempt = all.length > 0 && userId !== null && (await isModuleExempt(env, userId));   // nothing is switched off for this account
-  const off = exempt ? [] : all;
+  const off = await modulesOffFor(env, userId, all);   // the exceptions list switches everything on; Cowork also for its members and owners
+  const exempt = off.length !== all.length;
   const beta = userId ? await betaInfoFor(env, userId).catch(() => null) : null;
   if (beta?.active) {
     const locked = beta.locked.filter((k) => k.startsWith('module:')).map((k) => k.slice('module:'.length));

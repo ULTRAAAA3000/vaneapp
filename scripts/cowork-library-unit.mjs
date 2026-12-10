@@ -91,16 +91,16 @@ console.log('\nSnippets and hashtags');
 console.log('\nThe owner’s media for the team');
 {
   const { db, call } = await world();
-  db.prepare("INSERT INTO media_assets (id, user_id, r2_key, kind, content_type, size_bytes, name) VALUES ('m1', 'u1', 'u1/a.jpg', 'image', 'image/jpeg', 1000, 'menu.jpg')").run();
+  db.prepare("INSERT INTO media_assets (id, user_id, r2_key, kind, content_type, size_bytes, name) VALUES ('m1', 'u1', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg', 'image', 'image/jpeg', 1000, 'menu.jpg')").run();
   db.prepare("INSERT INTO media_assets (id, user_id, r2_key, kind, content_type, size_bytes, name) VALUES ('m2', 'u5', 'u5/secret.jpg', 'image', 'image/jpeg', 1000, 'stranger.jpg')").run();
   const r = await call(mediaApi.onRequestGet, 'u2', '/api/cowork/media');
-  check('an editor sees the OWNER’s files, with links', r.status === 200 && r.body.assets.length === 1 && r.body.assets[0].name === 'menu.jpg' && r.body.assets[0].url === 'https://vaneapp.dev/api/media/u1/a.jpg');
+  check('an editor sees the OWNER’s files, with links', r.status === 200 && r.body.assets.length === 1 && r.body.assets[0].name === 'menu.jpg' && r.body.assets[0].url === 'https://vaneapp.dev/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg');
   check('a viewer too; nobody else’s files', (await call(mediaApi.onRequestGet, 'u3', '/api/cowork/media')).body.assets.length === 1 && !JSON.stringify(r.body).includes('stranger'));
   check('only the file’s own fields are given', Object.keys(r.body.assets[0]).sort().join() === 'id,kind,name,size,url');
   check('a stranger has no workspace (404)', (await call(mediaApi.onRequestGet, 'u5', '/api/cowork/media')).status === 404);
   check('the list is read-only: no upload or delete', mediaApi.onRequestPost === undefined && (await call(mediaApi.onRequest, 'u2', '/api/cowork/media', 'POST', {})).status === 405);
   const item = await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', { content: 'With a picture', channelIds: [], mediaUrl: r.body.assets[0].url });
-  check('a proposal carries the chosen file', item.status === 201 && db.prepare('SELECT media_url FROM workspace_items').get().media_url === 'https://vaneapp.dev/api/media/u1/a.jpg');
+  check('a proposal carries the chosen file', item.status === 201 && db.prepare('SELECT media_url FROM workspace_items').get().media_url === 'https://vaneapp.dev/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg');
 }
 
 console.log('\nFiles');

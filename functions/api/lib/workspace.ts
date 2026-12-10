@@ -16,6 +16,7 @@ export const SEATS_INCLUDED = 5;
 export const SEATS_MAX = 10;
 export const INVITE_DAYS = 7;
 export const NAME_MAX = 60;
+export const INVITES_PER_DAY = 20;   // invitation e-mails one workspace may send a day
 
 /** What each role may do. The server checks this, the page only mirrors it. */
 export type Action = 'view' | 'edit' | 'review' | 'approve' | 'manage';
