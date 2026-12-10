@@ -34,7 +34,7 @@ const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan'
 
 const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/'];
 
-const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/tags', '/api/activity/new'];
+const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/tags', '/api/activity/new'];
 
 /** The page of one hashtag: /tag/<tag>. What counts as a tag is decided by the page and the API (a wrong one shows "not a hashtag"). */
 const TAG_PAGE = /^\/tag\/[^/]{1,200}\/?$/;

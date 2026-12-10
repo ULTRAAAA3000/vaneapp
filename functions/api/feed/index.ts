@@ -8,6 +8,7 @@
  *   /api/feed?handle=anna&tab=reposted        what that person reposted (only if they keep the Reposted tab public; the owner always sees it)
  *   /api/feed?tag=vane                        every public post with the hashtag #vane, newest first (documentation/HASHTAGS.md); the answer also
  *                                             has `tag: { name, posts, authors }`. 404 for something that is not a tag or a tag the admin blocked.
+ *   /api/feed?tab=following                   the newest posts of the authors you follow (sign-in needed: 401 for a guest)
  *   &limit=20 (1..30)   &before=<next from the previous answer>
  *
  * Answer: { ok, posts: [...], next } — `next` is null on the last page. Each post says `verified` (the author has the check mark), so the feed shows it
@@ -20,7 +21,7 @@ import { blockerHandles } from '../lib/feedaccess';
 import { mediaSizes, siteOrigin, toDto, viewerId } from '../lib/feedapi';
 import { ownedByViewer } from '../lib/postmoderation';
 import {
-  commentCounts, featureMissing, latestPosts, likedByViewer, likedPosts, profilePosts, repostCounts, repostedByViewer, repostedPosts,
+  commentCounts, featureMissing, followingPosts, latestPosts, likedByViewer, likedPosts, profilePosts, repostCounts, repostedByViewer, repostedPosts,
   showLiked, showReposted, type Page,
 } from '../lib/profileposts';
 import { getProfileByHandle, HANDLE_RE, isPublishable } from '../lib/profiles';
@@ -34,7 +35,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
   const handle = (url.searchParams.get('handle') ?? '').trim().toLowerCase();
   const tabParam = url.searchParams.get('tab');
-  const tab = tabParam === 'liked' ? 'liked' : tabParam === 'reposted' ? 'reposted' : 'posts';
+  const tab = tabParam === 'liked' ? 'liked' : tabParam === 'reposted' ? 'reposted' : tabParam === 'following' ? 'following' : 'posts';
   const limitRaw = Number(url.searchParams.get('limit'));
   const opts = { limit: Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : undefined, before: url.searchParams.get('before') };
   const viewer = await viewerId(request, env);
@@ -55,6 +56,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       if (stats.blocked) return fail(404, 'This hashtag is not available.');
       tagInfo = { name: tag, posts: stats.posts, authors: stats.authors };
       page = await taggedPosts(env, tag, opts);
+    } else if (!handle && tab === 'following') {
+      if (!viewer) return fail(401, 'Log in to see the authors you follow.');
+      page = await followingPosts(env, viewer, opts);
     } else if (!handle) {
       const viewerTopics = viewer ? (await getInterests(env, viewer)).topics : [];
       page = await latestPosts(env, { ...opts, viewerTopics });

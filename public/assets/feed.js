@@ -48,6 +48,7 @@
   var P = {};          // id -> the post as the server sent it (kept in step with every button that shows it)
   var ORDER = [];      // ids in the order of the feed, for J / K
   var next = null, loading = false, done = false;
+  var GEN = 0;         // bumped when the tab changes, so an answer to the old tab is dropped
   var D = { id: null, token: 0, next: null, loading: false, pushed: false, opener: null };
   var mainComp = null;
 
@@ -61,6 +62,9 @@
   var rawAuthor = authorMatch ? safeDecode(authorMatch[1]) : new URLSearchParams(location.search).get('author');
   var HANDLE = /^[a-z0-9_-]{3,30}$/;
   var AUTHOR = TAG !== null || rawAuthor === null ? null : (HANDLE.test(rawAuthor.trim().toLowerCase()) ? rawAuthor.trim().toLowerCase() : false);   // null = not an author's page, false = not a handle
+  var HOME = TAG === null && AUTHOR === null;   // the home feed: the only page with the All / Following tabs
+  var TAB = HOME && new URLSearchParams(location.search).get('tab') === 'following' ? 'following' : 'all';
+  var tabQuery = function () { return TAB === 'following' ? '&tab=following' : ''; };
   /** The address of an author's page: on the feed host in production, /feed?author= while developing locally. */
   function authorUrl(handle) {
     var feed = Vane.productUrl ? Vane.productUrl('feed') : '/feed';
@@ -212,6 +216,7 @@
     reply:  { icon: 'comment', tone: 'acc',    title: 'Log in to reply' },
     report: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a post' },
     reportc: { icon: 'flag',   tone: 'acc',    title: 'Log in to report a comment' },
+    follow: { icon: 'user',    tone: 'acc',    title: 'Log in to follow authors' },
     act:    { icon: 'user',    tone: 'acc',    title: 'Log in to join in' }
   };
   function askLogin(what) {
@@ -777,9 +782,11 @@
   async function livePoll() {
     if (!LIVE.on || LIVE.busy) return;
     LIVE.busy = true;
-    var q = '/api/feed?limit=30' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : '');
+    var q = '/api/feed?limit=30' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : tabQuery());
+    var gen = GEN;
     var r = await Vane.api('GET', q, undefined, { noRedirect: true });
     LIVE.busy = false;
+    if (gen !== GEN) return;   // the tab changed while this was on its way
     if (r.ok && r.data) liveAdd((r.data.posts || []).filter(function (p) { return !P[p.id] && p.sentAt >= LIVE.newest; }));
     liveSchedule();   // a failed answer is just asked again at the next turn
   }
@@ -813,12 +820,15 @@
     if (loading || done) return;
     loading = true;
     more.hidden = true;
-    var q = '/api/feed?limit=20' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : '') + (next ? '&before=' + encodeURIComponent(next) : '');
+    var q = '/api/feed?limit=20' + (TAG ? '&tag=' + encodeURIComponent(TAG) : AUTHOR ? '&handle=' + encodeURIComponent(AUTHOR) : tabQuery()) + (next ? '&before=' + encodeURIComponent(next) : '');
+    var gen = GEN;
     var r = await Vane.api('GET', q, undefined, { noRedirect: true });
+    if (gen !== GEN) return;   // the tab changed while this was on its way: the new tab's own load owns the state now
     loading = false;
     skeletons().forEach(function (s) { s.remove(); });
     if (AUTHOR && r.status === 404) { authorGone(); list.innerHTML = '<p class="empty">This author is not available.</p>'; done = true; return; }
     if (TAG && r.status === 404) { list.innerHTML = '<p class="empty">' + Vane.esc(r.error || 'This hashtag is not available.') + '</p>'; done = true; return; }
+    if (TAB === 'following' && r.status === 401) { ME = false; list.innerHTML = '<p class="empty">Log in to see the authors you follow.</p>'; done = true; return; }
     if (!r.ok || !r.data) {
       if (first) list.innerHTML = '<p class="empty">Could not load the feed. <a href="#" id="retry">Try again</a>.</p>';
       var retry = document.getElementById('retry');
@@ -832,6 +842,7 @@
     if (first) liveStart(posts);
     if (first && !posts.length && AUTHOR) { list.innerHTML = '<p class="empty">' + Vane.esc(r.data.author ? r.data.author.name : '@' + AUTHOR) + ' has not posted anything yet.</p>'; done = true; return; }
     if (first && !posts.length && TAG) { list.innerHTML = '<p class="empty">No posts with #' + Vane.esc(TAG) + ' yet. Write one on your profile and it is the first.</p>'; done = true; return; }
+    if (first && !posts.length && TAB === 'following') { list.innerHTML = '<p class="empty">Nothing here yet. Open an author\u2019s page and press Follow: their new posts show up here.</p>'; done = true; return; }
     if (first && !posts.length) { list.innerHTML = '<p class="empty">No posts yet. Be the first — switch on your profile and post to it.</p>'; done = true; return; }
     posts.forEach(function (p) {
       if (!P[p.id]) ORDER.push(p.id);
@@ -901,12 +912,14 @@
     if (a) flag.href = Vane.siteHome().replace(/\/$/, '') + '/report?h=' + encodeURIComponent(a.handle);
     if (a || first) document.title = (a ? a.name + ' (@' + a.handle + ')' : name) + ' — Vane Feed';
     if (a) document.getElementById('title').textContent = a.name;
+    if (a) folSetup(a.handle);
   }
   function authorGone() {
     document.getElementById('aName').textContent = '@' + AUTHOR;
     document.getElementById('aHandle').textContent = 'This author is not available.';
     document.getElementById('aOpen').hidden = true;
     document.getElementById('aReport').hidden = true;
+    folBtn.hidden = true;
   }
 
   // ── trending (the home page only)
@@ -1288,6 +1301,69 @@
     if (entries[0].isIntersecting) load(false);
   }, { rootMargin: '700px 0px' }).observe(sentinel);
   more.addEventListener('click', function () { load(false); });
+
+  // ── the tabs of the home feed: All, or only the authors you follow
+  var ftabs = $('ftabs'), trendBox = $('trending');
+  function paintTabs() {
+    Array.prototype.forEach.call(ftabs.querySelectorAll('.ftab'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === TAB)); });
+    var sub = $('sub');
+    if (sub) sub.textContent = TAB === 'following' ? 'Newest from the authors you follow' : 'Newest from every author';
+    trendBox.style.display = TAB === 'following' ? 'none' : '';
+  }
+  function switchTab(t) {
+    if (t === TAB) return;
+    if (t === 'following' && ME === false) { askLogin('follow'); return; }
+    TAB = t;
+    GEN++;
+    loading = false; done = false; next = null; P = {}; ORDER = []; LIVE.newest = 0; LIVE.busy = false; liveStop();
+    try { history.replaceState(null, '', t === 'following' ? '?tab=following' : location.pathname); } catch (e) { /* the address stays as it was */ }
+    paintTabs();
+    list.innerHTML = '<div class="skel" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i><i></i></span></div><div class="skel" aria-hidden="true"><i class="c"></i><span class="l"><i></i><i></i><i></i></span></div>';
+    more.hidden = true;
+    window.scrollTo(0, 0);
+    load(true);
+  }
+  if (HOME) {
+    ftabs.hidden = false;
+    paintTabs();
+    ftabs.addEventListener('click', function (e) { var b = e.target.closest('.ftab'); if (b) switchTab(b.getAttribute('data-tab')); });
+    ftabs.addEventListener('keydown', function (e) {   // arrow keys move between the two tabs, like any tab list
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var t = TAB === 'all' ? 'following' : 'all';
+      switchTab(t);
+      $(t === 'all' ? 'tabAll' : 'tabFol').focus();
+    });
+  }
+
+  // ── the Follow button on an author's page (PUT /api/follows, the same as on the public profile)
+  var folBtn = $('aFollow'), FOL = { on: false, busy: false, handle: null };
+  function folPaint() {
+    folBtn.textContent = FOL.on ? 'Following' : 'Follow';
+    folBtn.setAttribute('aria-pressed', String(FOL.on));
+  }
+  async function folSetup(handle) {
+    if (FOL.handle === handle) return;
+    FOL.handle = handle; FOL.on = false; folBtn.hidden = false; folPaint();
+    var r = await Vane.api('GET', '/api/follows?handle=' + encodeURIComponent(handle), undefined, { noRedirect: true });
+    if (FOL.handle !== handle) return;
+    if (r.status === 401) { ME = false; return; }   // a guest sees the button and gets the sheet when pressing it
+    if (!r.ok || !r.data) return;
+    if (r.data.self) { folBtn.hidden = true; return; }
+    FOL.on = !!r.data.following; folPaint();
+  }
+  folBtn.addEventListener('click', async function () {
+    if (ME === false) { askLogin('follow'); return; }
+    if (FOL.busy || !FOL.handle) return;
+    FOL.busy = true;
+    var want = !FOL.on;
+    var r = await Vane.api('PUT', '/api/follows', { handle: FOL.handle, follow: want }, { noRedirect: true });
+    FOL.busy = false;
+    if (r.status === 401) { login('follow'); return; }
+    if (!r.ok) { toast('err', r.error || 'Could not do that. Try again.'); return; }
+    FOL.on = want; folPaint();
+    toast('ok', want ? 'You follow @' + FOL.handle : 'You unfollowed @' + FOL.handle);
+  });
 
   // is anybody signed in? (a guest gets the sheet at once; until this answers, an action is sent and a 401 ends in the same sheet)
   Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); });
