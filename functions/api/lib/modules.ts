@@ -1,7 +1,12 @@
 import type { Env } from '../../../types';
 import { getSettings, invalidateSettings, saveSettings } from './settings';
 
-export interface ModuleDef { id: string; name: string; group: string; about: string; api: string[] }
+/**
+ * `preview: true` marks a CLOSED PREVIEW: a module that is being built and is off for everybody until the admin opens it (/admin → Modules).
+ * Its tab is not shown at all (not even as "Soon") to anybody who is not on the exceptions list, so the owner and the testers added there
+ * can use it while the public sees nothing. Switching it on in /admin → Modules opens it for everybody; switching it off closes it again.
+ */
+export interface ModuleDef { id: string; name: string; group: string; about: string; api: string[]; preview?: boolean }
 
 export const MODULES: ModuleDef[] = [
   { id: 'studio', name: 'Vane Studio', group: 'Products', about: 'Video uploads and publishing. Its API answers 503 while it is off.', api: ['/api/video', '/api/v1/video'] },
@@ -20,13 +25,20 @@ export const MODULES: ModuleDef[] = [
   { id: 'wordpress', name: 'WordPress tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'automation', name: 'Make & Zapier tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'obsidian', name: 'Obsidian tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
+  { id: 'cowork', name: 'Cowork (team workspace)', group: 'Closed previews', preview: true, about: 'Closed preview, still being built: the Team tab (members, approval, comments) and the approval page for a client. Off and hidden for everybody; the accounts on the exceptions list see it. Switching it on here opens it for everybody.', api: ['/api/cowork'] },
 ];
 
 export const isModuleId = (v: unknown): v is string => typeof v === 'string' && MODULES.some((m) => m.id === v);
 
+const idsOf = (raw: string): string[] => raw.split(',').map((x) => x.trim()).filter(isModuleId);
+
+/** Everything that is off for the public: the modules the admin switched off, and every closed preview the admin has not opened. */
 export async function disabledModules(env: Env): Promise<string[]> {
-  const raw = (await getSettings(env)).modules_off;
-  return raw.split(',').map((x) => x.trim()).filter(isModuleId);
+  const s = await getSettings(env);
+  const off = new Set(idsOf(s.modules_off));
+  const opened = new Set(idsOf(s.modules_on));
+  for (const m of MODULES) if (m.preview && !opened.has(m.id)) off.add(m.id);
+  return MODULES.filter((m) => off.has(m.id)).map((m) => m.id);
 }
 
 export function moduleOfPath(path: string): string | null {
@@ -36,9 +48,19 @@ export function moduleOfPath(path: string): string | null {
 
 export async function setModule(env: Env, id: string, enabled: boolean): Promise<string | null> {
   invalidateSettings();
-  const off = new Set(await disabledModules(env));
-  if (enabled) off.delete(id); else off.add(id);
-  const err = await saveSettings(env, { modules_off: MODULES.filter((m) => off.has(m.id)).map((m) => m.id).join(',') });
+  const s = await getSettings(env);
+  const ids = (m: ModuleDef[], set: Set<string>): string => m.filter((x) => set.has(x.id)).map((x) => x.id).join(',');
+  let err: string | null;
+  if (MODULES.find((m) => m.id === id)?.preview) {
+    // a closed preview is opened (listed in modules_on) or closed again; modules_off is not touched
+    const on = new Set(idsOf(s.modules_on));
+    if (enabled) on.add(id); else on.delete(id);
+    err = await saveSettings(env, { modules_on: ids(MODULES.filter((m) => m.preview), on) });
+  } else {
+    const off = new Set(idsOf(s.modules_off));
+    if (enabled) off.delete(id); else off.add(id);
+    err = await saveSettings(env, { modules_off: ids(MODULES, off) });
+  }
   invalidateSettings();
   return err;
 }

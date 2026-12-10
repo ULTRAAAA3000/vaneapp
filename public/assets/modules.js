@@ -48,6 +48,7 @@
     [].forEach.call(document.querySelectorAll('[data-module]'), function (el) {
       var id = el.getAttribute('data-module'), isOff = off.indexOf(id) >= 0, badge = el.querySelector('[data-mod-badge]');
       el.classList.toggle('mod-off', isOff);
+      if (el.hasAttribute('data-module-hide')) { el.hidden = isOff; return; }   // a closed preview: no “Soon”, nothing to see
       if (isOff) {
         el.setAttribute('aria-disabled', 'true');
         if (!badge && !el.hasAttribute('data-module-nobadge')) {

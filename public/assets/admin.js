@@ -899,7 +899,7 @@
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
-            { h: 'Status', r: function (m) { return m.enabled ? '<span class="text-emerald-300">On</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
+            { h: 'Status', r: function (m) { return m.enabled ? '<span class="text-emerald-300">On</span>' : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
             { h: 'Stops the API', r: function (m) { return m.enforced ? 'Yes (503)' : '<span class="text-white/40">No, page only</span>'; } },
             { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
           ], r.data.modules.filter(function (m) { return m.group === g; })));

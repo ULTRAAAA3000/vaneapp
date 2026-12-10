@@ -59,3 +59,5 @@ Free, Developer API, Pro Dashboard, Video Engine (Studio), Suite, Cowork + ад�
 2. **Посчитать экономику:** маржа на посты, AI-кредиты и хранилище при $35.99 и 5–10 местах (модель затрат в `../ECONOMY_AND_FINANCE.md`, §4).
 3. Технически: `workspace_id` (nullable) в `posts`, `drafts`, `rules`, `links`, `media_assets`, `snippets`; сущность `approval_links`; план и аддон через существующие `plans` (`kind = plan | addon`) и `fulfillOrder`, как Suite.
 4. Этапы: рабочие пространства и роли → согласование и комментарии → ссылка для клиента → общая библиотека → уведомления → отчёты.
+
+> План реализации и статус закрытого превью: [`../COWORK_IMPLEMENTATION.md`](../COWORK_IMPLEMENTATION.md).

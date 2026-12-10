@@ -42,6 +42,7 @@ async function world() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(readFileSync('schema.sql', 'utf8'));
+  db.exec(`INSERT INTO settings (key, value) VALUES ('modules_on', '"cowork"')`);   // the Cowork preview is closed by default; these tests are about the ordinary switches (scripts/cowork-preview-unit.mjs covers it)
   const mk = (sql) => ({
     args: [],
     bind(...a) { const c = mk(sql); c.args = a; return c; },

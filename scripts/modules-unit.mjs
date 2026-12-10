@@ -29,6 +29,7 @@ const check = (name, cond, extra = '') => { if (cond) { passed++; console.log(` 
 function make() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync('schema.sql', 'utf8'));
+  db.exec(`INSERT INTO settings (key, value) VALUES ('modules_on', '"cowork"')`);   // the Cowork preview is closed by default; these tests are about the ordinary switches (scripts/cowork-preview-unit.mjs covers it)
   const mk = (sql) => ({
     args: [],
     bind(...a) { const c = mk(sql); c.args = a; return c; },
@@ -102,7 +103,7 @@ console.log('\nPages');
   check('every data-module hook points at a real module', bad.length === 0, bad.join(', '));
   const app = readFileSync('public/app.html', 'utf8');
   const tabs = [...app.matchAll(/data-tab="(\w+)" data-module="(\w+)"/g)];
-  check('a dashboard tab and its module have the same name', tabs.length >= 10 && tabs.every((t) => t[1] === t[2]), String(tabs.length));
+  check('a dashboard tab and its module have the same name', tabs.length >= 10 && tabs.every((t) => t[1] === t[2] || (t[1] === 'team' && t[2] === 'cowork')), String(tabs.length));
   check('the pages that show modules load modules.js', ['app.html', 'studio.html', 'analytics.html', 'index.html'].every((f) => /\/assets\/modules\.js/.test(readFileSync(join('public', f), 'utf8'))));
   check('Studio and Analytics pages ask for their own dialog', /data-module-page="studio"/.test(readFileSync('public/studio.html', 'utf8')) && /data-module-page="analytics"/.test(readFileSync('public/analytics.html', 'utf8')));
   const hand = ['app.html', 'studio.html', 'analytics.html'].filter((f) => /\(soon\)|· Soon|: soon\./i.test(readFileSync(join('public', f), 'utf8')));

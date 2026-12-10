@@ -1,5 +1,5 @@
 /**
- * GET    /api/admin/modules                  → { modules: [{ id, name, group, about, enforced, enabled }], exceptions: [{ userId, email, name, addedAt }] }
+ * GET    /api/admin/modules                  → { modules: [{ id, name, group, about, enforced, preview, enabled }], exceptions: [{ userId, email, name, addedAt }] }
  * PUT    /api/admin/modules  { id, enabled } → switches one module on or off for everybody
  * POST   /api/admin/modules  { email }       → puts the account with this e-mail on the exceptions list: the switches do not apply to it (400 not an e-mail, 404 no such account)
  * DELETE /api/admin/modules?userId=          → takes the account off the list
@@ -20,7 +20,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const off = new Set(await disabledModules(env));
   return json({
     ok: true,
-    modules: MODULES.map((m) => ({ id: m.id, name: m.name, group: m.group, about: m.about, enforced: m.api.length > 0, enabled: !off.has(m.id) })),
+    modules: MODULES.map((m) => ({ id: m.id, name: m.name, group: m.group, about: m.about, enforced: m.api.length > 0, preview: Boolean(m.preview), enabled: !off.has(m.id) })),
     exceptions: await moduleExceptions(env),
   });
 };
