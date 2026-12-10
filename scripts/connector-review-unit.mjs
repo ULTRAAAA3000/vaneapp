@@ -168,6 +168,7 @@ console.log('\nWhat a submission carries');
   check('the documentation is in the sitemap and linked from the integrations page', /<loc>https:\/\/vaneapp\.dev\/claude<\/loc>/.test(read('public/sitemap.xml')) && /href="\/claude"/.test(read('public/integrations.html')));
   const section = priv.slice(priv.indexOf('id="claude-connector"'), priv.indexOf('id="share"'));
   check('the privacy policy has a connector section: what is collected, stored, shared, how long, how to delete', ['collects and uses', 'We store', 'Sharing', 'Retention', 'deletion'].every((w) => new RegExp(w, 'i').test(section)) && /Anthropic/.test(section));
+  check('the privacy policy, the docs page and the consent page say the connector also reads drafts, snippets and the media library', /drafts/.test(section) && /snippets/.test(section) && /media library/.test(section) && /drafts and snippets/.test(doc) && /drafts, snippets and media/.test(read('public/connect.html')));
   check('the documentation says what it cannot do: no media generation, no money, no reading of conversations', /does not generate images, video or audio/.test(doc) && /move money/.test(doc) && /does not read your Claude conversations/.test(doc));
   const grab = (label) => { const m = new RegExp(`\\*\\*${label}[^*]*\\*\\*:?\\s*([\\s\\S]*?)(?=\\n\\n\\*\\*|\\n\\n###|$)`).exec(md); return m ? m[1].trim() : ''; };
   const name = grab('Name'), short = grab('Short description'), long = grab('Description');
