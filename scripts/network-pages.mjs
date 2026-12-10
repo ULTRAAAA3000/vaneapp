@@ -6,7 +6,7 @@
  */
 export const NETWORK_PAGES = [
   {
-    id: 'telegram', name: 'Telegram', product: 'Vane Post', status: 'live',
+    id: 'telegram', title: 'Telegram scheduler: schedule channel and group posts', desc: 'Schedule Telegram channel and group posts: text, images and video, sent on time by the Vane bot. No bot code needed. Flat pricing, no per-channel fees.', name: 'Telegram', product: 'Vane Post', status: 'live',
     h1: 'Schedule Telegram posts to channels and groups',
     lead: 'Write the post once, pick the time, and Vane sends it to your Telegram channel or group when it is due: text, images and video.',
     publishes: ['Text, with line breaks and links', 'One image or video per post', 'Channels and groups where the bot is an admin'],
@@ -17,6 +17,8 @@ export const NETWORK_PAGES = [
       ['What happens if my caption is too long?', 'Under an image or video Telegram allows 1,024 characters. Vane shows the limit next to the channel and refuses to schedule a post Telegram would reject.'],
       ['Can I schedule to several Telegram channels at once?', 'Yes. Each channel is a separate destination and there is no per-channel fee on any plan.'],
       ['It does not connect. What should I check?', 'Check that the bot is an administrator with “Post messages” on, that the channel is typed exactly (a private channel needs its numeric id), and that the code was posted in the same channel within 15 minutes. Vane shows the exact reason under the button.'],
+      ['Does the post come from my account or from a bot?', 'From the bot you added as an administrator, the shared Vane bot or your own. Subscribers see a normal channel post.'],
+      ['Can I plan a whole week of Telegram posts?', 'Yes. Set a date and time for each post and they go out on their own, even when you are offline.'],
     ],
   },
   {
@@ -34,7 +36,7 @@ export const NETWORK_PAGES = [
     ],
   },
   {
-    id: 'mastodon', name: 'Mastodon', product: 'Vane Post', status: 'live',
+    id: 'mastodon', title: 'Mastodon scheduler: schedule posts on any server', desc: 'Schedule Mastodon posts on any server, with pictures. Vane counts links the way Mastodon does and posts at the time you set. Flat pricing, no per-channel fees.', name: 'Mastodon', product: 'Vane Post', status: 'live',
     h1: 'Schedule Mastodon posts on any server',
     lead: 'Connect your account on any Mastodon server and schedule posts with pictures. Vane counts links the way Mastodon does.',
     publishes: ['Text and links', 'Pictures'],
@@ -44,6 +46,7 @@ export const NETWORK_PAGES = [
       ['Does it work on every Mastodon server?', 'Yes. You enter your own server and authorize Vane there.'],
       ['How are links counted?', 'Mastodon counts every link as 23 characters, however long it is. Vane does the same, so what you see is what Mastodon will accept.'],
       ['What can Vane do on my account?', 'Only post and upload pictures. It cannot read your timeline or follow and block people.'],
+      ['Does Mastodon have built-in scheduling?', 'Mastodon has basic scheduling in its own apps. Vane lets you plan Mastodon posts together with your other networks from one place.'],
     ],
   },
   {
@@ -74,7 +77,7 @@ export const NETWORK_PAGES = [
     ],
   },
   {
-    id: 'slack', name: 'Slack', product: 'Vane Post', status: 'live',
+    id: 'slack', title: 'Slack message scheduler via incoming webhook', desc: 'Schedule Slack messages with an incoming webhook, no code and no workspace access. Vane posts at the time you set, next to your other channels. Flat pricing.', name: 'Slack', product: 'Vane Post', status: 'live',
     h1: 'Post to a Slack channel at a set time',
     lead: 'Schedule a message to a channel in your Slack workspace. You paste an incoming webhook link, so Vane never needs access to your workspace.',
     publishes: ['Text messages', 'One image'],
@@ -85,6 +88,8 @@ export const NETWORK_PAGES = [
       ['Can a scheduled post ping everyone?', 'No. Special mentions are escaped in posts sent through Vane.'],
       ['How do I stop Vane posting?', 'Remove the app or its webhook in Slack, or disconnect the channel in Vane.'],
       ['Slack does not accept the webhook.', 'The webhook may have been deleted or its channel archived. Add a new webhook to the workspace in your Slack app, copy the new URL and paste the whole link.'],
+      ['Is this Slack’s own scheduled message feature?', 'No. Slack lets you schedule a message by hand inside Slack. Vane schedules to Slack from outside it, so one post can go to Slack, Telegram, Discord and your other channels together, and it can come from the API or from Claude.'],
+      ['Do I need to write code to use a Slack webhook?', 'No. You create an incoming webhook in Slack once, paste its link into Vane and schedule posts from the dashboard. No code and no bot permissions.'],
     ],
   },
   {
