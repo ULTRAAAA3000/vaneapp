@@ -7,12 +7,13 @@
 import type { Env } from '../../../types';
 import { withHiddenFilter } from './profilepromo';
 import { isMissingTable } from './socials';
+import { FEED_ONLY } from './feedonly';
 
 export const MAX_FOLLOWING = 1000;
 export const PAGE_SIZE = 30;
 
 /** SQL for "the profile `p` is live on its public page"; the admin's hidden filter is added by withHiddenFilter. */
-const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane')`;
+const LIVE = `p.enabled = 1 AND (EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') OR ${FEED_ONLY})`;
 
 export interface FollowPerson { handle: string; name: string; avatarKey: string | null; youFollow: boolean }
 interface PersonRow { handle: string; name: string; avatar_key: string | null; you_follow: number }
