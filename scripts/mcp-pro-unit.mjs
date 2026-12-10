@@ -52,7 +52,7 @@ for (let i = 0; i < 10; i++) {
   const id = `h${++n}`;
   const at = NOW - (i + 2) * 86400 + (i % 2 ? 9 : 18) * 3600 - (NOW % 86400);
   db.prepare(`INSERT INTO posts (id, group_id, user_id, channel_id, content, media_keys, scheduled_at, sent_at, status) VALUES (?, ?, 'paid', ?, ?, ?, ?, ?, 'sent')`).run(id, `g${n}`, ch.paid.tg, 'x'.repeat(i < 5 ? 60 : 240) + ` post ${i}`, i < 5 ? '[]' : '["a.jpg"]', at, at);
-  db.prepare(`INSERT INTO post_metrics (post_id, stage, taken_at, views, likes, replies, reposts) VALUES (?, 1, ?, ?, ?, ?, ?)`).run(id, at + 600, 100 + i * 10, i < 5 ? 2 : 12, i < 5 ? 0 : 2, i < 5 ? 0 : 1);
+  db.prepare(`INSERT INTO post_metrics (post_id, stage, taken_at, views, likes, replies, reposts) VALUES (?, 2, ?, ?, ?, ?, ?)`).run(id, at + 600, 100 + i * 10, i < 5 ? 2 : 12, i < 5 ? 0 : 2, i < 5 ? 0 : 1);
 }
 
 let passed = 0;
@@ -93,7 +93,7 @@ console.log('\nvane_analyze_performance');
   const r = await call('paid', 'vane_analyze_performance', { days: 30 });
   const t = txt(r);
   check('it reports the counts and what "reactions" means', !r.isError && /10 sent posts/.test(t) && /10 with measured results/.test(t) && /likes \+ replies \+ reposts/.test(t));
-  check('it lists best and weakest posts and the patterns with their sample sizes', /Best posts:/.test(t) && /Weakest posts:/.test(t) && /Length:/.test(t) && /\(5 posts\)/.test(t));
+  check('it lists best and weakest posts and the patterns with their sample sizes', /Best posts/.test(t) && /Weakest posts:/.test(t) && /Length:/.test(t) && /\(5 posts\)/.test(t));
   check('the posts with media did better, and the numbers say so (media 15 vs text only 2)', /with media: 15 reactions on average \(5 posts\)/.test(t) && /text only: 2 reactions on average \(5 posts\)/.test(t));
   check('it leaves the advice to the assistant and warns about correlation', /correlation is not proof/.test(t));
   const none = await call('suite', 'vane_analyze_performance');

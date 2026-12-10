@@ -176,8 +176,8 @@ console.log('\nActivity: punctuality and habits');
 console.log('\nPrevious period and Formats');
 {
   const { db, env } = make();
-  const a = put(db, { ch: BS, at: ago(2), content: 'Why? #a #b #c', media: '["m"]' }); metrics(db, a, 1, 10, 2, 0);
-  const b = put(db, { ch: BS, at: ago(3), content: 'plain text' }); metrics(db, b, 1, 2, 0, 0);
+  const a = put(db, { ch: BS, at: ago(2), content: 'Why? #a #b #c', media: '["m"]' }); metrics(db, a, 2, 10, 2, 0);
+  const b = put(db, { ch: BS, at: ago(3), content: 'plain text' }); metrics(db, b, 2, 2, 0, 0);
   const c = put(db, { ch: BS, at: ago(4), content: 'another plain one' }); metrics(db, c, 2, 4, 0, 0);
   const old = put(db, { ch: BS, at: ago(40), content: 'old post' }); metrics(db, old, 1, 7, 1, 1, 50);
   const f = { userId: 'u1', since: ago(30), channels: [BS], q: '' };
@@ -238,7 +238,7 @@ console.log('\nRoute: GET /api/analytics/insights (Formats)');
   const denied = await call(free.env, insights.onRequestGet, { path: '/api/analytics/insights' });
   check('Free: 402 pro_required', denied.status === 402 && denied.data.code === 'pro_required');
   const { db, env } = make({ pro: true });
-  const a = put(db, { ch: BS, at: ago(2), content: 'Why? https://x.dev' }); metrics(db, a, 1, 4, 1, 0);
+  const a = put(db, { ch: BS, at: ago(2), content: 'Why? https://x.dev' }); metrics(db, a, 2, 4, 1, 0);
   const r = await call(env, insights.onRequestGet, { path: `/api/analytics/insights?days=90&channels=${BS}` });
   check('Pro: formats come with compare and best times', r.status === 200 && r.data.formats.n === 1 && r.data.formats.groups.length > 0 && Array.isArray(r.data.compare));
 }

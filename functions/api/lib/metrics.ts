@@ -4,7 +4,6 @@ import { callJson } from './httpcall';
 import { publicHttpsUrl } from './netsafe';
 
 export const STAGE_AGES = [3600, 86400, 7 * 86400, 30 * 86400];
-export const METRIC_PLATFORMS = ['bluesky', 'mastodon', 'devto'];
 export const FOLLOWER_PLATFORMS = ['bluesky', 'mastodon', 'telegram'];
 
 export interface Metrics { views: number | null; likes: number | null; replies: number | null; reposts: number | null }
@@ -65,6 +64,25 @@ export async function devtoMetrics(externalId: string): Promise<Fetched> {
 
 export const stageOf = (age: number): number => (age >= STAGE_AGES[3] ? 4 : age >= STAGE_AGES[2] ? 3 : age >= STAGE_AGES[1] ? 2 : 1);
 
+/**
+ * The networks Vane can read post results from. Adding a network = adding one entry here (and the function that asks it):
+ * the cron then takes the 1 h / 1 day / 7 day / 30 day snapshots by itself, and Analytics, Best times and the Claude tools
+ * pick the data up with no further change. `one` reads a single post by its external id; `many` reads a batch in one call.
+ * Telegram is not here on purpose: the Bot API does not give views or reactions of channel posts.
+ */
+export interface MetricSource {
+  type: string;
+  one?: (externalId: string) => Promise<Fetched>;
+  many?: (externalIds: string[]) => Promise<Map<string, Fetched>>;
+}
+export const METRIC_SOURCES: MetricSource[] = [
+  { type: 'bluesky', many: bskyMetrics },
+  { type: 'mastodon', one: mastodonMetrics },
+  { type: 'devto', one: devtoMetrics },
+];
+export const METRIC_PLATFORMS: string[] = METRIC_SOURCES.map((m) => m.type);
+
+
 interface Due { id: string; type: string; external_id: string; sent_at: number }
 
 export async function collectPostMetrics(env: CronEnv, now: number, limit = 40): Promise<number> {
@@ -83,11 +101,18 @@ export async function collectPostMetrics(env: CronEnv, now: number, limit = 40):
     .all<Due>();
   if (!results.length) return 0;
 
-  const bsky = results.filter((r) => r.type === 'bluesky');
-  const bskyOut = bsky.length ? await bskyMetrics(bsky.map((r) => r.external_id)) : new Map<string, Fetched>();
+  // Batch sources are asked once per network; single-post sources one post at a time.
+  const batches = new Map<string, Map<string, Fetched>>();
+  for (const src of METRIC_SOURCES) {
+    const ids = results.filter((r) => r.type === src.type).map((r) => r.external_id);
+    if (src.many && ids.length) batches.set(src.type, await src.many(ids));
+  }
   let saved = 0;
   for (const r of results) {
-    const got = r.type === 'bluesky' ? bskyOut.get(r.external_id) ?? { ok: false as const, permanent: true } : r.type === 'mastodon' ? await mastodonMetrics(r.external_id) : await devtoMetrics(r.external_id);
+    const src = METRIC_SOURCES.find((x) => x.type === r.type);
+    const got: Fetched = !src ? { ok: false, permanent: true }
+      : src.many ? batches.get(r.type)?.get(r.external_id) ?? { ok: false, permanent: true }
+      : src.one ? await src.one(r.external_id) : { ok: false, permanent: true };
     if (!got.ok && !got.permanent) continue;
     const m: Metrics = got.ok ? got.m : { views: null, likes: null, replies: null, reposts: null };
     await env.DB

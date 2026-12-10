@@ -1,9 +1,12 @@
 import type { Env } from '../../../types';
 import { UUID_RE } from './http';
+import { FOLLOWER_PLATFORMS, METRIC_PLATFORMS } from './metrics';
+import { COMPARE_STAGE } from './perfcore';
 import { likeEscape } from './range';
 
-export const SUPPORTED_RESULTS = ['bluesky', 'mastodon', 'devto'];
-export const SUPPORTED_FOLLOWERS = ['bluesky', 'mastodon', 'telegram'];
+// One list for both: the networks the cron reads (lib/metrics.ts) are the ones the dashboard offers.
+export const SUPPORTED_RESULTS = METRIC_PLATFORMS;
+export const SUPPORTED_FOLLOWERS = FOLLOWER_PLATFORMS;
 /** The channel type of a person's own Vane profile (their public page). */
 export const VANE = 'vane';
 export const SORTS = ['new', 'old', 'reactions', 'likes', 'replies', 'reposts', 'views'] as const;
@@ -83,6 +86,10 @@ function where(f: Filter): { sql: string; args: unknown[] } {
 
 const FROM = `FROM posts p JOIN channels c ON c.id = p.channel_id
   LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = (SELECT MAX(stage) FROM post_metrics WHERE post_id = p.id)`;
+// For comparing posts with each other (Best times, Formats) every post is read at the same age, the snapshot a day after publishing,
+// otherwise a post that has had a month would beat one that has had an hour just for the time.
+const FROM_SAME_AGE = `FROM posts p JOIN channels c ON c.id = p.channel_id
+  LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = ${COMPARE_STAGE}`;
 
 export interface PostItem { id: string; channel_id: string; type: string; channel: string; content: string; sent_at: number; stage: number | null; views: number | null; likes: number | null; replies: number | null; reposts: number | null }
 
@@ -138,7 +145,7 @@ export async function queryCompare(env: Env, f: Filter): Promise<{ channel_id: s
 export async function queryBestTimes(env: Env, f: Filter, timeZone: string): Promise<{ grid: { n: number; avg: number }[][]; top: { day: number; slot: number; avg: number; n: number }[] }> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT p.sent_at, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
+    .prepare(`SELECT p.sent_at, ${SCORE} AS score ${FROM_SAME_AGE} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
     .bind(...w.args)
     .all<{ sent_at: number; score: number }>();
   let fmt: Intl.DateTimeFormat;
@@ -186,7 +193,7 @@ const FORMAT_TITLES: [string, string][] = [['media', 'Media'], ['length', 'Lengt
 export async function queryFormats(env: Env, f: Filter): Promise<{ n: number; groups: FormatGroup[] }> {
   const w = where(f);
   const { results } = await env.DB
-    .prepare(`SELECT p.content, p.media_keys, ${SCORE} AS score ${FROM} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
+    .prepare(`SELECT p.content, p.media_keys, ${SCORE} AS score ${FROM_SAME_AGE} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`)
     .bind(...w.args)
     .all<{ content: string; media_keys: string; score: number }>();
   const acc = new Map<string, Map<string, { n: number; sum: number }>>();

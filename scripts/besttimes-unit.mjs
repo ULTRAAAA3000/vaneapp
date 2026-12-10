@@ -55,7 +55,7 @@ function sentAt(db, { user = 'u1', ch = 'c1', weekdayOf, hour, likes }) {
   d.setUTCDate(d.getUTCDate() - 7 * (seq % 5));          // spread over a few weeks
   const at = Math.floor(d.getTime() / 1000), id = uuid();
   db.prepare(`INSERT INTO posts (id, group_id, user_id, channel_id, content, media_keys, scheduled_at, status, external_id, sent_at) VALUES (?, ?, ?, ?, 'hello', '[]', ?, 'sent', 'e', ?)`).run(id, id, user, ch, at, at);
-  db.prepare(`INSERT INTO post_metrics (post_id, stage, taken_at, views, likes, replies, reposts) VALUES (?, 3, ?, 0, ?, 0, 0)`).run(id, at + 100, likes);
+  db.prepare(`INSERT INTO post_metrics (post_id, stage, taken_at, views, likes, replies, reposts) VALUES (?, 2, ?, 0, ?, 0, 0)`).run(id, at + 100, likes);
 }
 async function get(env, query = '', { user = 'u1', cookie = true, method = 'GET' } = {}) {
   const headers = { 'cf-connecting-ip': '203.0.113.9' };

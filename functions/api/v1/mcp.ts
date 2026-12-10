@@ -225,7 +225,7 @@ const PRO_TOOLS = [
   {
     name: 'vane_analyze_performance',
     title: 'Analyze my post performance',
-    description: 'Returns facts from the user\'s own sent posts and their measured results: by network, best and weakest posts, and patterns by day, time, length and media, with the number of posts each pattern rests on.',
+    description: 'Returns facts from the user\'s own sent posts and their measured results: by network, best and weakest posts (against the usual result of their own network), and patterns by day, time (in the user\'s own time zone), length and media. Every post is read one day after publishing, and every pattern comes with the number of posts it rests on and how far to trust it.',
     annotations: { title: 'Analyze my post performance', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 7, maximum: 180, description: 'How many days back. Default 30.' } }, additionalProperties: false },
   },
@@ -776,8 +776,9 @@ async function toolAnalyze(env: Env, request: Request, args: Record<string, unkn
   const who = authOf(request);
   if (!who) return text('Not signed in.', true);
   const days = clampInt(args.days, 7, 180, 30);
-  const rows = await loadPerformance(env, who.userId, Math.floor(Date.now() / 1000) - days * 86400);
-  const a = analyze(rows);
+  const now = Math.floor(Date.now() / 1000);
+  const rows = await loadPerformance(env, who.userId, now - days * 86400);
+  const a = analyze(rows, { tz: await userTimeZone(env, who.userId, args.timezone), now });
   note(request, `${days} days`, true, `${plural(a.total, 'post')} analysed, ${a.measured} with results`);
   return text(renderAnalysis(a, days));
 }
