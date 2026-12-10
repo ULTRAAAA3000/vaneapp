@@ -14,12 +14,13 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as invApi from '${root}/functions/api/cowork/invites.ts';`,
   `export * as itemApi from '${root}/functions/api/cowork/items.ts';`,
   `export * as mediaApi from '${root}/functions/api/cowork/media.ts';`,
+  `export * as procApi from '${root}/functions/api/cowork/process.ts';`,
   `export * as comApi from '${root}/functions/api/cowork/comments.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
   `export * as settings from '${root}/functions/api/lib/settings.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { wsApi, invApi, itemApi, mediaApi, comApi, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { wsApi, invApi, itemApi, mediaApi, procApi, comApi, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -117,6 +118,19 @@ console.log('\nSeats at joining');
   const acc = await call(invApi.onRequestPost, 'u5', '/api/cowork/invites', 'POST', { accept: r.body.link.split('/').pop() });
   check('joining is refused when the seats are full (409)', acc.status === 409);
   check('the member count did not grow past the limit', db.prepare('SELECT COUNT(*) n FROM workspace_members').get().n === 6);
+}
+
+console.log('\nProcess analytics endpoint');
+{
+  const { db, call } = await world();
+  const mk = (who, body) => call(itemApi.onRequestPost, who, '/api/cowork/items', 'POST', body);
+  const x = (await mk('u2', draft())).body;
+  await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', { id: x.id, action: 'submit' });
+  const o = await call(procApi.onRequestGet, 'u1', '/api/cowork/process?days=30');
+  check('the owner gets the stats', o.status === 200 && o.body.stats.waiting.total === 1 && o.body.stats.load.length === 14 && o.body.stats.gaps === 14);
+  check('too few cases: no share, no bottleneck', o.body.stats.rounds.returnShare === null && o.body.stats.bottleneck === null);
+  check('an editor cannot read it (403)', (await call(procApi.onRequestGet, 'u2', '/api/cowork/process')).status === 403);
+  check('a stranger has no workspace (404)', (await call(procApi.onRequestGet, 'u5', '/api/cowork/process')).status === 404);
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

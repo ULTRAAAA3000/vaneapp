@@ -95,6 +95,31 @@
         '<button type="button" class="btn btn-ghost btn-sm mt-2" data-rep-send="' + days + '">Send it to me</button><p class="mt-1 text-[11px] text-white/35">It also arrives on Monday morning when the week was not quiet.</p>';
     });
   }
+  function loadProcess(days) {
+    var box = $('teamProcess');
+    if (!box) return;
+    if (D.role !== 'owner') { box.innerHTML = ''; return; }
+    days = days || 30;
+    Vane.api('GET', '/api/cowork/process?days=' + days).then(function (r) {
+      if (!r.ok) { box.innerHTML = ''; return; }
+      var x = r.data.stats, q = x.rounds;
+      var btn = function (d) { return '<button type="button" class="btn btn-' + (days === d ? 'white' : 'ghost') + ' btn-sm" data-proc="' + d + '">' + d + ' days</button>'; };
+      var steps = x.steps.map(function (s) { return '<li>' + esc(s.label) + ': ' + (s.medianHours === null ? '<span class="text-white/35">too few cases (' + s.n + ')</span>' : '<b>' + s.medianHours + ' h</b> <span class="text-white/35">typical, ' + s.n + ' posts</span>') + '</li>'; }).join('');
+      var max = Math.max.apply(null, x.load.map(function (d) { return d.count; }).concat([1]));
+      var bars = x.load.map(function (d) { return '<span title="' + esc(d.date) + ': ' + d.count + '" class="inline-block w-3 rounded-sm ' + (d.count ? 'bg-white/50' : 'bg-white/10') + '" style="height:' + (4 + Math.round(d.count / max * 20)) + 'px"></span>'; }).join('<span class="inline-block w-0.5"></span>');
+      box.innerHTML = '<div class="mt-6 flex items-center justify-between"><h3 class="text-sm font-semibold">How approval is going</h3><span class="flex gap-1">' + btn(7) + btn(30) + btn(90) + '</span></div>' +
+        '<ul class="mt-2 space-y-1 text-xs text-white/60"><li>Trips to review: ' + q.total + (q.returnShare === null ? ' <span class="text-white/35">(too few for a share)</span>' : ' · returned: <b>' + q.returnShare + '%</b>') + '</li>' + steps +
+        '<li>' + (x.editsBeforeApproval.median === null ? 'Edits before approval: <span class="text-white/35">too few cases</span>' : 'Edits before approval: <b>' + x.editsBeforeApproval.median + '</b> typical') + '</li>' +
+        '<li>' + (x.bottleneck ? 'Slowest step: <b>' + esc(x.bottleneck.label) + '</b>' : '<span class="text-white/35">No single step stands out yet.</span>') + '</li>' +
+        '<li>In review now: ' + x.waiting.total + (x.waiting.total ? ' · oldest ' + x.waiting.oldestHours + ' h' + (x.waiting.overDay ? ' · ' + x.waiting.overDay + ' over a day' : '') : '') + '</li></ul>' +
+        (x.authors.length ? '<p class="mt-3 text-[11px] uppercase tracking-wide text-white/35">By author (alphabetical, not a ranking)</p><ul class="mt-1 space-y-1 text-xs text-white/60">' + x.authors.map(function (a) { return '<li>' + esc(a.email || 'someone') + ': ' + a.proposed + ' proposed' + (a.decided ? ', ' + a.firstTime + ' of ' + a.decided + ' decisions approved at once' : '') + '</li>'; }).join('') + '</ul>' : '') +
+        '<p class="mt-3 text-[11px] uppercase tracking-wide text-white/35">Next 14 days · lined up' + (x.gaps ? ' · ' + x.gaps + ' empty' : '') + '</p><div class="mt-1 flex items-end h-6">' + bars + '</div><p class="mt-1 text-[11px] text-white/35">Times are typical (median) values from the journal; with fewer than 3 cases no number is shown.</p>';
+    });
+  }
+  $('teamProcess').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-proc]') : null;
+    if (t) loadProcess(Number(t.getAttribute('data-proc')));
+  });
   $('teamReport').addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('[data-rep],[data-rep-send]') : null;
     if (!t) return;
@@ -173,7 +198,7 @@
     return Vane.api('GET', '/api/cowork/items').then(function (r) {
       if (!r.ok) { D.ready = false; pipeline.innerHTML = ''; $('teamPost').innerHTML = '<p class="text-xs text-white/45">' + (r.status === 404 ? 'Create a workspace to start.' : esc(r.error || 'Could not load.')) + '</p>'; return; }
       D.items = r.data.items; D.channels = r.data.channels; D.log = r.data.log; D.role = r.data.role; D.userId = r.data.userId; D.ready = true;
-      loadLinks(); loadLibrary(); loadReport();
+      loadLinks(); loadLibrary(); loadReport(); loadProcess();
       if (openId && !D.items.some(function (i) { return i.id === openId; })) { openId = null; detail = null; }
       return openId ? open(openId, true) : draw();
     });
