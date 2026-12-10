@@ -14,7 +14,7 @@ import type { Env } from '../../../../types';
 import { requireUser } from '../../lib/auth';
 import { commentsBlocked, COMMENTS_BLOCKED_MESSAGE } from '../../lib/commentmoderation';
 import { addComment, commentBelongsTo, featureMissing, listComments, listReplies, MAX_COMMENT_LENGTH } from '../../lib/comments';
-import { blockedFromPost } from '../../lib/feedaccess';
+import { blockedFromPost, blockedHandles } from '../../lib/feedaccess';
 import { siteOrigin, toCommentDto } from '../../lib/feedapi';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../../lib/http';
 import { textProblem } from '../../lib/moderation';
@@ -43,7 +43,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const page = parentId
       ? await listReplies(env, parentId, { limit, after: url.searchParams.get('after') })
       : await listComments(env, postId, { limit, before: url.searchParams.get('before') });
-    return json({ ok: true, comments: page.comments.map((c) => toCommentDto(c, site, viewer)), next: page.next }, 200, { 'Cache-Control': 'no-store' });
+    const muted = await blockedHandles(env, viewer);   // what the people you blocked wrote is not shown to you
+    const shown = muted.size ? page.comments.filter((c) => !c.handle || !muted.has(c.handle)) : page.comments;
+    return json({ ok: true, comments: shown.map((c) => toCommentDto(c, site, viewer)), next: page.next }, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
     if (featureMissing(err)) return json({ ok: true, comments: [], next: null }, 200, { 'Cache-Control': 'no-store' });
     throw err;

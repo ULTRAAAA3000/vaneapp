@@ -12,7 +12,8 @@
 import type { Env } from '../../../types';
 import { blockedFromPost } from './feedaccess';
 import { siteOf } from './hosts';
-import { NOT_HIDDEN } from './profilepromo';
+import { NOT_HIDDEN, withHiddenFilter } from './profilepromo';
+import { isMissingTable } from './socials';
 
 export const VANE_TYPE = 'vane';
 /** Characters of one profile post. */
@@ -192,6 +193,34 @@ export async function profilePosts(env: Env, userId: string, o: { limit?: number
     .bind(...args)
     .all<Row>();
   return paged(results, limit);
+}
+
+/**
+ * The newest public posts of the authors this person follows (the "Following" tab of the feed): plain recency, no boosts. People who are not live
+ * any more are left out, the same as everywhere. A database without the follows table has nobody followed yet, so the answer is an empty page.
+ */
+export async function followingPosts(env: Env, userId: string, o: { limit?: number; before?: string | null } = {}): Promise<Page> {
+  const limit = clampLimit(o.limit);
+  const c = o.before ? CURSOR.exec(o.before) : null;
+  const args: unknown[] = [userId];
+  let cursor = '';
+  if (c) { args.push(Number(c[1]), c[2]); cursor = 'AND (po.sent_at < ?2 OR (po.sent_at = ?2 AND po.id < ?3))'; }
+  try {
+    const { results } = await withHiddenFilter((hidden) => env.DB
+      .prepare(
+        `${SELECT}, po.sent_at AS cur
+           FROM profile_follows fo JOIN posts po ON po.user_id = fo.followee_id
+                JOIN channels c ON c.id = po.channel_id AND c.type = 'vane' JOIN profiles p ON p.user_id = po.user_id
+          WHERE fo.follower_id = ?1 AND po.status = 'sent' AND ${LIVE} ${hidden} ${ONE_PER_GROUP} ${cursor}
+          ORDER BY po.sent_at DESC, po.id DESC LIMIT ${limit + 1}`,
+      )
+      .bind(...args)
+      .all<Row>());
+    return paged(results, limit);
+  } catch (err) {
+    if (isMissingTable(err)) return { posts: [], next: null };
+    throw err;
+  }
 }
 
 /** What one person liked, newest like first. Posts whose author is no longer live are left out. */
