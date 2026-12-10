@@ -107,7 +107,7 @@ check('both the page load and the live refresh ask for the tab the person is on'
 check('an answer that arrives after the tab changed is dropped', (js.match(/if \(gen !== GEN\) return;/g) || []).length === 2);
 check('a guest pressing Following or Follow gets the log-in sheet', /ME === false\) \{ askLogin\('follow'\)/.test(js) && /follow: \{ icon: 'user'/.test(js));
 check('the button follows through PUT /api/follows with the author\'s handle', /Vane\.api\('PUT', '\/api\/follows', \{ handle: FOL\.handle, follow: want \}/.test(js));
-check('your own page has no Follow button', /if \(r\.data\.self\) \{ folBtn\.hidden = true/.test(js));
+check('your own page has no Follow button', /if \(r\.data\.self\) \{ FOL\.self = true; folBtn\.hidden = true/.test(js));
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }
