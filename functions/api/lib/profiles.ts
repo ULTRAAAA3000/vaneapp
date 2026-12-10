@@ -98,9 +98,19 @@ export async function handleTaken(env: Env, handle: string, exceptUserId: string
   return !!row;
 }
 
+/** A real network is connected, or the person joined the feed on its own (feed_accounts, lib/feedjoin.ts): either makes the profile live. */
 export async function hasConnectedChannel(env: Env, userId: string): Promise<boolean> {
   const row = await env.DB.prepare('SELECT 1 AS x FROM channels WHERE user_id = ?1 AND is_active = 1 AND type != \'vane\' LIMIT 1').bind(userId).first();
-  return !!row;
+  return !!row || (await isFeedAccount(env, userId));
+}
+
+export async function isFeedAccount(env: Env, userId: string): Promise<boolean> {
+  try {
+    return !!(await env.DB.prepare('SELECT 1 AS x FROM feed_accounts WHERE user_id = ?1').bind(userId).first());
+  } catch (err) {
+    if (/no such table/i.test(err instanceof Error ? err.message : String(err))) return false;   // a database from before feed accounts
+    throw err;
+  }
 }
 
 /** The networks (one entry per network, not per channel) the account has connected, for the "Networks" row of the own profile page. */

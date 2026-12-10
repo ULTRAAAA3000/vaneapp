@@ -1346,6 +1346,49 @@
   }
   $('acctBtn').addEventListener('click', openAccount);
 
+  // ───────────────────────── joining the feed: a handle and a name, and the Terms, nothing else (GET / POST /api/feed/join) ─────────────────────────
+  var joinAsked = false;
+  function checkJoin() {
+    if (joinAsked) return;
+    joinAsked = true;
+    try { if (sessionStorage.getItem('vane.joinskip')) return; } catch (e) { /* storage may be blocked: then it asks every time */ }
+    Vane.api('GET', '/api/feed/join', undefined, { noRedirect: true }).then(function (r) {
+      if (r.ok && r.data && r.data.needed) openJoin(r.data.handle || '');
+    });
+  }
+  function openJoin(have) {
+    if (document.querySelector('.jdlg')) return;
+    var dlg = document.createElement('dialog');
+    if (!dlg.showModal) return;
+    dlg.className = 'rdlg acct jdlg';
+    dlg.setAttribute('aria-label', 'Join the feed');
+    var site = Vane.siteHome().replace(/\/$/, '');
+    dlg.innerHTML = '<form method="dialog"><h3>Join the feed</h3><p>Choose how you appear. You do not need to connect any network.</p>' +
+      '<label class="jl">Handle<input class="jh" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="yourname"' + (have ? ' value="' + esc(have) + '" readonly' : '') + ' /></label>' +
+      '<label class="jl">Name<input class="jn" type="text" autocomplete="name" maxlength="60" placeholder="Your name" /></label>' +
+      '<label class="jt"><input class="jc" type="checkbox" /><span>I agree to the <a href="' + esc(site) + '/terms" target="_blank" rel="noopener">Terms</a> and <a href="' + esc(site) + '/privacy" target="_blank" rel="noopener">Privacy Policy</a>. No spam, hate, harassment, sexual content, or anything illegal. You can report and block people, and Vane moderators remove content that breaks these rules.</span></label>' +
+      '<p class="jerr" role="alert"></p>' +
+      '<div class="rrow"><button type="button" class="rcancel jlater">Not now</button><button type="submit" class="rsend" disabled>Join</button></div></form>';
+    document.body.appendChild(dlg);
+    var h = dlg.querySelector('.jh'), n = dlg.querySelector('.jn'), c = dlg.querySelector('.jc'), go = dlg.querySelector('.rsend'), err = dlg.querySelector('.jerr');
+    var ready = function () { go.disabled = !(c.checked && /^[a-zA-Z0-9_-]{3,30}$/.test(h.value.trim().replace(/^@/, ''))); };
+    h.addEventListener('input', ready); c.addEventListener('change', ready); ready();
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    dlg.querySelector('.jlater').addEventListener('click', function () { try { sessionStorage.setItem('vane.joinskip', '1'); } catch (e) { /* asks again next time */ } dlg.close(); });
+    dlg.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      go.disabled = true; err.textContent = '';
+      Vane.api('POST', '/api/feed/join', { handle: h.value.trim().replace(/^@/, ''), name: n.value.trim(), terms: c.checked }, { noRedirect: true }).then(function (r) {
+        if (!r.ok) { err.textContent = (r.data && r.data.error) || 'Could not join. Try again.'; ready(); return; }
+        dlg.close();
+        toast('ok', 'Welcome, @' + r.data.handle);
+      });
+    });
+    dlg.showModal();
+    (have ? n : h).focus();
+  }
+
   // ── the tabs of the home feed: All, or only the authors you follow
   var ftabs = $('ftabs'), trendBox = $('trending');
   function paintTabs() {
@@ -1448,13 +1491,14 @@
     var r = await Vane.api('PUT', '/api/follows', { handle: FOL.handle, follow: want }, { noRedirect: true });
     FOL.busy = false;
     if (r.status === 401) { login('follow'); return; }
+    if (!r.ok && r.data && r.data.code === 'profile_required') { openJoin(''); return; }
     if (!r.ok) { toast('err', r.error || 'Could not do that. Try again.'); return; }
     FOL.on = want; folPaint();
     toast('ok', want ? 'You follow @' + FOL.handle : 'You unfollowed @' + FOL.handle);
   });
 
   // is anybody signed in? (a guest gets the sheet at once; until this answers, an action is sent and a 401 ends in the same sheet)
-  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); if (ME) $('acctBtn').hidden = false; });
+  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); if (ME) { $('acctBtn').hidden = false; checkJoin(); } });
   if (TAG !== null) tagHeader(); else if (AUTHOR !== null) authorHeader(null); else trending();
   if (TAG === false || AUTHOR === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
 })();

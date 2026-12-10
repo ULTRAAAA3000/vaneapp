@@ -25,6 +25,7 @@ import type { Env } from '../../../types';
 import type { NoticeKind } from './postmoderation';
 import { withHiddenFilter } from './profilepromo';
 import { isMissingTable } from './socials';
+import { FEED_ONLY } from './feedonly';
 
 export const NEEDS_MIGRATION = 'Activity is not set up yet. Run: npm run db:migrate:activity';
 export const PAGE_SIZE = 30;
@@ -47,7 +48,7 @@ const KIND_OF: Record<Exclude<Filter, 'all'>, Kind> = { visits: 'visit', follows
 const nowSec = (): number => Math.floor(Date.now() / 1000);
 
 /** "the profile `p` is live on its public page" (the same rule as follows.ts and profileposts.ts). */
-const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane')`;
+const LIVE = `p.enabled = 1 AND (EXISTS (SELECT 1 FROM channels rc WHERE rc.user_id = p.user_id AND rc.is_active = 1 AND rc.type != 'vane') OR ${FEED_ONLY})`;
 
 // ───────────────────────── the person's own settings ─────────────────────────
 

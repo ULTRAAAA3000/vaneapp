@@ -18,6 +18,7 @@
 import type { Env } from '../../../types';
 import { likeEscape } from './range';
 import { parseTopics, TOPICS } from './interests';
+import { FEED_ONLY } from './feedonly';
 
 export const PAGE_SIZE = 24;
 export const MAX_PAGE = 200;
@@ -44,7 +45,7 @@ export interface AuthorCard {
   star: boolean;
 }
 
-const LIVE = `p.enabled = 1 AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') AND COALESCE(m.hidden, 0) = 0`;
+const LIVE = `p.enabled = 1 AND (EXISTS (SELECT 1 FROM channels c WHERE c.user_id = p.user_id AND c.is_active = 1 AND c.type != 'vane') OR ${FEED_ONLY}) AND COALESCE(m.hidden, 0) = 0`;
 const PIN = `(CASE WHEN m.pinned = 1 AND (m.pin_until IS NULL OR m.pin_until > unixepoch()) THEN 1 ELSE 0 END)`;
 const PIN_PLACE = `(CASE WHEN ${PIN} = 1 THEN COALESCE(m.pin_rank, 0) ELSE 0 END)`;
 const FROM = `FROM profiles p
