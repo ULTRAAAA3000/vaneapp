@@ -144,7 +144,7 @@ WordPress удерживает около 40% рынка веб-сайтов. П
 * **Без новой инфраструктуры:** Durable Objects или Queues не нужны. Если когда-нибудь понадобится точность выше секунды, это следующий шаг (Queue с `delaySeconds` или Durable Object с alarm).
 
 ### 9.2 Расширенные MCP-инструменты
-Базовые инструменты есть у всех: `vane_list_channels`, `vane_list_posts`, `vane_create_post`, `vane_cancel_post` (отмена запланированного поста в выбранных сетях, см. CLAUDE_CONNECTOR.md). На платном плане `tools/list` показывает ещё четыре (у бесплатного вызов по имени отвечает «часть платных планов»):
+Базовые инструменты есть у всех: `vane_list_channels`, `vane_list_posts`, `vane_create_post`, `vane_cancel_post` (отмена запланированного поста в выбранных сетях), `vane_update_post` (текст, время или картинка запланированного поста), `vane_get_post`, `vane_list_drafts`, `vane_save_draft`, `vane_delete_draft`, `vane_schedule_draft`, `vane_list_snippets`, `vane_list_media` (подробности в CLAUDE_CONNECTOR.md). На платном плане `tools/list` показывает ещё четыре (у бесплатного вызов по имени отвечает «часть платных планов»):
 
 | Инструмент | Что делает | Откуда данные |
 |---|---|---|

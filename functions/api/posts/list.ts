@@ -105,6 +105,16 @@ export async function getPostForUser(env: Env, userId: string, id: string): Prom
   return json({ ok: true, post: (await withLinks(env, [row]))[0] });
 }
 
+/** Every row of one post (one per channel), by the group id vane_list_posts shows. Mine only. */
+export async function getPostGroupForUser(env: Env, userId: string, groupId: string): Promise<PostPublic[]> {
+  if (!UUID_RE.test(groupId)) return [];
+  const { results } = await env.DB
+    .prepare(`${SELECT_POST} WHERE p.user_id = ?1 AND (p.group_id = ?2 OR (p.group_id IS NULL AND p.id = ?2)) ORDER BY c.name, p.id`)
+    .bind(userId, groupId)
+    .all<Row>();
+  return withLinks(env, results);
+}
+
 /** One post in its public shape, for events sent to other systems (null when it does not exist). */
 export async function loadPostPublic(env: Env, postId: string): Promise<PostPublic | null> {
   const row = await env.DB.prepare(`${SELECT_POST} WHERE p.id = ?1`).bind(postId).first<Row>();

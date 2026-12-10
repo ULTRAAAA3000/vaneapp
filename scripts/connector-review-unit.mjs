@@ -63,12 +63,12 @@ const tools = async (u) => (await rpc(u, 'tools/list')).body.result.tools;
 const call = async (u, name, args = {}) => (await rpc(u, 'tools/call', { name, arguments: args })).body;
 const txt = (b) => (b.result?.content ?? []).map((c) => c.text).join('\n');
 
-const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series']);
+const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series', 'vane_update_post', 'vane_save_draft', 'vane_delete_draft', 'vane_schedule_draft']);
 const all = await tools('paid');
 
 console.log('\nTool design (review-criteria: "Design tools that pass review")');
 {
-  check('all eight tools are listed for a paid account, four for the Free Trial', all.length === 8 && (await tools('free')).length === 4);
+  check('all sixteen tools are listed for a paid account, twelve for the Free Trial', all.length === 16 && (await tools('free')).length === 12);
   check('every tool has a title, at the top level and in its annotations', all.every((t) => typeof t.title === 'string' && t.title.length > 2 && t.annotations?.title === t.title), all.filter((t) => !t.title).map((t) => t.name).join());
   check('every read tool says readOnlyHint: true and no write tool does', all.every((t) => (WRITE.has(t.name) ? t.annotations.readOnlyHint === false : t.annotations.readOnlyHint === true)));
   check('every tool that writes (publishes or cancels) says destructiveHint: true, so Claude always asks first', all.filter((t) => WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === true) && all.filter((t) => !WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === false));
@@ -86,7 +86,7 @@ console.log('\nNo instructions to Claude in what a server publishes (tool and ar
   for (const t of all) for (const w of words({ d: t.description, p: Object.values(t.inputSchema.properties ?? {}).map((p) => p.description) })) for (const re of BAD) if (re.test(w)) hits.push(`${t.name}: ${re} in "${w.slice(0, 70)}"`);
   check('no tool or argument description tells Claude how to behave, which tool to call first, or points to a link', hits.length === 0, hits.slice(0, 3).join(' | '));
   const init = (await rpc('paid', 'initialize', { protocolVersion: '2025-06-18' })).body.result;
-  check('the server instructions state what Vane does and which tools exist, as plain statements', typeof init.instructions === 'string' && init.instructions.length < 700 && !/\b(always|must|never)\b/i.test(init.instructions) && /vane_create_post/.test(init.instructions), init.instructions.slice(0, 120));
+  check('the server instructions state what Vane does and which tools exist, as plain statements', typeof init.instructions === 'string' && init.instructions.length < 1600 && !/\b(always|must|never)\b/i.test(init.instructions) && /vane_create_post/.test(init.instructions), init.instructions.slice(0, 120));
   const free = await call('free', 'vane_best_times');
   check('the "part of the paid plans" answer states a fact and does not instruct', /paid plans/.test(txt(free)) && !/tell the user/i.test(txt(free)), txt(free));
   check('the server says what it is: name, version and the tools and prompts capabilities', init.serverInfo.name === 'vane' && !!init.serverInfo.version && !!init.capabilities.tools && !!init.capabilities.prompts);
@@ -171,7 +171,9 @@ console.log('\nWhat a submission carries');
   check('the documentation says what it cannot do: no media generation, no money, no reading of conversations', /does not generate images, video or audio/.test(doc) && /move money/.test(doc) && /does not read your Claude conversations/.test(doc));
   const grab = (label) => { const m = new RegExp(`\\*\\*${label}[^*]*\\*\\*:?\\s*([\\s\\S]*?)(?=\\n\\n\\*\\*|\\n\\n###|$)`).exec(md); return m ? m[1].trim() : ''; };
   const name = grab('Name'), short = grab('Short description'), long = grab('Description');
-  check('the listing text fits the portal: name up to 100, one-liner up to 200, description up to 2000', name === 'Vane' && short.length > 40 && short.length <= 200 && long.length > 400 && long.length <= 2000, `${name.length}/${short.length}/${long.length}`);
+  check('the listing text fits the portal: name up to 100, one-liner up to 200, description up to 2000', /^Vane\b/.test(name) && name.length <= 100 && short.length > 40 && short.length <= 200 && long.length > 400 && long.length <= 2000, `${name.length}/${short.length}/${long.length}`);
+  check('the listing carries the words people search for (auto-posting, scheduler, social media, drafts) and only networks Vane really has', ['auto-post', 'schedul', 'social media', 'draft'].every((w) => new RegExp(w, 'i').test(name + ' ' + short + ' ' + long)) && !/\b(tiktok|snapchat|youtube shorts|whatsapp)\b/i.test(name + short + long));
+  check('every network named in the listing exists in the product', ['Telegram', 'Bluesky', 'Mastodon', 'Threads', 'LinkedIn', 'Discord', 'Slack', 'Facebook', 'Instagram', 'Pinterest', 'Reddit', 'Dev.to', 'Hashnode'].filter((n) => long.includes(n)).every((n) => new RegExp({ 'Dev.to': 'devto', X: 'x' }[n] ?? n.toLowerCase()).test(read('functions/api/posts/create.ts'))));
   check('the pack has the test account recipe, the reviewer steps and the owner checklist', /Тестовый аккаунт для ревьюера/.test(md) && /Test & launch/.test(md) && /чек-лист владельца/.test(md) && all.every((t) => md.includes(t.name)));
 }
 
