@@ -240,6 +240,7 @@ console.log('\nRoute: GET /api/analytics/insights (Formats)');
   const { db, env } = make({ pro: true });
   const a = put(db, { ch: BS, at: ago(2), content: 'Why? https://x.dev' }); metrics(db, a, 2, 4, 1, 0);
   const r = await call(env, insights.onRequestGet, { path: `/api/analytics/insights?days=90&channels=${BS}` });
+  check('Pro: findings come along (too few posts: not enough, with how many are needed)', r.status === 200 && r.data.findings && r.data.findings.enough === false && r.data.findings.need === 8 && r.data.findings.measured === 1, JSON.stringify(r.data.findings));
   check('Pro: formats come with compare and best times', r.status === 200 && r.data.formats.n === 1 && r.data.formats.groups.length > 0 && Array.isArray(r.data.compare));
 }
 

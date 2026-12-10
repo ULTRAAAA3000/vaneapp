@@ -96,6 +96,12 @@ console.log('\nvane_analyze_performance');
   check('it lists best and weakest posts and the patterns with their sample sizes', /Best posts/.test(t) && /Weakest posts:/.test(t) && /Length:/.test(t) && /\(5 posts\)/.test(t));
   check('the posts with media did better, and the numbers say so (media 15 vs text only 2)', /with media: 15 reactions on average \(5 posts\)/.test(t) && /text only: 2 reactions on average \(5 posts\)/.test(t));
   check('it leaves the advice to the assistant and warns about correlation', /correlation is not proof/.test(t));
+  check('without Analytics Pro the findings are named as part of it, not made up', /Deeper findings .* are part of Analytics Pro/.test(t) && !/Findings \(each is/.test(t));
+  db.prepare("INSERT INTO analytics_subscriptions (user_id, status, current_period_end, provider) VALUES ('paid', 'active', ?, 'manual')").run(NOW + 30 * 86400);
+  const pro = txt(await call('paid', 'vane_analyze_performance', { days: 30 }));
+  check('with Analytics Pro the findings come with the facts (comparisons counted, or the honest "nothing stands out")', /Findings \(each is/.test(pro) && /comparisons/.test(pro) && !/part of Analytics Pro/.test(pro), pro.slice(-300));
+  db.prepare("DELETE FROM analytics_subscriptions WHERE user_id = 'paid'").run();
+  check('the time zone of the account is in the text (Kyiv for this user)', /Day of the week \(Europe\/Kyiv\)/.test(t));
   const none = await call('suite', 'vane_analyze_performance');
   check('an account without sent posts is told there is nothing to analyse (no invented numbers)', /nothing to analyse/.test(txt(none)));
 }

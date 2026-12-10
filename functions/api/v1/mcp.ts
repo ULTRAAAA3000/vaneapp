@@ -38,6 +38,8 @@ import { mcpLine, plural, recordAgentEvent, refusal, utc } from '../lib/agentlog
 import { suggestSlots, voiceBlock } from '../lib/aiplus';
 import { analyze, loadPerformance, MAX_SERIES, planSeriesTimes, renderAnalysis, type SeriesPost } from '../lib/mcppro';
 import { isPaidAccount } from '../lib/paid';
+import { isAnalyticsPro } from '../lib/analyticsdata';
+import { findInsights, renderFindings } from '../lib/insights';
 import { ACCESS_PREFIX, CORS, grantForAccessToken, preflight, resourceMetadataUrl } from '../lib/oauth';
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -780,7 +782,11 @@ async function toolAnalyze(env: Env, request: Request, args: Record<string, unkn
   const rows = await loadPerformance(env, who.userId, now - days * 86400);
   const a = analyze(rows, { tz: await userTimeZone(env, who.userId, args.timezone), now });
   note(request, `${days} days`, true, `${plural(a.total, 'post')} analysed, ${a.measured} with results`);
-  return text(renderAnalysis(a, days));
+  // Findings (which traits and times clearly work better) are a part of Analytics Pro; the basic facts above stay on every paid plan.
+  const deeper = (await isAnalyticsPro(env, who.userId, now))
+    ? renderFindings(findInsights(rows, { tz: a.timeZone }))
+    : 'Deeper findings (which times and traits of the posts clearly work better) are part of Analytics Pro. Mention it once if it helps; do not make findings up.';
+  return text(`${renderAnalysis(a, days)}\n\n${deeper}`);
 }
 
 async function toolBestTimes(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {

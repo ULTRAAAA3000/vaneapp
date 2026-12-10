@@ -55,8 +55,10 @@ export function safeZone(tz: string | undefined | null): string {
 }
 
 /** Weekday (0 = Mon … 6 = Sun) and hour (0-23) of a moment in a time zone. */
+const formatters = new Map<string, Intl.DateTimeFormat>();   // making one is slow, so one per zone
 export function zoned(sec: number, tz: string): { weekday: number; hour: number; name: string } {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+  let f = formatters.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: 'numeric', hourCycle: 'h23' }); formatters.set(tz, f); }
   const parts = f.formatToParts(new Date(sec * 1000));
   const name = parts.find((p) => p.type === 'weekday')?.value ?? '';
   const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);

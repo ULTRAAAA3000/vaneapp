@@ -7,7 +7,7 @@
   var COLORS = ['#7dd3fc', '#86efac', '#fcd34d', '#f9a8d4', '#c4b5fd', '#fdba74'];
   var VANE_COLOR = '#6366f1', VANE_RGB = '99,102,241';   // indigo: nothing else on these pages is this colour, so what happens inside Vane stands out wherever it is drawn
   var LABEL = { instagram: 'Instagram', vane: 'Vane profile', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode', x: 'X', linkedin: 'LinkedIn', threads: 'Threads', discord: 'Discord', reddit: 'Reddit', pinterest: 'Pinterest', facebook: 'Facebook', webhook: 'Webhook' };
-  var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
+  var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['insights', 'Insights', true], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
   var STAGES = { 1: '1 hour', 2: '24 hours', 3: '7 days', 4: '30 days' };
   var MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
   var SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['reactions', 'Most reactions'], ['likes', 'Most likes'], ['replies', 'Most replies'], ['reposts', 'Most reposts'], ['views', 'Most views']];
@@ -414,6 +414,46 @@
     if (S.insKey === key && S.ins) return cb(S.ins);
     fetch('/api/analytics/insights?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { S.ins = j; S.insKey = key; cb(j); } else cb(null); }).catch(function () { cb(null); });
   }
+  // ── Insights: the few clear findings about your own posts, each with the number of posts it rests on and how far to trust it
+  var TRUST = { low: ['Low trust', 'bg-amber-400/15 text-amber-300'], medium: ['Moderate trust', 'bg-sky-400/15 text-sky-300'], high: ['High trust', 'bg-emerald-400/15 text-emerald-300'] };
+  function pct(x) { var p = Math.round(x * 100); return p === 0 ? 'as usual' : (p > 0 ? '+' : '') + p + '%'; }
+  function renderInsights() {
+    var root = $('tab-insights'); root.textContent = '';
+    if (!S.d.pro) { root.appendChild(lock('What clearly works in your posts', 'Get the few differences in your own posts that are real, not luck: times, formats and topics, each with the number of posts it rests on.')); return; }
+    if (!S.d.selected.length) { root.appendChild(empty('Pick at least one network above.')); return; }
+    root.appendChild(el('p', 'text-sm text-white/45', 'Loading…'));
+    needInsights(function (j) {
+      root.textContent = '';
+      var f = j && j.findings;
+      if (!f) { root.appendChild(empty('Insights could not be loaded. Try again in a moment.')); return; }
+      root.appendChild(el('p', 'text-sm text-white/45', 'Each post is compared with the usual result of its own network, one day after publishing. Time zone: ' + f.timeZone + '.'));
+      if (!f.enough) {
+        var box = el('div', 'glass-d rounded-2xl p-5'); box.appendChild(el('p', 'text-sm font-medium', 'Not enough posts with results yet'));
+        box.appendChild(el('p', 'mt-1 text-sm text-white/60', f.note));
+        var bar = el('div', 'mt-3 h-2 overflow-hidden rounded-full bg-white/10'), fill = el('div', 'h-full rounded-full bg-sky-300/80'); fill.style.width = Math.min(100, Math.round(f.measured / f.need * 100)) + '%'; bar.appendChild(fill); box.appendChild(bar);
+        box.appendChild(el('p', 'mt-1.5 text-xs text-white/40', f.measured + ' of ' + f.need + ' posts. Telegram does not share results, so its posts do not count.'));
+        root.appendChild(box); return;
+      }
+      if (!f.insights.length) root.appendChild(empty(f.note));
+      f.insights.forEach(function (i) {
+        var c = el('div', 'glass-d space-y-3 rounded-2xl p-4 sm:p-5'), head = el('div', 'flex flex-wrap items-center justify-between gap-2');
+        head.appendChild(el('p', 'text-base font-semibold', i.title));
+        var t = TRUST[i.confidence] || TRUST.low; head.appendChild(el('span', 'rounded px-2 py-0.5 text-[11px] font-semibold uppercase ' + t[1], t[0]));
+        c.appendChild(head);
+        var nums = el('div', 'grid grid-cols-2 gap-3 text-sm');
+        [[pct(i.lift), 'these ' + i.n + ' posts, against your usual'], [pct(i.restLift), 'the other ' + i.nRest + ' posts']].forEach(function (x) { var b = el('div', 'rounded-xl bg-white/[0.04] p-3'); b.appendChild(el('p', 'text-xl font-semibold tabular-nums', x[0])); b.appendChild(el('p', 'mt-0.5 text-xs text-white/45', x[1])); nums.appendChild(b); });
+        c.appendChild(nums);
+        c.appendChild(el('p', 'text-sm leading-relaxed text-white/70', i.suggestion));
+        if (i.evidence.length) {
+          var ev = el('div', 'space-y-1.5 border-t border-white/[0.08] pt-3'); ev.appendChild(el('p', 'text-xs font-semibold uppercase tracking-wide text-white/40', 'The posts behind it'));
+          i.evidence.forEach(function (e) { ev.appendChild(el('p', 'truncate text-sm text-white/55', (LABEL[e.type] || e.type) + ' · ' + e.reactions + ' reactions · ' + e.snippet.replace(/\s+/g, ' '))); });
+          c.appendChild(ev);
+        }
+        root.appendChild(c);
+      });
+      if (f.insights.length) root.appendChild(el('p', 'text-xs leading-relaxed text-white/40', f.note));
+    });
+  }
   function renderCompare() {
     var root = $('tab-compare'); root.textContent = '';
     if (!S.d.pro) { root.appendChild(lock('Compare your networks', 'See which network brings the most reactions per post, side by side, and where your effort pays off.')); return; }
@@ -712,7 +752,7 @@
     TABS.forEach(function (t) { $('tab-' + t[0]).classList.toggle('hidden', S.tab !== t[0]); });
     $('filters').classList.toggle('hidden', S.tab === 'plans' || S.tab === 'bot');
   }
-  function renderTab() { ({ overview: renderOverview, activity: renderActivity, posts: renderPosts, followers: renderFollowers, compare: renderCompare, times: renderTimes, formats: renderFormats, bot: renderBot, plans: renderPlans })[S.tab](); }
+  function renderTab() { ({ overview: renderOverview, activity: renderActivity, posts: renderPosts, followers: renderFollowers, insights: renderInsights, compare: renderCompare, times: renderTimes, formats: renderFormats, bot: renderBot, plans: renderPlans })[S.tab](); }
   function render() {
     var d = S.d;
     $('gate').classList.add('hidden'); $('gate').classList.remove('flex'); $('dash').classList.remove('hidden');

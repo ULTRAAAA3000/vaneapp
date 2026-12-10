@@ -20,6 +20,8 @@ export const MAX_AHEAD_SECONDS = 365 * 86400;
 
 export interface PerfRow {
   id: string; type: string; sent_at: number; len: number; has_media: number; snippet: string;
+  /** the first 600 characters of the text (traits such as a link, hashtags or a question are read from it); falls back to `snippet` */
+  content?: string;
   views: number | null; likes: number | null; replies: number | null; reposts: number | null;
 }
 
@@ -27,18 +29,19 @@ export interface PerfRow {
  * Sent posts since `since`, newest first, each with its results one day after publishing (null = no such snapshot: too young, or the network gives none).
  * Every post is read at the same age (perfcore.COMPARE_STAGE), so an old post does not win just for having had longer.
  */
-export async function loadPerformance(env: Env, userId: string, since: number, limit = 300): Promise<PerfRow[]> {
+export async function loadPerformance(env: Env, userId: string, since: number, limit = 300, channelIds?: string[]): Promise<PerfRow[]> {
+  const only = channelIds ? (channelIds.length ? `AND p.channel_id IN (${channelIds.map((_, i) => `?${i + 5}`).join(',')})` : 'AND 0') : '';
   const { results } = await env.DB
     .prepare(
       `SELECT p.id, c.type, p.sent_at, length(p.content) AS len, (p.media_keys IS NOT NULL AND p.media_keys NOT IN ('', '[]')) AS has_media,
-              substr(p.content, 1, 120) AS snippet, m.views, m.likes, m.replies, m.reposts
+              substr(p.content, 1, 120) AS snippet, substr(p.content, 1, 600) AS content, m.views, m.likes, m.replies, m.reposts
          FROM posts p
          JOIN channels c ON c.id = p.channel_id
          LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = ?4
-        WHERE p.user_id = ?1 AND p.status = 'sent' AND p.sent_at >= ?2
+        WHERE p.user_id = ?1 AND p.status = 'sent' AND p.sent_at >= ?2 ${only}
         ORDER BY p.sent_at DESC LIMIT ?3`,
     )
-    .bind(userId, since, limit, COMPARE_STAGE)
+    .bind(userId, since, limit, COMPARE_STAGE, ...(channelIds ?? []))
     .all<PerfRow>();
   return results;
 }
