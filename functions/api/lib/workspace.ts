@@ -6,7 +6,8 @@
  */
 import type { Env } from '../../../types';
 import { hashApiKey } from './apikeys';
-import { fail } from './http';
+import { fail, failCode } from './http';
+import { isFrozen } from './coworkaccess';
 import { requireUser } from './auth';
 
 export type Role = 'owner' | 'editor' | 'viewer';
@@ -172,5 +173,6 @@ export async function requireWorkspace(request: Request, env: Env, action: Actio
   const w = await workspaceOf(env, auth.userId);
   if (!w) return { ok: false, response: fail(404, 'You have no workspace yet.') };
   if (!can(w.role, action)) return { ok: false, response: fail(403, 'Your role in this workspace does not allow that.') };
+  if (action !== 'view' && (await isFrozen(env, w.workspace.ownerId))) return { ok: false, response: failCode(402, 'workspace_frozen', w.role === 'owner' ? 'Your Cowork plan has ended. Renew it to continue; everything is kept.' : 'This workspace is paused: its owner’s Cowork plan has ended. You can still read and comment on what is there.') };
   return { ok: true, userId: auth.userId, workspace: w.workspace, role: w.role };
 }

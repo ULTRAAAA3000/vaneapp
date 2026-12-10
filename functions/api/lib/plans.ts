@@ -216,7 +216,7 @@ export function specFromCatalog(id: string, label: string, limits: Record<string
 const BUILTIN: Record<string, PlanSpec> = { ...PLANS };
 
 /** Only these plans carry a Library storage limit of their own (set in /admin → Plans); every other plan follows the Pro Dashboard's. */
-export const STORAGE_PLAN_IDS = ['free', 'pro', 'video', 'suite', 'beta'];
+export const STORAGE_PLAN_IDS = ['free', 'pro', 'video', 'suite', 'beta', 'cowork'];
 const FREE_STORAGE_MB = 10;
 const PRO_STORAGE_MB = 100;
 

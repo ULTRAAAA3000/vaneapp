@@ -11,6 +11,7 @@ import type { Env } from '../../../types';
 import { clientAct, clientView, resolveLink, type ClientAction } from '../lib/clientlinks';
 import { crossOriginViolation, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { notify } from '../lib/workspacenotify';
+import { isFrozen } from '../lib/coworkaccess';
 import { bump, clientIp, retryAfter } from '../lib/throttle';
 
 const MISS_PER_HOUR = 30;
@@ -33,6 +34,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
 
   if (b.action === 'view') return json({ ok: true, label: link.label, posts: await clientView(env, link) }, 200, NO_STORE);
   if (b.action !== 'approve' && b.action !== 'return' && b.action !== 'comment') return fail(400, 'Unknown action.', NO_STORE);
+  if (await isFrozen(env, link.ownerId)) return fail(402, 'This workspace is paused right now. Please ask the sender.', NO_STORE);
   if (typeof b.itemId !== 'string' || !UUID_RE.test(b.itemId)) return fail(400, 'Which post?', NO_STORE);
   const r = await clientAct(env, link, b.itemId, b.action as ClientAction, typeof b.comment === 'string' ? b.comment : '');
   if (r.ok) {

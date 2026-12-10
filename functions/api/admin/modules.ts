@@ -1,6 +1,6 @@
 /**
  * GET    /api/admin/modules                  → { modules: [{ id, name, group, about, enforced, preview, enabled }], exceptions: [{ userId, email, name, addedAt }] }
- * PUT    /api/admin/modules  { id, enabled } → switches one module on or off for everybody
+ * PUT    /api/admin/modules  { id, enabled } → switches one module on or off for everybody (the cowork module also puts its plan on sale / takes it off)
  * POST   /api/admin/modules  { email }       → puts the account with this e-mail on the exceptions list: the switches do not apply to it (400 not an e-mail, 404 no such account)
  * DELETE /api/admin/modules?userId=          → takes the account off the list
  * The exceptions are for trying a module that is off for everybody else (lib/moduleexceptions.ts).
@@ -12,6 +12,7 @@ import { fail, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { disabledModules, isModuleId, MODULES, setModule } from '../lib/modules';
 import { addModuleException, moduleExceptions, removeModuleException } from '../lib/moduleexceptions';
 import { invalidateSettings } from '../lib/settings';
+import { COWORK_PLAN } from '../lib/coworkaccess';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
@@ -35,6 +36,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (typeof b.enabled !== 'boolean') return fail(400, 'enabled must be true or false.');
   const err = await setModule(env, b.id, b.enabled);
   if (err) return fail(500, err);
+  if (b.id === 'cowork') {
+    // One switch launches Cowork: the plan shows on /pricing and can be bought; closing it hides the plan again (existing subscribers keep it).
+    try {
+      await env.DB.prepare('UPDATE plans SET is_public = ?, is_active = ?, coming_soon = 0, updated_at = unixepoch() WHERE id = ?')
+        .bind(b.enabled ? 1 : 0, b.enabled ? 1 : 0, COWORK_PLAN).run();
+    } catch { return fail(500, 'The module switched, but the Cowork plan could not be updated.'); }
+  }
   await audit(env, request, b.enabled ? 'module.enable' : 'module.disable', b.id, {});
   return json({ ok: true, id: b.id, enabled: b.enabled });
 };

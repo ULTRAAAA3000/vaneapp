@@ -140,12 +140,38 @@ export async function activate(env: Env, o: OrderRow, now: number): Promise<void
     await env.DB.prepare(`UPDATE subscriptions SET api_addon = 1, updated_at = ?2 WHERE user_id = ?1`).bind(o.user_id, now).run();
     return;
   }
+  const credit = o.plan_id === 'cowork' ? await upgradeCredit(env, o, now) : null;   // read BEFORE the old plan is replaced
   await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : o.plan_id, now);
+  if (credit) {
+    await env.DB.prepare('UPDATE subscriptions SET current_period_end = current_period_end + ?2 WHERE user_id = ?1').bind(o.user_id, credit.days * 86400).run();
+    await env.DB.prepare("UPDATE orders SET note = COALESCE(note || ' · ', '') || ?2 WHERE id = ?1").bind(o.id, `upgrade credit: +${credit.days} days for the rest of ${credit.from}`).run();
+  }
   if (o.plan_id === 'suite') {
     await grantVideo(env, o, now);
     await grantAnalytics(env, o, now);
     await grantAiPass(env, o, now);
   }
+}
+
+/** The days a paid period is worth when its owner moves to Cowork, never more than one period of the new order. */
+export const UPGRADE_CAP_DAYS = { month: 31, year: 365 };
+
+/**
+ * Moving from another paid plan to Cowork: the rest of the period already paid for is not lost, it becomes extra days of Cowork.
+ * Value = what the last paid order of the old plan cost × the share of its period that is left; days = value ÷ the new price per day.
+ * Once, at the moment Cowork is switched on over a different plan that is still running. Nothing for Free, Beta or a plan given by hand
+ * (no paid order to value), nothing when renewing Cowork itself.
+ */
+export async function upgradeCredit(env: Env, o: OrderRow, now: number): Promise<{ days: number; from: string } | null> {
+  const sub = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(o.user_id).first<Row>();
+  if (!sub || !sub.plan || sub.plan === 'cowork' || sub.plan === 'free' || sub.status !== 'active' || sub.current_period_end === null || sub.current_period_end <= now) return null;
+  const last = await env.DB.prepare("SELECT amount_cents, interval FROM orders WHERE user_id = ?1 AND plan_id = ?2 AND status = 'paid' AND id != ?3 ORDER BY paid_at DESC LIMIT 1").bind(o.user_id, sub.plan, o.id).first<{ amount_cents: number; interval: Interval }>();
+  if (!last || last.amount_cents <= 0 || o.amount_cents <= 0) return null;
+  const period = (last.interval === 'year' ? 365 : 30) * 86400;
+  const share = Math.min(1, (sub.current_period_end - now) / period);
+  const perDay = o.amount_cents / (o.interval === 'year' ? 365 : 30);
+  const days = Math.min(Math.floor((last.amount_cents * share) / perDay), UPGRADE_CAP_DAYS[o.interval]);
+  return days > 0 ? { days, from: sub.plan } : null;
 }
 
 /** The API add-on only makes sense on top of an active Pro plan. */

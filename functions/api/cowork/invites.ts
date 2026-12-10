@@ -1,5 +1,5 @@
 /**
- * POST   /api/cowork/invites { email, role: editor|viewer } → { id, link, expiresAt }: the owner gets the invite link once and sends it
+ * POST   /api/cowork/invites { email, role: editor|viewer } → { id, link, expiresAt, emailed }: the invite is e-mailed (when e-mail is set up) and the owner also gets the link
  *                                                             (402 no free seat, 409 already a member / invited / in another workspace)
  * DELETE /api/cowork/invites?id=                             → revokes an invite
  * POST   /api/cowork/invites { accept: token }               → the invited account joins (403 other e-mail, 404 bad or expired, 409 already in a workspace)
@@ -8,6 +8,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
+import { coworkInviteMail, emailConfigured, sendMail } from '../lib/mail';
 import { EMAIL_RE, fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { acceptInvite, createInvite, requireWorkspace, revokeInvite } from '../lib/workspace';
 
@@ -31,7 +32,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (b.role !== 'editor' && b.role !== 'viewer') return fail(400, 'The role is editor or viewer.');
   const r = await createInvite(env, g.workspace, g.userId, email, b.role);
   if (!r.ok) return failCode(r.status, r.code, r.error);
-  return json({ ok: true, id: r.id, link: `${new URL(request.url).origin}/app#team/${r.token}`, expiresAt: r.expiresAt }, 201);
+  const link = `${new URL(request.url).origin}/app#team/${r.token}`;
+  // Best effort: without Resend the owner still gets the link on screen and sends it by hand.
+  const emailed = emailConfigured(env) ? await sendMail(env, coworkInviteMail(email, g.workspace.name, b.role, link, 7)) : false;
+  return json({ ok: true, id: r.id, link, expiresAt: r.expiresAt, emailed }, 201);
 };
 
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {

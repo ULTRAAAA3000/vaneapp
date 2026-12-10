@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  // The client's approval page (Cowork, closed preview). The secret is the part of the address after the #: it is never sent in the page request,
+  // The client's approval page (Cowork). The secret is the part of the address after the #: it is never sent in the page request,
   // only in the body of the calls below. No account. Approve, return with a comment, or just comment.
   var list = document.getElementById('apList'), intro = document.getElementById('apIntro');
   if (!list) return;

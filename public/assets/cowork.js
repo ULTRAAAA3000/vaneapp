@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  // Cowork, closed preview: the Team tab. Everything here is real (/api/cowork): the workspace, its members and invites (stage 2),
+  // Cowork: the Team tab. Everything here is real (/api/cowork): the workspace, its members and invites (stage 2),
   // the posts a team proposes, their approval, comments and the journal (stage 3). The server decides what each role may do; the buttons only mirror it.
   var pipeline = document.getElementById('teamPipeline');
   if (!pipeline) return;
@@ -229,13 +229,21 @@
     if (!ws) { box.innerHTML = '<p class="text-xs text-white/45">Loading…</p>'; return; }
     if (!ws.workspace) {
       seats.textContent = '';
+      if (ws.canCreate === false) {
+        box.innerHTML = '<div class="rounded-2xl border border-white/10 p-4 text-sm"><div class="font-semibold">Cowork: work on posts together</div>' +
+          '<p class="mt-1 text-xs text-white/55">Your team prepares posts, you approve and schedule them, and your client approves by a link without an account. 5 seats are included. If someone invited you, open their invite link instead: you do not need a plan to join.</p>' +
+          '<a href="/checkout?plan=cowork" class="btn btn-white btn-sm mt-3">Get Cowork</a> <a href="/pricing" class="btn btn-ghost btn-sm mt-3">See the plan</a></div>';
+        return;
+      }
       box.innerHTML = '<form id="wsCreate" class="space-y-2" autocomplete="off"><p class="text-xs text-white/50">You have no workspace yet. Create one to invite your team.</p>' +
         '<input id="wsName" class="field w-full" maxlength="60" placeholder="Workspace name" aria-label="Workspace name" /><button type="submit" class="btn btn-white btn-sm">Create workspace</button></form>';
       return;
     }
     var owner = ws.role === 'owner', me = ws.me;
     seats.textContent = '· ' + ws.seats.used + ' of ' + ws.seats.limit + ' seats';
-    box.innerHTML = '<p class="text-xs text-white/45">' + esc(ws.workspace.name) + ' · you are ' + ws.role + '</p>' +
+    var banner = ws.frozen ? '<div class="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">' + (owner ? 'Your Cowork plan has ended, so the workspace is paused: nothing is deleted, and your team can still read and comment. <a class="underline" href="/checkout?plan=cowork">Renew Cowork</a> to continue.' : 'This workspace is paused because the owner’s plan has ended. You can still read and comment.') + '</div>' : '';
+    var planLine = owner && ws.plan && ws.plan.active && ws.plan.endsAt ? '<p class="mt-1 text-[11px] text-white/35">Cowork plan active until ' + new Date(ws.plan.endsAt * 1000).toLocaleDateString() + '</p>' : '';
+    box.innerHTML = banner + '<p class="text-xs text-white/45">' + esc(ws.workspace.name) + ' · you are ' + ws.role + '</p>' + planLine +
       ws.members.map(function (m) {
         var mine = m.userId === me;
         var ctl = m.role === 'owner' ? rolePill('owner')
@@ -252,7 +260,7 @@
       }).join('') +
       '<form id="wsInvite" class="mt-3 space-y-2" autocomplete="off"><input id="wsEmail" type="email" class="field w-full" maxlength="254" placeholder="teammate@example.com" aria-label="E-mail to invite" />' +
       '<div class="flex gap-2"><select id="wsRole" class="field" aria-label="Role"><option value="editor">editor</option><option value="viewer">viewer</option></select><button type="submit" class="btn btn-white btn-sm">Invite</button></div>' +
-      '<p class="text-[11px] text-white/35">You get a link to send yourself. It works once, for 7 days, for that e-mail only.</p></form><div id="wsLink"></div>' : '');
+      '<p class="text-[11px] text-white/35">We e-mail the invite. You also get the link to send yourself. It works once, for 7 days, for that e-mail only.</p></form><div id="wsLink"></div>' : '');
   }
 
   function load() {
@@ -278,7 +286,7 @@
       Vane.api('POST', '/api/cowork/invites', { email: $('wsEmail').value, role: $('wsRole').value }).then(function (r) {
         if (!r.ok) return note(r.error || 'Could not invite.', true);
         load();
-        setTimeout(function () { var l = $('wsLink'); if (l) l.innerHTML = '<p class="mt-2 text-xs text-white/55">Send this link. It is shown once:</p><input class="field mt-1 w-full text-xs" readonly value="' + esc(r.data.link) + '" aria-label="Invite link" />'; var i = $('wsLink'); if (i) i.querySelector('input').select(); }, 400);
+        setTimeout(function () { var l = $('wsLink'); if (l) l.innerHTML = '<p class="mt-2 text-xs text-white/55">' + (r.data.emailed ? 'We e-mailed the invite. You can also send this link yourself (shown once):' : 'Send this link (shown once):') + '</p><input class="field mt-1 w-full text-xs" readonly value="' + esc(r.data.link) + '" aria-label="Invite link" />'; var i = $('wsLink'); if (i) i.querySelector('input').select(); }, 400);
       });
     }
   });

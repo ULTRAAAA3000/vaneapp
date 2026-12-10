@@ -1044,12 +1044,19 @@ UPDATE plans SET is_public = 1, coming_soon = 1, badge = 'Best value', price_cen
   limits = '{"postsPerMonth":1000,"apiPostsPerMonth":75,"aiCredits":100,"storageMb":100,"apiAccess":1,"overagePostUsd":0.015,"overageAiPostUsd":0.045}'
   WHERE id = 'suite' AND is_public = 0 AND is_active = 0 AND coming_soon = 0 AND updated_at = created_at;
 
--- Cowork (closed preview, documentation/COWORK_IMPLEMENTATION.md): a plan of its own for a team. Hidden: not public, not active.
--- It opens with the "cowork" module (admin → Modules) and by ticking Public and Active in admin → Plans. Limits are stored, not enforced yet.
+-- Cowork (documentation/COWORK_IMPLEMENTATION.md): a plan of its own for a team, with its own quotas. It stays hidden (not public, not active) until the
+-- "cowork" module is opened in /admin → Modules: that one switch also puts the plan on sale. Buying it is the ordinary checkout; moving over from another
+-- paid plan adds the rest of the paid period as extra days (lib/billing.ts → upgradeCredit). Seats: 5 included, extra ones are given in /admin → Cowork.
 INSERT OR IGNORE INTO plans (id, name, tagline, badge, price_cents, yearly_price_cents, features, limits, cta_label, highlight, coming_soon, is_public, is_active, sort) VALUES
-  ('cowork', 'Vane Cowork', 'Posting for a team: roles, approval and a client link.', '', 3599, NULL,
-   '["5 seats included (you and 4 more), extra seat $4.99, up to 10","Roles: owner, editor, viewer","Approval before scheduling, comments and an edit journal","Approval by a link: your client needs no account","A shared library of media, snippets and hashtags"]',
-   '{"postsPerMonth":3000,"seats":5,"aiCredits":150,"storageMb":500,"apiAccess":1}', 'Get Cowork', 0, 0, 0, 0, 48);
+  ('cowork', 'Vane Cowork', 'Posting for a team: roles, approval and a client link.', 'For teams', 3599, NULL,
+   '["5 seats included (you and 4 teammates); more on request, up to 10","3,000 posts a month for the whole team, 150 AI credits, 500 MB library","Roles: owner, editor, viewer, and the channels each person may use","Nothing goes out without approval; comments and a journal of every step","Approval by a link: your client needs no account","Shared snippets and hashtags, a team calendar, a weekly report","Coming from another paid plan? The rest of your paid period is added as extra days"]',
+   '{"postsPerMonth":3000,"seats":5,"aiCredits":150,"storageMb":500,"overagePostUsd":0.015,"overageAiPostUsd":0.045}', 'Get Cowork', 0, 0, 0, 0, 48);
+-- A Cowork row from an earlier run of this file (hidden, never edited) gets the final text and numbers. An edited row is left alone
+-- (an existing database gets this from migrations/0028-cowork-launch.sql).
+UPDATE plans SET badge = 'For teams', price_cents = 3599, tagline = 'Posting for a team: roles, approval and a client link.',
+  features = '["5 seats included (you and 4 teammates); more on request, up to 10","3,000 posts a month for the whole team, 150 AI credits, 500 MB library","Roles: owner, editor, viewer, and the channels each person may use","Nothing goes out without approval; comments and a journal of every step","Approval by a link: your client needs no account","Shared snippets and hashtags, a team calendar, a weekly report","Coming from another paid plan? The rest of your paid period is added as extra days"]',
+  limits = '{"postsPerMonth":3000,"seats":5,"aiCredits":150,"storageMb":500,"overagePostUsd":0.015,"overageAiPostUsd":0.045}'
+  WHERE id = 'cowork' AND is_public = 0 AND is_active = 0 AND updated_at = created_at;
 
 -- ═════════════════════ Admin: networks on/off and the AI token ledger ═════════════════════
 

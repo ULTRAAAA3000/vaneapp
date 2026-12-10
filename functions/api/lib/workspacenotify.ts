@@ -7,6 +7,7 @@
 import type { Env } from '../../../types';
 import { sendText, botByUser, localParts, esc, type BotEnv } from './analyticsbot';
 import { emailConfigured, sendMail } from './mail';
+import { isFrozen } from './coworkaccess';
 import { getItem } from './workspaceitems';
 
 export type Event = 'submitted' | 'approved' | 'returned' | 'scheduled' | 'commented' | 'client_approved' | 'client_returned' | 'client_commented';
@@ -133,6 +134,7 @@ export async function runCoworkReports(env: Env, now: number, limit = 200): Prom
       if (local.weekday !== 0 || local.hour < 9) continue;
       const claim = await env.DB.prepare('UPDATE workspaces SET report_sent_at = ?2 WHERE id = ?1 AND (report_sent_at IS NULL OR report_sent_at < ?3)').bind(w.id, now, now - 6 * 86400).run();
       if (!claim.meta.changes) continue;
+      if (await isFrozen(env, w.owner_id)) continue;
       if (!hasActivity(await buildReport(env, w.id, 7, now))) continue;
       await sendReport(env, w.id, w.owner_id, w.name, 7, now);
       sent++;

@@ -42,6 +42,7 @@ async function world(n = 8) {
   const cookie = {};
   for (let i = 1; i <= n; i++) {
     db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?)').run(`u${i}`, `User${i}@Example.com`, i === 1 ? 'Olga Owner' : null);
+    db.prepare("INSERT INTO subscriptions (user_id, plan, status, current_period_end, provider) VALUES (?, 'cowork', 'active', ?, 'manual')").run(`u${i}`, Math.floor(Date.now() / 1000) + 30 * 86400);   // creating a workspace needs the Cowork plan (scripts/cowork-launch-unit.mjs covers that)
     cookie[`u${i}`] = `vane_session=${await session.createSession(env, new Request('https://vaneapp.dev/'), `u${i}`)}`;
   }
   return { db, env, cookie };

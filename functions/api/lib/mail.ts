@@ -124,3 +124,24 @@ export function passwordChangedMail(to: string, origin: string): Mail {
     '</td></tr></table></td></tr></table></body></html>';
   return { to, subject: 'Your Vane password was changed', text, html, unsubscribe: false };
 }
+
+const escHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The Cowork invite: the owner's workspace name and the one-time link. Transactional, so no unsubscribe footer. */
+export function coworkInviteMail(to: string, workspaceName: string, role: 'editor' | 'viewer', link: string, days: number): Mail {
+  const what = role === 'editor' ? 'prepare posts and comment' : 'view and comment';
+  const lead = `You were invited to the Vane Cowork workspace "${workspaceName}". You will be able to ${what}; the owner approves and schedules.`;
+  const text = `${lead}\n\nOpen the invite: ${link}\n\nSign in (or create an account) with this e-mail address. The invite works for ${days} days.\nIf you did not expect it, just ignore this message.\n\n-- Vane`;
+  const html =
+    '<!doctype html><html lang="en"><body style="margin:0;padding:0;background:#070708;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#070708;padding:32px 16px;"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:#111114;border:1px solid #26262c;border-radius:20px;"><tr>' +
+    '<td style="padding:32px 28px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#ffffff;">' +
+    '<div style="font-size:20px;font-weight:600;letter-spacing:-0.01em;">vane</div>' +
+    `<p style="margin:24px 0 0;font-size:15px;line-height:1.5;color:#d4d4d8;">${escHtml(lead)}</p>` +
+    `<p style="margin:20px 0;"><a href="${escHtml(link)}" style="display:inline-block;padding:12px 22px;background:#ffffff;color:#070708;border-radius:12px;font-size:14px;font-weight:600;text-decoration:none;">Open the invite</a></p>` +
+    `<p style="margin:0;font-size:13px;line-height:1.5;color:#a1a1aa;">Sign in (or create an account) with this e-mail address. The invite works for ${days} days.</p>` +
+    '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:#71717a;">If you did not expect it, just ignore this message.</p>' +
+    '</td></tr></table></td></tr></table></body></html>';
+  return { to, subject: `You were invited to "${workspaceName.slice(0, 60)}" on Vane`, text, html, unsubscribe: false };
+}

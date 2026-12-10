@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['cowork', 'Cowork'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -904,6 +904,33 @@
             { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
           ], r.data.modules.filter(function (m) { return m.group === g; })));
         }).join('<div class="mt-4"></div>'));
+    });
+  };
+
+  // ── Cowork: is everything ready to open it, and the workspaces that exist (extra seats are granted here)
+  VIEWS.cowork = function (seq) {
+    call('GET', '/api/admin/cowork').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      var l = r.data.launch, ws = r.data.workspaces;
+      function step(ok, label, hint) { return '<div class="flex items-start gap-3 py-2"><span class="mt-0.5">' + (ok ? tag('ready', 'ok') : tag('todo')) + '</span><div><div class="text-sm font-medium">' + esc(label) + '</div><div class="text-xs text-white/45">' + esc(hint) + '</div></div></div>'; }
+      var checklist = card('Launch',
+        '<p class="mb-3 text-sm text-white/50">To open Cowork for everybody switch it on in <a class="underline" href="#modules">Modules</a>: that one switch also puts the plan on sale on the pricing page. Switch it off and the plan disappears from sale again; teams that already paid keep working.</p>' +
+        step(l.billing, 'Payments are set up', 'At least one payment method must be configured, or nobody can buy the plan.') +
+        step(l.email, 'E-mail is set up (Resend)', 'Invites, approval requests and the Monday report go by e-mail. Without it the owner copies the invite link by hand.') +
+        step(l.priceCents > 0, 'The plan has a price', 'Plans → Cowork (' + (l.priceCents ? money0(l.priceCents) + ' / month' : 'no price') + ').') +
+        step(l.planOnSale, 'The plan is on sale', l.planOnSale ? 'Visible on the pricing page.' : 'Hidden for now: it appears when the module is switched on.') +
+        step(l.moduleOpen, 'The module is open for everybody', l.moduleOpen ? 'Everybody sees the Team tab.' : 'Closed preview: only the accounts on the exceptions list see it.'));
+      var list = card('Workspaces (' + num(ws.length) + ')', table([
+        { h: 'Workspace', r: function (w) { return '<div class="font-medium">' + esc(w.name) + '</div><div class="text-[11px] text-white/40">' + esc(w.owner) + '</div>'; } },
+        { h: 'Status', r: function (w) { return w.frozen ? tag('paused: plan ended', 'warn') : tag('active', 'ok'); } },
+        { h: 'Members', r: function (w) { return num(w.members) + ' of ' + num(w.seats) + (w.invites ? ' · ' + num(w.invites) + ' invited' : ''); } },
+        { h: 'Created', r: function (w) { return esc(when(w.createdAt)); } },
+        { h: 'Extra seats', cls: 'text-right', r: function (w) {
+          var o = ''; for (var i = 0; i <= l.seatsMax - l.seatsIncluded; i++) o += '<option value="' + i + '"' + (i === w.extraSeats ? ' selected' : '') + '>+' + i + '</option>';
+          return '<select class="field !w-auto !py-1" data-act="cw-seats" data-id="' + esc(w.id) + '" aria-label="Extra seats">' + o + '</select>'; } }
+      ], ws, { empty: 'No workspaces yet.' }));
+      show(seq, title('Cowork', 'The team workspace: members, approval of posts, client links. ' + l.seatsIncluded + ' seats are included, up to ' + l.seatsMax + ' on request.') + checklist + '<div class="mt-4"></div>' + list);
     });
   };
 
@@ -1734,6 +1761,8 @@
       call('PUT', '/api/admin/integrations?id=' + encodeURIComponent(intField.dataset.id), intBody).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Saved.' : r.error); });
       return;
     }
+    var cwSeats = e.target.closest('[data-act="cw-seats"]');
+    if (cwSeats) { call('PUT', '/api/admin/cowork', { workspaceId: cwSeats.dataset.id, extraSeats: Number(cwSeats.value) }).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Seats: ' + r.data.seats + '.' : r.error); route(); }); return; }
     var betaPct = e.target.closest('[data-act="beta-pct-input"]');
     if (betaPct) { putBeta({ discountPercent: Math.round(Number(betaPct.value)) }, 'Saved.'); return; }
     var betaDays = e.target.closest('[data-act="beta-days-input"]');
