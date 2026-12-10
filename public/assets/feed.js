@@ -1303,6 +1303,49 @@
   }, { rootMargin: '700px 0px' }).observe(sentinel);
   more.addEventListener('click', function () { load(false); });
 
+  // ───────────────────────── your account: log out, or delete it for good (POST /api/auth/logout, POST /api/auth/delete) ─────────────────────────
+  function openAccount() {
+    var dlg = document.createElement('dialog');
+    if (!dlg.showModal) return;
+    dlg.className = 'rdlg acct';
+    dlg.setAttribute('aria-label', 'Your account');
+    dlg.innerHTML = '<form method="dialog"><h3>Your account</h3><p class="who">Loading\u2026</p>' +
+      '<div class="rrow"><button type="button" class="rcancel aclose">Close</button><button type="button" class="rcancel alogout">Log out</button><button type="button" class="rsend rdanger adel">Delete account\u2026</button></div></form>';
+    document.body.appendChild(dlg);
+    var form = dlg.querySelector('form'), who = dlg.querySelector('.who'), email = '';
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    dlg.querySelector('.aclose').addEventListener('click', function () { dlg.close(); });
+    Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) {
+      if (r.ok && r.data && r.data.user) { email = r.data.user.email; who.innerHTML = 'Signed in as <b>' + esc(email) + '</b>'; } else who.textContent = '';
+    });
+    dlg.querySelector('.alogout').addEventListener('click', function () {
+      Vane.api('POST', '/api/auth/logout', {}, { noRedirect: true }).then(function () { location.reload(); });
+    });
+    dlg.querySelector('.adel').addEventListener('click', function () {
+      if (!email) return;
+      form.innerHTML = '<h3>Delete your account?</h3><p>Your profile, posts, comments, likes, follows and uploaded files are deleted for good. Copies already sent to other networks stay there. This cannot be undone.</p>' +
+        '<p>Type your e-mail <b>' + esc(email) + '</b> to confirm.</p><input type="email" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your e-mail" />' +
+        '<div class="rrow"><button type="button" class="rcancel adc">Cancel</button><button type="submit" class="rsend rdanger" disabled>Delete forever</button></div>';
+      var inp = form.querySelector('input'), go = form.querySelector('.rsend');
+      inp.focus();
+      inp.addEventListener('input', function () { go.disabled = inp.value.trim().toLowerCase() !== email.toLowerCase(); });
+      form.querySelector('.adc').addEventListener('click', function () { dlg.close(); });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        go.disabled = true;
+        Vane.api('POST', '/api/auth/delete', { confirm: inp.value.trim() }, { noRedirect: true }).then(function (r) {
+          if (!r.ok) { go.disabled = false; toast('err', (r.data && r.data.error) || 'Could not delete the account.'); return; }
+          dlg.close();
+          toast('ok', 'Your account was deleted.');
+          window.setTimeout(function () { location.href = '/'; }, 1200);
+        });
+      });
+    });
+    dlg.showModal();
+  }
+  $('acctBtn').addEventListener('click', openAccount);
+
   // ── the tabs of the home feed: All, or only the authors you follow
   var ftabs = $('ftabs'), trendBox = $('trending');
   function paintTabs() {
@@ -1411,7 +1454,7 @@
   });
 
   // is anybody signed in? (a guest gets the sheet at once; until this answers, an action is sent and a 401 ends in the same sheet)
-  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); });
+  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); if (ME) $('acctBtn').hidden = false; });
   if (TAG !== null) tagHeader(); else if (AUTHOR !== null) authorHeader(null); else trending();
   if (TAG === false || AUTHOR === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
 })();

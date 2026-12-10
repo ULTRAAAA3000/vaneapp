@@ -360,6 +360,9 @@
     .rdlg h3{margin:0;font-size:1.05rem}.rdlg p{margin:.35rem 0 .7rem;color:var(--mut);font-size:.8125rem}
     .rdlg label{display:flex;gap:.55rem;align-items:center;padding:.32rem 0;font-size:.9rem;cursor:pointer}
     .rdlg textarea{box-sizing:border-box;width:100%;margin-top:.5rem;padding:.6rem .75rem;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(0,0,0,.35);color:var(--tx);font:inherit;font-size:.875rem;resize:vertical}
+    .acct b{color:var(--tx);word-break:break-all}.acct .rrow{flex-wrap:wrap}.acct .rdanger{background:#f4212e;color:#fff}.acct .rdanger:disabled{opacity:.4;cursor:default}.acct .rcancel{background:rgba(255,255,255,.08);color:var(--tx)}
+    .acct input{box-sizing:border-box;width:100%;margin-top:.4rem;padding:.6rem .75rem;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(0,0,0,.35);color:var(--tx);font:inherit;font-size:.9rem}
+    #acctBtn[hidden]{display:none}
     .rrow{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
     .rrow button{border:0;border-radius:999px;padding:.55rem 1rem;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
     .rcancel{background:rgba(255,255,255,.08);color:var(--tx)}.rsend{background:#fff;color:#010101}.rsend:disabled{opacity:.45;cursor:default}
@@ -406,6 +409,7 @@
       <header class="top">
         <a class="icon" href="/" data-site-home aria-label="Back to Vane"><svg class="i"><use href="#i-back"/></svg></a>
         <h1><span class="live" aria-hidden="true"></span><span id="title">Feed</span><small id="sub">Newest from every author</small></h1>
+        <button type="button" class="icon fwd" id="acctBtn" aria-label="Account" title="Account" hidden><svg class="i"><use href="#i-user"/></svg></button>
         <a class="icon fwd" href="/authors" data-authors-link aria-label="Browse authors" title="Authors"><svg class="i"><use href="#i-user"/></svg></a>
       </header>
 
@@ -442,6 +446,6 @@
   <script src="/assets/vane.js?v=14c8763aaf"></script>
   <script src="/assets/hashtags.js?v=8f501c21b9"></script>
   <script src="/assets/pwa.js?v=7618dc7cc0"></script>
-  <script src="/assets/feed.js?v=3f8d1e8bf8"></script>
+  <script src="/assets/feed.js?v=d4ececeaf9"></script>
 </body>
 </html>
