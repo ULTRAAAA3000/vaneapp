@@ -18,7 +18,19 @@
   function canEdit() { return D.role === 'owner' || D.role === 'editor'; }
   function mayTouch(it) { return D.role === 'owner' || (D.role === 'editor' && it.authorId === D.userId); }
 
+  var layout = 'board';
+  function drawCalendar() {
+    var dated = D.items.filter(function (p) { return p.scheduledAt; }).sort(function (a, b) { return a.scheduledAt - b.scheduledAt; });
+    var undated = D.items.filter(function (p) { return !p.scheduledAt; }), days = [], by = {};
+    dated.forEach(function (p) { var k = new Date(p.scheduledAt * 1000).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }); if (!by[k]) { by[k] = []; days.push(k); } by[k].push(p); });
+    var row = function (p) { return '<button type="button" data-post="' + p.id + '" class="mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs text-white/75 hover:bg-white/10"><span class="min-w-0 truncate"><span class="text-white/45">' + new Date(p.scheduledAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</span> ' + esc(p.content.slice(0, 70)) + '</span><span class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white/55">' + p.status + '</span></button>'; };
+    pipeline.className = 'mt-3';
+    pipeline.innerHTML = (days.length ? days.map(function (d) { return '<div class="mb-3"><div class="text-xs font-semibold text-white/70">' + esc(d) + '</div>' + by[d].map(row).join('') + '</div>'; }).join('') : '<p class="text-xs text-white/45">No posts have a time yet.</p>') +
+      (undated.length ? '<div class="text-xs font-semibold text-white/70">No time yet</div>' + undated.map(function (p) { return '<button type="button" data-post="' + p.id + '" class="mt-1.5 block w-full rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs text-white/60 hover:bg-white/10">' + esc(p.content.slice(0, 80)) + '</button>'; }).join('') : '');
+  }
   function drawBoard() {
+    pipeline.className = 'mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4';
+    if (D.ready && layout === 'calendar') return drawCalendar();
     if (!D.ready) { pipeline.innerHTML = '<p class="text-xs text-white/45 sm:col-span-2 xl:col-span-4">Loading…</p>'; return; }
     pipeline.innerHTML = STAGES.map(function (s) {
       var items = D.items.filter(function (p) { return p.status === s[0] || (s[0] === 'draft' && p.status === 'returned'); });
@@ -45,7 +57,7 @@
     var box = $('teamPost');
     if (!D.ready) { box.innerHTML = ''; return; }
     if (mode === 'new') { box.innerHTML = form(null); return; }
-    var head = '<div class="mb-3 flex items-center justify-between"><span class="text-xs text-white/45">' + D.items.length + ' posts</span>' + (canEdit() ? '<button type="button" class="btn btn-white btn-sm" data-new="1">New post</button>' : '') + '</div>';
+    var head = '<div class="mb-3 flex items-center justify-between gap-2"><span class="text-xs text-white/45">' + D.items.length + ' posts</span><span class="flex gap-1"><button type="button" class="btn btn-' + (layout === 'board' ? 'white' : 'ghost') + ' btn-sm" data-layout="board">Board</button><button type="button" class="btn btn-' + (layout === 'calendar' ? 'white' : 'ghost') + ' btn-sm" data-layout="calendar">Calendar</button></span>' + (canEdit() ? '<button type="button" class="btn btn-white btn-sm" data-new="1">New post</button>' : '') + '</div>';
     if (!openId || !detail) { box.innerHTML = head + '<p class="text-sm text-white/45">' + (D.items.length ? 'Pick a post on the board.' : 'No posts yet. ' + (canEdit() ? 'Press “New post” to propose the first one.' : 'The team has not proposed any.')) + '</p>'; return; }
     var it = detail.item;
     if (mode === 'edit') { box.innerHTML = head + form(it); return; }
@@ -68,6 +80,26 @@
   function drawLog() {
     $('teamLog').innerHTML = D.log.length ? D.log.slice(0, 10).map(function (l) { return '<li>' + esc(l.email || (/^client_/.test(l.action) ? 'The client' : 'Someone')) + ' ' + esc(T[l.action] || l.action) + '</li>'; }).join('') : '<li>Nothing yet.</li>';
   }
+  function loadReport(days) {
+    var box = $('teamReport');
+    if (!box) return;
+    if (D.role !== 'owner') { box.innerHTML = ''; return; }
+    days = days || 7;
+    Vane.api('GET', '/api/cowork/report?days=' + days).then(function (r) {
+      if (!r.ok) { box.innerHTML = ''; return; }
+      var x = r.data.report, t = x.totals;
+      box.innerHTML = '<div class="mt-6 flex items-center justify-between"><h3 class="text-sm font-semibold">Report</h3><span class="flex gap-1"><button type="button" class="btn btn-' + (days === 7 ? 'white' : 'ghost') + ' btn-sm" data-rep="7">7 days</button><button type="button" class="btn btn-' + (days === 30 ? 'white' : 'ghost') + ' btn-sm" data-rep="30">30 days</button></span></div>' +
+        '<ul class="mt-2 space-y-1 text-xs text-white/60"><li>Proposed: ' + t.created + ' · to review: ' + t.submitted + '</li><li>Approved: ' + (t.approved + t.client_approved) + ' (client ' + t.client_approved + ') · returned: ' + (t.returned + t.client_returned) + '</li><li>Scheduled: ' + t.scheduled + ' · comments: ' + (t.commented + t.client_commented) + '</li><li>' + (x.reviewHours === null ? 'No decisions yet' : 'Average time to a decision: ' + x.reviewHours + ' h') + '</li>' +
+        (x.byMember.length ? '<li>Most active: ' + x.byMember.slice(0, 3).map(function (m) { return esc(m.email || 'someone') + ' (' + m.actions + ')'; }).join(', ') + '</li>' : '') + '</ul>' +
+        '<button type="button" class="btn btn-ghost btn-sm mt-2" data-rep-send="' + days + '">Send it to me</button><p class="mt-1 text-[11px] text-white/35">It also arrives on Monday morning when the week was not quiet.</p>';
+    });
+  }
+  $('teamReport').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-rep],[data-rep-send]') : null;
+    if (!t) return;
+    if (t.hasAttribute('data-rep')) return loadReport(Number(t.getAttribute('data-rep')));
+    Vane.api('POST', '/api/cowork/report', { days: Number(t.getAttribute('data-rep-send')) }).then(function (r) { if (!r.ok) return note(r.error || 'Could not send.', true); note(r.data.sent.email || r.data.sent.telegram ? 'Sent.' : 'Nothing was sent: switch on e-mail or link Telegram first.', !(r.data.sent.email || r.data.sent.telegram)); });
+  });
   var media = null;
   function fillMedia() {
     var sel = $('itMedia');
@@ -140,7 +172,7 @@
     return Vane.api('GET', '/api/cowork/items').then(function (r) {
       if (!r.ok) { D.ready = false; pipeline.innerHTML = ''; $('teamPost').innerHTML = '<p class="text-xs text-white/45">' + (r.status === 404 ? 'Create a workspace to start.' : esc(r.error || 'Could not load.')) + '</p>'; return; }
       D.items = r.data.items; D.channels = r.data.channels; D.log = r.data.log; D.role = r.data.role; D.userId = r.data.userId; D.ready = true;
-      loadLinks(); loadLibrary();
+      loadLinks(); loadLibrary(); loadReport();
       if (openId && !D.items.some(function (i) { return i.id === openId; })) { openId = null; detail = null; }
       return openId ? open(openId, true) : draw();
     });
@@ -154,8 +186,9 @@
 
   var teamBox = $('viewTeam');
   teamBox.addEventListener('click', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-post],[data-new],[data-do],[data-cancel],[data-unlink]') : null;
+    var t = e.target.closest ? e.target.closest('[data-post],[data-new],[data-do],[data-cancel],[data-unlink],[data-layout]') : null;
     if (!t) return;
+    if (t.hasAttribute('data-layout')) { layout = t.getAttribute('data-layout'); return draw(); }
     if (t.hasAttribute('data-unlink')) return Vane.api('DELETE', '/api/cowork/links?id=' + encodeURIComponent(t.getAttribute('data-unlink'))).then(function (r) { if (!r.ok) note(r.error || 'Could not revoke.', true); loadLinks(); loadItems(true); });
     if (t.hasAttribute('data-post')) return open(t.getAttribute('data-post'));
     if (t.hasAttribute('data-new')) { mode = 'new'; return draw(); }
@@ -187,7 +220,7 @@
   });
 
   // ── the workspace: real data ──
-  var ws = null;
+  var ws = null, prefs = null, chanEdit = '';
   var box = $('teamMembers'), seats = $('teamSeats');
   function note(t, bad) { if (window.Vane && Vane.toast) Vane.toast(bad ? 'err' : 'ok', t); }
   function rolePill(r) { return '<span class="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/55">' + r + '</span>'; }
@@ -208,9 +241,12 @@
         var ctl = m.role === 'owner' ? rolePill('owner')
           : owner ? '<select class="field !py-1 text-xs" data-role="' + esc(m.userId) + '" aria-label="Role of ' + esc(m.email) + '"><option value="editor"' + (m.role === 'editor' ? ' selected' : '') + '>editor</option><option value="viewer"' + (m.role === 'viewer' ? ' selected' : '') + '>viewer</option></select>'
           : rolePill(m.role);
-        var act = m.role === 'owner' ? '' : owner ? '<button type="button" class="btn btn-ghost btn-sm" data-remove="' + esc(m.userId) + '">Remove</button>' : mine ? '<button type="button" class="btn btn-ghost btn-sm" data-remove="' + esc(m.userId) + '">Leave</button>' : '';
-        return '<div class="flex items-center justify-between gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm"><span class="min-w-0 truncate">' + esc(m.name || m.email) + '</span><span class="flex shrink-0 items-center gap-2">' + ctl + act + '</span></div>';
+        var chBtn = owner && m.role !== 'owner' ? '<button type="button" class="btn btn-ghost btn-sm" data-chan="' + esc(m.userId) + '" title="Which channels this person may use">' + (m.channelIds ? m.channelIds.length + ' ch' : 'All ch') + '</button>' : '';
+        var act = chBtn + (m.role === 'owner' ? '' : owner ? '<button type="button" class="btn btn-ghost btn-sm" data-remove="' + esc(m.userId) + '">Remove</button>' : mine ? '<button type="button" class="btn btn-ghost btn-sm" data-remove="' + esc(m.userId) + '">Leave</button>' : '');
+        var edit = chanEdit === m.userId ? '<form class="mt-1 rounded-xl border border-white/10 p-3 text-xs" data-chanform="' + esc(m.userId) + '"><label class="mb-1 flex items-center gap-1.5"><input type="checkbox" name="all"' + (m.channelIds ? '' : ' checked') + ' /> All channels</label>' + D.channels.map(function (c) { return '<label class="flex items-center gap-1.5"><input type="checkbox" name="c" value="' + esc(c.id) + '"' + (m.channelIds && m.channelIds.indexOf(c.id) >= 0 ? ' checked' : '') + ' /> ' + esc(c.name) + '</label>'; }).join('') + '<button type="submit" class="btn btn-white btn-sm mt-2">Save</button></form>' : '';
+        return '<div class="flex items-center justify-between gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm"><span class="min-w-0 truncate">' + esc(m.name || m.email) + '</span><span class="flex shrink-0 items-center gap-2">' + ctl + act + '</span></div>' + edit;
       }).join('') +
+      (prefs ? '<div class="mt-3 rounded-xl border border-white/10 p-3 text-xs text-white/60"><div class="mb-1 font-semibold text-white/75">Tell me about my team’s posts</div><label class="flex items-center gap-1.5"><input type="checkbox" data-pref="email"' + (prefs.email ? ' checked' : '') + ' /> by e-mail</label><label class="flex items-center gap-1.5"><input type="checkbox" data-pref="telegram"' + (prefs.telegram ? ' checked' : '') + ' /> in Telegram' + (prefs.telegramLinked ? '' : ' <span class="text-white/35">(link the bot in Analytics first)</span>') + '</label></div>' : '') +
       (owner ? ws.invites.map(function (i) {
         return '<div class="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-xs text-white/55"><span class="min-w-0 truncate">' + esc(i.email) + ' · invited as ' + i.role + '</span><button type="button" class="btn btn-ghost btn-sm" data-revoke="' + esc(i.id) + '">Revoke</button></div>';
       }).join('') +
@@ -225,12 +261,17 @@
       if (!r.ok) { box.innerHTML = '<p class="text-xs text-white/45">' + esc(r.error || 'Could not load the workspace.') + '</p>'; return; }
       ws = r.data;
       ws.me = ws.meId;
+      Vane.api('GET', '/api/cowork/prefs').then(function (p) { if (p.ok) { prefs = p.data; drawWorkspace(); } });
       drawWorkspace();
     });
   }
 
   box.addEventListener('submit', function (e) {
     e.preventDefault();
+    if (e.target.getAttribute && e.target.getAttribute('data-chanform')) {
+      var f = e.target, all = f.querySelector('input[name="all"]').checked, ids = [].map.call(f.querySelectorAll('input[name="c"]:checked'), function (x) { return x.value; });
+      return Vane.api('PATCH', '/api/cowork/members', { userId: f.getAttribute('data-chanform'), channelIds: all ? null : ids }).then(function (r) { if (!r.ok) return note(r.error || 'Could not save.', true); chanEdit = ''; load(); });
+    }
     if (e.target.id === 'wsCreate') {
       Vane.api('POST', '/api/cowork/workspace', { name: $('wsName').value }).then(function (r) { if (!r.ok) return note(r.error || 'Could not create.', true); load(); });
     } else if (e.target.id === 'wsInvite') {
@@ -242,12 +283,16 @@
     }
   });
   box.addEventListener('click', function (e) {
+    var c = e.target.closest ? e.target.closest('[data-chan]') : null;
+    if (c) { chanEdit = chanEdit === c.getAttribute('data-chan') ? '' : c.getAttribute('data-chan'); return drawWorkspace(); }
     var t = e.target.closest ? e.target.closest('[data-remove],[data-revoke]') : null;
     if (!t) return;
     var p = t.hasAttribute('data-remove') ? Vane.api('DELETE', '/api/cowork/members?userId=' + encodeURIComponent(t.getAttribute('data-remove'))) : Vane.api('DELETE', '/api/cowork/invites?id=' + encodeURIComponent(t.getAttribute('data-revoke')));
     p.then(function (r) { if (!r.ok) return note(r.error || 'Could not do that.', true); load(); });
   });
   box.addEventListener('change', function (e) {
+    var pf = e.target.getAttribute && e.target.getAttribute('data-pref');
+    if (pf) { var body = {}; body[pf] = e.target.checked; return Vane.api('PATCH', '/api/cowork/prefs', body).then(function (r) { if (r.ok) prefs = r.data; else note(r.error || 'Could not save.', true); }); }
     var id = e.target.getAttribute && e.target.getAttribute('data-role');
     if (id) Vane.api('PATCH', '/api/cowork/members', { userId: id, role: e.target.value }).then(function (r) { if (!r.ok) note(r.error || 'Could not change the role.', true); load(); });
   });

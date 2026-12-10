@@ -5,9 +5,11 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
+import { notify } from '../lib/workspacenotify';
 import { addComment, COMMENT_MAX, getItem } from '../lib/workspaceitems';
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async (ctx) => {
+  const { request, env } = ctx;
   const g = await requireWorkspace(request, env, 'view');
   if (!g.ok) return g.response;
   const parsed = await readJson(request, 4096);
@@ -19,6 +21,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (body.length > COMMENT_MAX) return failCode(400, 'body_too_long', `A comment can be at most ${COMMENT_MAX} characters.`);
   if (!(await getItem(env, g.workspace.id, b.itemId))) return fail(404, 'Not found.');
   await addComment(env, g.workspace.id, b.itemId, g.userId, body);
+  const job = (async () => notify(env, { workspaceId: g.workspace.id, ownerId: g.workspace.ownerId, itemId: b.itemId as string, event: 'commented', actorId: g.userId, actor: (await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(g.userId).first<{ email: string }>())?.email ?? 'Someone', origin: new URL(request.url).origin }))();
+  if (typeof ctx.waitUntil === 'function') ctx.waitUntil(job.catch(() => undefined)); else await job.catch(() => undefined);
   return json({ ok: true }, 201);
 };
 

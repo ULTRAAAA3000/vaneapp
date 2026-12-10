@@ -402,6 +402,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   owner_id     TEXT    NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   name         TEXT    NOT NULL,
   extra_seats  INTEGER NOT NULL DEFAULT 0 CHECK (extra_seats >= 0 AND extra_seats <= 5),
+  report_sent_at INTEGER,                                             -- Cowork stage 6: when the weekly report last went out
   created_at   INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE TABLE IF NOT EXISTS workspace_members (
@@ -409,6 +410,9 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   user_id      TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role         TEXT    NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
   added_at     INTEGER NOT NULL DEFAULT (unixepoch()),
+  notify_email    INTEGER NOT NULL DEFAULT 1 CHECK (notify_email IN (0, 1)),      -- Cowork stage 6: tell me by e-mail
+  notify_telegram INTEGER NOT NULL DEFAULT 1 CHECK (notify_telegram IN (0, 1)),   -- ...and in Telegram, when the Analytics bot is linked
+  channel_ids     TEXT,                                                           -- NULL = may use every channel of the owner; else a JSON array of the allowed ones
   PRIMARY KEY (workspace_id, user_id)
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_members_user ON workspace_members(user_id);   -- an account belongs to one workspace

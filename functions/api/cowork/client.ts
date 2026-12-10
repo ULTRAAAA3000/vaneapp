@@ -10,12 +10,14 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { clientAct, clientView, resolveLink, type ClientAction } from '../lib/clientlinks';
 import { crossOriginViolation, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
+import { notify } from '../lib/workspacenotify';
 import { bump, clientIp, retryAfter } from '../lib/throttle';
 
 const MISS_PER_HOUR = 30;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async (ctx) => {
+  const { request, env } = ctx;
   const xo = crossOriginViolation(request);
   if (xo) return xo;
   const key = `cowork:client:${clientIp(request)}`;
@@ -33,6 +35,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (b.action !== 'approve' && b.action !== 'return' && b.action !== 'comment') return fail(400, 'Unknown action.', NO_STORE);
   if (typeof b.itemId !== 'string' || !UUID_RE.test(b.itemId)) return fail(400, 'Which post?', NO_STORE);
   const r = await clientAct(env, link, b.itemId, b.action as ClientAction, typeof b.comment === 'string' ? b.comment : '');
+  if (r.ok) {
+    const job = notify(env, { workspaceId: link.workspaceId, ownerId: link.ownerId, itemId: b.itemId, event: (`client_${b.action === 'approve' ? 'approved' : b.action === 'return' ? 'returned' : 'commented'}`) as 'client_approved', actorId: null, actor: link.label || 'The client', origin: new URL(request.url).origin });
+    if (typeof ctx.waitUntil === 'function') ctx.waitUntil(job.catch(() => undefined)); else await job.catch(() => undefined);
+  }
   return r.ok ? json({ ok: true }, 200, NO_STORE) : fail(r.status, r.error, NO_STORE);
 };
 

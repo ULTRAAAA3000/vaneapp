@@ -12,8 +12,15 @@ import type { Env } from '../../../types';
 import { failCode, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { isValidMediaUrl } from '../channels/telegram';
 import { parseScheduledAt } from '../posts/create';
-import { requireWorkspace } from '../lib/workspace';
+import { allowedChannels, requireWorkspace, type Gate } from '../lib/workspace';
+import { notify, type Event } from '../lib/workspacenotify';
 import { ACTIONS, addComment, BODY_MAX, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels } from '../lib/workspaceitems';
+
+/** Runs a side job after the answer when the platform allows it, else waits for it. It never throws. */
+async function later(ctx: { waitUntil?: (p: Promise<unknown>) => void }, job: Promise<unknown>): Promise<void> {
+  if (typeof ctx.waitUntil === 'function') ctx.waitUntil(job.catch(() => undefined)); else await job.catch(() => undefined);
+}
+const emailOf = async (env: Env, id: string): Promise<string> => (await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(id).first<{ email: string }>())?.email ?? 'Someone';
 
 function fields(b: Record<string, unknown>): Fields | Response {
   const content = typeof b.content === 'string' ? b.content.trim() : '';
@@ -34,6 +41,17 @@ function fields(b: Record<string, unknown>): Fields | Response {
   return { content, channelIds: ids, mediaUrl, scheduledAt };
 }
 
+async function visibleChannels(env: Env, g: Extract<Gate, { ok: true }>): Promise<{ id: string; type: string; name: string }[]> {
+  const all = await ownerChannels(env, g.workspace.ownerId), allowed = await allowedChannels(env, g.workspace.id, g.userId, g.role);
+  return allowed === null ? all : all.filter((c) => allowed.includes(c.id));
+}
+
+/** A member limited to some of the owner's channels cannot propose a post for the others. */
+async function channelsRefused(env: Env, g: Extract<Gate, { ok: true }>, ids: string[]): Promise<Response | null> {
+  const allowed = await allowedChannels(env, g.workspace.id, g.userId, g.role);
+  return allowed === null || ids.every((x) => allowed.includes(x)) ? null : failCode(403, 'channel_not_allowed', 'You may post only to the channels the owner gave you.');
+}
+
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'view');
   if (!g.ok) return g.response;
@@ -44,10 +62,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (!item) return fail(404, 'Not found.');
     return json({ ok: true, item, comments: await listComments(env, id), log: (await listLog(env, g.workspace.id, 100)).filter((l) => l.itemId === id) });
   }
-  return json({ ok: true, role: g.role, userId: g.userId, items: await listItems(env, g.workspace.id), channels: await ownerChannels(env, g.workspace.ownerId), log: await listLog(env, g.workspace.id, 15) });
+  return json({ ok: true, role: g.role, userId: g.userId, items: await listItems(env, g.workspace.id), channels: await visibleChannels(env, g), log: await listLog(env, g.workspace.id, 15) });
 };
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async (ctx) => {
+  const { request, env } = ctx;
   const parsed = await readJson(request, 16384);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
@@ -58,6 +77,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (!g.ok) return g.response;
     const f = fields(b);
     if (f instanceof Response) return f;
+    const no = await channelsRefused(env, g, f.channelIds);
+    if (no) return no;
     const id = await createItem(env, g.workspace.id, g.userId, f);
     return id ? json({ ok: true, id }, 201) : failCode(409, 'items_limit', 'The workspace keeps up to 200 posts. Delete some first.');
   }
@@ -71,8 +92,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const item = await getItem(env, g.workspace.id, b.id);
   if (!item) return fail(404, 'Not found.');
   if ((action === 'submit' || action === 'withdraw') && !mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can do that.');
+  if (action === 'submit' && g.role !== 'owner') { const no = await channelsRefused(env, g, item.channelIds); if (no) return no; }
   const comment = typeof b.comment === 'string' ? b.comment.trim().slice(0, 1000) : '';
   const r = await move(env, g.workspace, item, action, g.userId, comment);
+  if (r.ok) {
+    const event: Event | null = { submit: 'submitted', approve: 'approved', return: 'returned', schedule: 'scheduled', withdraw: null }[action] as Event | null;
+    if (event) await later(ctx, notify(env, { workspaceId: g.workspace.id, ownerId: g.workspace.ownerId, itemId: item.id, event, actorId: g.userId, actor: await emailOf(env, g.userId), origin: new URL(request.url).origin }));
+  }
   return r.ok ? json({ ok: true, status: r.status, groupId: r.groupId ?? null }) : failCode(r.status, 'cannot_move', r.error);
 };
 
@@ -88,6 +114,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if (!mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can change it.');
   const f = fields(b);
   if (f instanceof Response) return f;
+  const no = await channelsRefused(env, g, f.channelIds);
+  if (no) return no;
   return (await editItem(env, g.workspace.id, b.id, g.userId, f)) ? json({ ok: true }) : failCode(409, 'locked', 'A post that is in review, approved or scheduled cannot be edited. Withdraw it first.');
 };
 

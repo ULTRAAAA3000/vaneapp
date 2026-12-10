@@ -10,6 +10,7 @@ import { runDueVideoPublications } from '../../functions/api/lib/videopublish';
 import { deliverDueWebhooks, purgeOldWebhookDeliveries } from '../../functions/api/lib/webhooks';
 import { sweepOrders } from '../../functions/api/lib/billingcheck';
 import { runBotAlerts } from '../../functions/api/lib/analyticsbot';
+import { runCoworkReports } from '../../functions/api/lib/workspacenotify';
 import { sendWeeklyReports } from '../../functions/api/lib/analyticsreport';
 import { collectFollowers, collectPostMetrics, purgeOldMetrics } from '../../functions/api/lib/metrics';
 import { isPreflightMinute, runPreflight } from './preflight';
@@ -61,6 +62,7 @@ export default {
             await collectFollowers(env, t);
             await sendWeeklyReports(env, t);
             await runBotAlerts(env, t);
+            await runCoworkReports(env as never, t);   // Cowork (closed preview): Monday's report to the owners of workspaces
           }
           if (isRenewalMinute(t)) await purgeOldMetrics(env, t);
         })
