@@ -408,6 +408,9 @@
         '<h3 class="mt-7 text-sm font-semibold">Recent sign-in attempts</h3>' + table([
           { h: 'When', r: function (x) { return esc(when(x.ts)); } }, { h: 'What', r: function (x) { return esc(x.kind) + ' ' + (x.ok ? tag('ok', 'ok') : tag(x.reason || 'failed', 'bad')); } }, { h: 'From', r: function (x) { return place(x.country, x.city) + '<div class="text-[11px] text-white/35">' + esc(x.ip) + '</div>'; } }
         ], d.attempts, { empty: 'No attempts recorded.' }) +
+        '<h3 class="mt-7 text-sm font-semibold">Sign-in code</h3><div class="glass-d mt-3 flex items-center justify-between gap-3 rounded-2xl p-4 text-sm"><div><div class="font-medium">' + (d.loginExempt ? 'Switched off for this account' : 'Normal rule') + '</div>' +
+          '<div class="mt-0.5 text-xs text-white/45">' + (d.loginExempt ? 'No e-mailed code at sign-in and no 2FA, even after 3 days away. For a reviewer\'s test account only.' : 'An account nobody opened for 3 days must enter a code from e-mail (2FA too, once it exists).') + '</div></div>' +
+          '<button class="btn ' + (d.loginExempt ? 'btn-white' : 'btn-ghost') + ' btn-sm" type="button" data-act="login-code" data-id="' + esc(u.id) + '" data-exempt="' + (d.loginExempt ? '0' : '1') + '">' + (d.loginExempt ? 'Turn the code back on' : 'Switch the code off') + '</button></div>' +
         '<div class="mt-8 border-t border-white/[0.08] pt-5">' + (u.disabled
           ? '<button class="btn btn-white" type="button" data-act="enable" data-id="' + esc(u.id) + '">Enable account</button>'
           : '<button class="btn btn-danger" type="button" data-act="disable" data-id="' + esc(u.id) + '" data-email="' + esc(u.email) + '">Disable account…</button><p class="mt-2 text-xs text-white/40">Signs them out everywhere and refuses their sign-in. Their data is kept.</p>') + '</div>');
@@ -1919,6 +1922,7 @@
         call('POST', '/api/admin/users', { action: 'disable', userId: el.dataset.id, reason: $('dReason').value.trim() }).then(function (r) { closeModal(); if (r.ok) { Vane.toast('ok', 'Account disabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
       });
     }
+    else if (a === 'login-code') call('POST', '/api/admin/users', { action: 'login_code', userId: el.dataset.id, exempt: el.dataset.exempt === '1' }).then(function (r) { if (r.ok) { Vane.toast('ok', el.dataset.exempt === '1' ? 'Sign-in code switched off for this account.' : 'Sign-in code is back on.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });
     else if (a === 'enable') call('POST', '/api/admin/users', { action: 'enable', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Account enabled.'); openUser(el.dataset.id); if (location.hash === '#users') loadUsers(S.seq); } else Vane.toast('err', r.error); });
     else if (a === 'reset-interests') confirmBox('Reset the interests of <b>' + esc(el.dataset.email) + '</b>? They will be asked again on their next visit.', 'Reset', function () {
       call('POST', '/api/admin/users', { action: 'reset_interests', userId: el.dataset.id }).then(function (r) { if (r.ok) { Vane.toast('ok', 'Interests reset. They will be asked again.'); openUser(el.dataset.id); } else Vane.toast('err', r.error); });

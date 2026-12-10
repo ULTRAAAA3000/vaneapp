@@ -566,6 +566,13 @@ CREATE TABLE IF NOT EXISTS user_flags (
   updated_at   INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Accounts the admin exempted from the second sign-in step: the emailed code after 3 idle days now, a 2FA code once there is one.
+-- Used for the test account of a directory reviewer. No row = the normal rule.
+CREATE TABLE IF NOT EXISTS user_login_exempt (
+  user_id      TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  updated_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- ───────────────────────── Traffic analytics ─────────────────────────
 -- One row per page view. The browser pings every ~20 s while the tab is visible, which bumps
 -- last_at, so  time on page = last_at - started_at  and  session length = max(last_at) - min(started_at).

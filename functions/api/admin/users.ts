@@ -15,6 +15,7 @@
  *        storage { userId, mb, note? }               the library allowance of one account in MB (mb empty = follow the plan again)
  *        reset_interests { userId }                 forget the topics the person picked after sign-up: the dashboard asks them again on their next visit
  *        revoke  { userId }                         end their plan now (they fall back to the Free Trial)
+ *        login_code { userId, exempt }              exempt: true = no emailed sign-in code (and no 2FA, once it exists) for this account; false = the normal rule again
  *        disable { userId, reason? }                switch the account off and sign it out everywhere
  *        enable  { userId }
  */
@@ -26,6 +27,7 @@ import { BETA_PLAN_ID, earlyBirdOf, setEarlyBird } from '../lib/beta';
 import { getPlan, listPlans } from '../lib/catalog';
 import { getSettings } from '../lib/settings';
 import { COWORK_PLAN } from '../lib/coworkaccess';
+import { loginExempt, setLoginExempt } from '../lib/loginexempt';
 import { limitsFor, specOf, type Subscription } from '../lib/plans';
 import { activeApiExtra, loadApiExtraRow, MAX_API_EXTRA, NEEDS_API_EXTRA_MIGRATION, setApiExtra } from '../lib/apiextra';
 import { loadSubscription, usageSummary } from '../lib/usage';
@@ -111,6 +113,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       ok: true,
       user,
       linkedSignIns: await linkedSignIns(env, id),
+      loginExempt: await loginExempt(env, id),
       plan: { id: sub.plan, name: spec.label, apiAddon: sub.apiAddon, overageEnabled: sub.overageEnabled, status: sub.status, lapsed: sub.lapsed, endsAt: sub.currentPeriodEnd, provider: (d[0].results[0] as { provider?: string } | undefined)?.provider ?? null },
       aiPass: await loadAiPass(env, id, now),
       apiExtra: await apiExtraView(env, id, sub, now),
@@ -403,6 +406,21 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     // Nothing to forget (not asked yet): the answer says so and Activity stays quiet.
     if (before.asked) await audit(env, request, 'user.reset_interests', user.email, { topics: before.topics, skipped: before.skipped });
     return json({ ok: true, changed: before.asked });
+  }
+
+  if (b.action === 'login_code') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    if (typeof b.exempt !== 'boolean') return fail(400, 'exempt must be true or false.');
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    try {
+      await setLoginExempt(env, b.userId, b.exempt);
+    } catch (err) {
+      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(503, 'The table is missing. Run: npm run db:migrate:login-exempt');
+      throw err;
+    }
+    await audit(env, request, b.exempt ? 'user.login_code_off' : 'user.login_code_on', user.email, {});
+    return json({ ok: true });
   }
 
   if (b.action === 'disable' || b.action === 'enable') {

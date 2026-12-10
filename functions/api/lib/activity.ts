@@ -6,6 +6,7 @@
  * Used only while emailed codes are on (mail.ts: emailConfigured), so otherwise the table is never touched.
  */
 import type { Env } from '../../../types';
+import { loginExempt } from './loginexempt';
 import { revokeSessions } from './session';
 
 export const AWAY_AFTER_SECONDS = 3 * 24 * 3600;
@@ -40,7 +41,7 @@ export async function stillActive(env: Env, userId: string): Promise<boolean> {
   try {
     const now = Math.floor(Date.now() / 1000);
     const seen = await lastSeen(env, userId);
-    if (awayTooLong(seen, now)) {
+    if (awayTooLong(seen, now) && !(await loginExempt(env, userId))) {
       await revokeSessions(env, userId);
       return false;
     }
