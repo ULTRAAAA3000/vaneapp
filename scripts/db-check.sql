@@ -30,6 +30,8 @@ WITH expected(name, fix) AS (VALUES
   ('social_links', 'its CREATE TABLE in schema.sql'),
   ('user_flags', 'its CREATE TABLE in schema.sql'),
   ('user_login_exempt', 'migrations/0029-login-exempt.sql'),
+  ('workspace_clients', 'migrations/0030-workspace-clients.sql'),
+  ('client_report_links', 'migrations/0030-workspace-clients.sql'),
   ('web_views', 'its CREATE TABLE in schema.sql'),
   ('user_attribution', 'its CREATE TABLE in schema.sql'),
   ('auth_attempts', 'its CREATE TABLE in schema.sql'),

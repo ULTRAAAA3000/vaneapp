@@ -13,6 +13,7 @@ import { failCode, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } f
 import { isValidMediaUrl } from '../channels/telegram';
 import { parseScheduledAt } from '../posts/create';
 import { ownerOwnsMedia } from '../lib/library';
+import { getClient, itemBelongs } from '../lib/workspaceclients';
 import { allowedChannels, requireWorkspace, type Gate } from '../lib/workspace';
 import { notify, type Event } from '../lib/workspacenotify';
 import { ACTIONS, BODY_MAX, canSee, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels, repairStuck } from '../lib/workspaceitems';
@@ -77,7 +78,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (!item || !canSee(item, g.userId, allowed)) return fail(404, 'Not found.');   // the same answer for "not there" and "not yours to see"
     return json({ ok: true, item, comments: await listComments(env, id), log: (await listLog(env, g.workspace.id, 100)).filter((l) => l.itemId === id) });
   }
-  const items = (await listItems(env, g.workspace.id)).filter((i) => canSee(i, g.userId, allowed));
+  let items = (await listItems(env, g.workspace.id)).filter((i) => canSee(i, g.userId, allowed));
+  const cid = new URL(request.url).searchParams.get('client');
+  if (cid) {   // one client's posts: those whose channels are all the client's (clients exist after migrations/0030-workspace-clients.sql)
+    const c = UUID_RE.test(cid) ? await getClient(env, g.workspace.id, cid).catch(() => null) : null;
+    if (!c) return fail(404, 'Not found.');
+    items = items.filter((i) => itemBelongs(i.channelIds, c));
+  }
   const seen = new Set(items.map((i) => i.id));
   const log = await listLog(env, g.workspace.id, 15);
   return json({ ok: true, role: g.role, userId: g.userId, items, channels: await visibleChannels(env, g), log: allowed === null ? log : log.filter((l) => l.itemId !== null && seen.has(l.itemId)) });
