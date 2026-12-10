@@ -25,6 +25,7 @@ import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../li
 import { BETA_PLAN_ID, earlyBirdOf, setEarlyBird } from '../lib/beta';
 import { getPlan, listPlans } from '../lib/catalog';
 import { getSettings } from '../lib/settings';
+import { COWORK_PLAN } from '../lib/coworkaccess';
 import { limitsFor, specOf, type Subscription } from '../lib/plans';
 import { activeApiExtra, loadApiExtraRow, MAX_API_EXTRA, NEEDS_API_EXTRA_MIGRATION, setApiExtra } from '../lib/apiextra';
 import { loadSubscription, usageSummary } from '../lib/usage';
@@ -175,7 +176,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (b.planId === 'free') return fail(400, 'Use "End plan" to move a user back to the Free Trial.');
     const plan = await getPlan(env, b.planId);
     if (!plan) return fail(404, 'Plan not found.');
-    if (plan.kind !== 'plan' || !plan.isActive) return fail(400, 'This plan cannot be given to users (it is an add-on or switched off).');
+    if (plan.kind !== 'plan' || (!plan.isActive && plan.id !== COWORK_PLAN)) return fail(400, 'This plan cannot be given to users (it is an add-on or switched off).');
     if (addon && plan.id !== 'pro') return fail(400, 'The API add-on only goes with the Pro plan.');
 
     const current = await env.DB.prepare('SELECT plan, status, provider, current_period_end FROM subscriptions WHERE user_id = ?1').bind(user.id)

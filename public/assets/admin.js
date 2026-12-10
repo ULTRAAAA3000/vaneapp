@@ -351,7 +351,7 @@
       var r = rs[0];
       if (!r.ok) return openDrawer(errorBox(r.error));
       var d = r.data, u = d.user, a = d.attribution, tos = d.timeOnSite || {};
-      var grantable = rs[1].ok ? rs[1].data.plans.filter(function (p) { return p.kind === 'plan' && p.isActive && p.id !== 'free'; }) : [];
+      var grantable = rs[1].ok ? rs[1].data.plans.filter(function (p) { return p.kind === 'plan' && (p.isActive || p.id === 'cowork') && p.id !== 'free'; }) : [];
       var postTotal = Object.keys(d.posts).reduce(function (x, k) { return x + d.posts[k]; }, 0);
       openDrawer(
         '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h2 class="truncate text-xl font-semibold">' + esc(u.email) + '</h2>' +

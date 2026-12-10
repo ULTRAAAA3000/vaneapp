@@ -18,6 +18,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as linkApi from '${root}/functions/api/cowork/links.ts';`,
   `export * as clientApi from '${root}/functions/api/cowork/client.ts';`,
   `export * as admMod from '${root}/functions/api/admin/modules.ts';`,
+  `export * as admUsers from '${root}/functions/api/admin/users.ts';`,
   `export * as admCw from '${root}/functions/api/admin/cowork.ts';`,
   `export * as plansApi from '${root}/functions/api/plans.ts';`,
   `export * as note from '${root}/functions/api/lib/workspacenotify.ts';`,
@@ -29,7 +30,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as settings from '${root}/functions/api/lib/settings.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { wsApi, invApi, itemApi, comApi, memApi, linkApi, clientApi, admMod, admCw, plansApi, note, billing, access, exc, mail, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { wsApi, invApi, itemApi, comApi, memApi, linkApi, clientApi, admMod, admUsers, admCw, plansApi, note, billing, access, exc, mail, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -250,6 +251,18 @@ console.log('\nOne switch launches Cowork');
   const closed = w.db.prepare("SELECT is_public, is_active FROM plans WHERE id = 'cowork'").get();
   check('switching it off takes the plan off sale again', closed.is_public === 0 && closed.is_active === 0);
   check('only an admin can do it', (await w.call(admMod.onRequestPut, 'u1', '/api/admin/modules', 'PUT', { id: 'cowork', enabled: true })).status === 401);
+}
+
+console.log('\nGiving Cowork by hand');
+{
+  const w = await world();
+  const uid = '5b1c6a52-0000-4000-8000-000000000001';
+  w.db.prepare('INSERT INTO users (id, email) VALUES (?, ?)').run(uid, 'tester@example.com');
+  const r = await w.admin(admUsers.onRequestPost, '/api/admin/users', 'POST', { action: 'grant', userId: uid, planId: 'cowork', days: 30, note: 'tester' });
+  check('the grant answers ok', r.body && r.body.ok === true);
+  check('the hidden plan can be given from the admin before launch', r.status < 300, JSON.stringify(r.body));
+  check('and the account then has the Cowork plan', await access.hasCoworkPlan(w.env, uid) === true);
+  check('the admin list offers it', readFileSync('public/assets/admin.js', 'utf8').includes("p.id === 'cowork'"));
 }
 
 console.log('\nExtra seats are granted in the admin');
