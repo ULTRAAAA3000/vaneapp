@@ -84,25 +84,30 @@ async function seatsTaken(env: Env, workspaceId: string): Promise<number> {
 
 const tokenOf = (): string => Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
-export type Invited = { ok: true; id: string; token: string; expiresAt: number } | { ok: false; status: 402 | 409; code: 'seats' | 'member' | 'invited' | 'other_workspace'; error: string };
+export type Invited = { ok: true; id: string; token: string; expiresAt: number } | { ok: false; status: 402 | 409; code: 'seats' | 'member' | 'invited'; error: string };
 
 /** The token comes back once, in the invite link; it is not stored. */
 export async function createInvite(env: Env, ws: Workspace, by: string, email: string, role: InviteRole): Promise<Invited> {
   const mail = email.trim().toLowerCase();
   if ((await seatsTaken(env, ws.id)) >= seatLimit(ws.extraSeats)) return { ok: false, status: 402, code: 'seats', error: `All ${seatLimit(ws.extraSeats)} seats are taken. Remove someone or revoke an invite first.` };
+  // Only "already in THIS workspace" is said: the owner sees their own member list anyway. Whether the e-mail has an account, or sits in another
+  // workspace, is not revealed here (an invite to such an account is sent all the same and simply cannot be accepted).
   const user = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?1').bind(mail).first<{ id: string }>();
   if (user) {
     const w = await workspaceOf(env, user.id);
-    if (w) return w.workspace.id === ws.id
-      ? { ok: false, status: 409, code: 'member', error: 'This person is already in the workspace.' }
-      : { ok: false, status: 409, code: 'other_workspace', error: 'This account already belongs to another workspace.' };
+    if (w && w.workspace.id === ws.id) return { ok: false, status: 409, code: 'member', error: 'This person is already in the workspace.' };
   }
   const dup = await env.DB.prepare('SELECT 1 AS x FROM workspace_invites WHERE workspace_id = ?1 AND email = ?2 AND expires_at > ?3').bind(ws.id, mail, now()).first();
   if (dup) return { ok: false, status: 409, code: 'invited', error: 'This e-mail already has an invite. Revoke it to send a new one.' };
   const id = crypto.randomUUID(), token = tokenOf(), expiresAt = now() + INVITE_DAYS * 86400;
   await env.DB.prepare('DELETE FROM workspace_invites WHERE workspace_id = ?1 AND email = ?2').bind(ws.id, mail).run();   // an expired one
-  await env.DB.prepare('INSERT INTO workspace_invites (id, workspace_id, email, role, token_hash, expires_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-    .bind(id, ws.id, mail, role, await hashApiKey(token), expiresAt, by).run();
+  // One statement that counts and inserts, so two invites sent at the same moment cannot both take the last seat.
+  const added = await env.DB
+    .prepare(`INSERT INTO workspace_invites (id, workspace_id, email, role, token_hash, expires_at, created_by)
+              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+               WHERE (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?2) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ?2 AND expires_at > ?8) < ?9`)
+    .bind(id, ws.id, mail, role, await hashApiKey(token), expiresAt, by, now(), seatLimit(ws.extraSeats)).run();
+  if (!added.meta.changes) return { ok: false, status: 402, code: 'seats', error: `All ${seatLimit(ws.extraSeats)} seats are taken. Remove someone or revoke an invite first.` };
   return { ok: true, id, token, expiresAt };
 }
 
@@ -123,10 +128,19 @@ export async function acceptInvite(env: Env, userId: string, token: string): Pro
   const me = await env.DB.prepare('SELECT lower(email) AS email FROM users WHERE id = ?1').bind(userId).first<{ email: string }>();
   if (!me || me.email !== inv.email) return { ok: false, status: 403, error: 'This invite was sent to another e-mail. Sign in with that account.' };
   if (await workspaceOf(env, userId)) return { ok: false, status: 409, error: 'You already belong to a workspace.' };
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?1, ?2, ?3)').bind(inv.workspace_id, userId, inv.role),
-    env.DB.prepare('DELETE FROM workspace_invites WHERE id = ?1').bind(inv.id),
-  ]);
+  // The seat is checked again at the moment of joining, in the same statement that adds the member: the limit holds however the invites were made.
+  const w = await env.DB.prepare('SELECT extra_seats FROM workspaces WHERE id = ?1').bind(inv.workspace_id).first<{ extra_seats: number }>();
+  if (!w) return { ok: false, status: 404, error: 'This invite link does not work.' };
+  let joined;
+  try {
+    joined = await env.DB
+      .prepare('INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1) < ?4')
+      .bind(inv.workspace_id, userId, inv.role, seatLimit(w.extra_seats)).run();
+  } catch {
+    return { ok: false, status: 409, error: 'You already belong to a workspace.' };   // the unique index: joined somewhere in the meantime
+  }
+  if (!joined.meta.changes) return { ok: false, status: 409, error: 'This workspace has no free seat right now. Ask its owner.' };
+  await env.DB.prepare('DELETE FROM workspace_invites WHERE id = ?1').bind(inv.id).run();
   return { ok: true, workspaceId: inv.workspace_id, role: inv.role };
 }
 

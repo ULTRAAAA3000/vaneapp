@@ -41,6 +41,33 @@ export async function logAction(env: Env, workspaceId: string, itemId: string | 
   await env.DB.prepare('INSERT INTO workspace_log (workspace_id, item_id, user_id, action) VALUES (?1, ?2, ?3, ?4)').bind(workspaceId, itemId, userId, action).run();
 }
 
+/**
+ * A member limited to some of the owner's channels sees only what belongs to those channels: the posts they wrote themselves, and the posts
+ * whose channels are all among theirs. `allowed` is null for the owner and for a member with no limit (they see everything).
+ * A post with no channel yet, written by somebody else, is not theirs to see either.
+ */
+export const canSee = (item: Item, userId: string, allowed: string[] | null): boolean =>
+  allowed === null || item.authorId === userId || (item.channelIds.length > 0 && item.channelIds.every((c) => allowed.includes(c)));
+
+/**
+ * An item that was claimed for scheduling (status 'scheduled') but never got its post group: the server stopped between the two steps.
+ * After five minutes it is looked at again: if the post exists (same owner, text and time, made after the claim) the item is linked to it,
+ * otherwise it goes back to 'approved' so the owner can schedule it again. Never creates a post, so it can never make a second one.
+ */
+export async function repairStuck(env: Env, ws: Workspace): Promise<number> {
+  const { results } = await env.DB
+    .prepare("SELECT id, content, scheduled_at, decided_at FROM workspace_items WHERE workspace_id = ?1 AND status = 'scheduled' AND group_id IS NULL AND updated_at < unixepoch() - 300 LIMIT 20")
+    .bind(ws.id).all<{ id: string; content: string; scheduled_at: number | null; decided_at: number | null }>();
+  for (const r of results) {
+    const post = await env.DB
+      .prepare('SELECT group_id FROM posts WHERE user_id = ?1 AND content = ?2 AND scheduled_at = ?3 AND created_at >= ?4 ORDER BY created_at LIMIT 1')
+      .bind(ws.ownerId, r.content, r.scheduled_at ?? 0, (r.decided_at ?? 0) - 60).first<{ group_id: string }>();
+    if (post) await env.DB.prepare('UPDATE workspace_items SET group_id = ?2 WHERE id = ?1 AND group_id IS NULL').bind(r.id, post.group_id).run();
+    else await env.DB.prepare("UPDATE workspace_items SET status = 'approved', updated_at = unixepoch() WHERE id = ?1 AND status = 'scheduled' AND group_id IS NULL").bind(r.id).run();
+  }
+  return results.length;
+}
+
 export async function listItems(env: Env, workspaceId: string): Promise<Item[]> {
   const { results } = await env.DB.prepare(`${SELECT} WHERE i.workspace_id = ?1 ORDER BY i.updated_at DESC, i.rowid DESC LIMIT ?2`).bind(workspaceId, ITEMS_MAX).all<Row>();
   return results.map(toItem);

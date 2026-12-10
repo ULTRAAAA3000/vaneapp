@@ -15,7 +15,7 @@ import { parseScheduledAt } from '../posts/create';
 import { ownerOwnsMedia } from '../lib/library';
 import { allowedChannels, requireWorkspace, type Gate } from '../lib/workspace';
 import { notify, type Event } from '../lib/workspacenotify';
-import { ACTIONS, addComment, BODY_MAX, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels } from '../lib/workspaceitems';
+import { ACTIONS, BODY_MAX, canSee, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels, repairStuck } from '../lib/workspaceitems';
 
 /** Runs a side job after the answer when the platform allows it, else waits for it. It never throws. */
 async function later(ctx: { waitUntil?: (p: Promise<unknown>) => void }, job: Promise<unknown>): Promise<void> {
@@ -47,9 +47,15 @@ async function visibleChannels(env: Env, g: Extract<Gate, { ok: true }>): Promis
   return allowed === null ? all : all.filter((c) => allowed.includes(c.id));
 }
 
-/** A picture or video can only come from the owner's own Library: the owner sees and approves what it is, and nothing from elsewhere goes out under their name. */
-async function mediaRefused(env: Env, g: Extract<Gate, { ok: true }>, request: Request, url: string | null): Promise<Response | null> {
-  if (url === null || (await ownerOwnsMedia(env, g.workspace.ownerId, url, new URL(request.url).origin))) return null;
+/**
+ * A picture or video can only come from the owner's own Library: the owner sees and approves what it is, and nothing from elsewhere goes out under their name.
+ * The Library is not split by channel, so a member limited to some channels cannot browse it or attach from it (`attaching`): the owner adds the picture.
+ * An existing attachment never blocks sending the post to review.
+ */
+async function mediaRefused(env: Env, g: Extract<Gate, { ok: true }>, request: Request, url: string | null, attaching = true): Promise<Response | null> {
+  if (url === null) return null;
+  if (attaching && (await allowedChannels(env, g.workspace.id, g.userId, g.role)) !== null) return failCode(403, 'media_restricted', 'Your access is limited to some channels, so the owner attaches the picture or video for you.');
+  if (await ownerOwnsMedia(env, g.workspace.ownerId, url, new URL(request.url).origin)) return null;
   return failCode(400, 'media_not_allowed', 'Attach a file from the owner’s Library (pick it in the list).');
 }
 
@@ -62,14 +68,19 @@ async function channelsRefused(env: Env, g: Extract<Gate, { ok: true }>, ids: st
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'view');
   if (!g.ok) return g.response;
+  const allowed = await allowedChannels(env, g.workspace.id, g.userId, g.role);
+  await repairStuck(env, g.workspace).catch(() => 0);
   const id = new URL(request.url).searchParams.get('id');
   if (id !== null) {
     if (!UUID_RE.test(id)) return fail(400, 'Which post?');
     const item = await getItem(env, g.workspace.id, id);
-    if (!item) return fail(404, 'Not found.');
+    if (!item || !canSee(item, g.userId, allowed)) return fail(404, 'Not found.');   // the same answer for "not there" and "not yours to see"
     return json({ ok: true, item, comments: await listComments(env, id), log: (await listLog(env, g.workspace.id, 100)).filter((l) => l.itemId === id) });
   }
-  return json({ ok: true, role: g.role, userId: g.userId, items: await listItems(env, g.workspace.id), channels: await visibleChannels(env, g), log: await listLog(env, g.workspace.id, 15) });
+  const items = (await listItems(env, g.workspace.id)).filter((i) => canSee(i, g.userId, allowed));
+  const seen = new Set(items.map((i) => i.id));
+  const log = await listLog(env, g.workspace.id, 15);
+  return json({ ok: true, role: g.role, userId: g.userId, items, channels: await visibleChannels(env, g), log: allowed === null ? log : log.filter((l) => l.itemId !== null && seen.has(l.itemId)) });
 };
 
 export const onRequestPost: PagesFunction<Env> = async (ctx) => {
@@ -97,9 +108,9 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const g = await requireWorkspace(request, env, need);
   if (!g.ok) return g.response;
   const item = await getItem(env, g.workspace.id, b.id);
-  if (!item) return fail(404, 'Not found.');
+  if (!item || !canSee(item, g.userId, await allowedChannels(env, g.workspace.id, g.userId, g.role))) return fail(404, 'Not found.');
   if ((action === 'submit' || action === 'withdraw') && !mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can do that.');
-  if (action === 'submit' && item.mediaUrl) { const no = await mediaRefused(env, g, request, item.mediaUrl); if (no) return no; }   // an old proposal with a file from elsewhere cannot go to review
+  if (action === 'submit' && item.mediaUrl) { const no = await mediaRefused(env, g, request, item.mediaUrl, false); if (no) return no; }   // an old proposal with a file from elsewhere cannot go to review
   if (action === 'submit' && g.role !== 'owner') { const no = await channelsRefused(env, g, item.channelIds); if (no) return no; }
   const comment = typeof b.comment === 'string' ? b.comment.trim().slice(0, 1000) : '';
   const r = await move(env, g.workspace, item, action, g.userId, comment);

@@ -147,7 +147,7 @@ console.log('\nMembers');
   check('the owner removes a member', (await del('u1', 'u2')).status === 200);
   check('a removed account can join another workspace later', (await call(env, wsApi.onRequestPost, 'u3', cookie, '/api/cowork/workspace', 'POST', { name: 'Mine' })).status === 201);
   const r = await call(env, invApi.onRequestPost, 'u1', cookie, '/api/cowork/invites', 'POST', { email: 'user3@example.com', role: 'viewer' });
-  check('an account in another workspace cannot be invited (409)', r.status === 409 && r.body.code === 'other_workspace');
+  check('an invite to an account in another workspace gives no hint about it (201), and cannot be accepted', r.status === 201 && r.body.code === undefined);
 }
 
 console.log('\nThe closed preview');

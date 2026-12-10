@@ -4,9 +4,9 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
-import { requireWorkspace } from '../lib/workspace';
+import { allowedChannels, requireWorkspace } from '../lib/workspace';
 import { notify } from '../lib/workspacenotify';
-import { addComment, COMMENT_MAX, getItem } from '../lib/workspaceitems';
+import { addComment, canSee, COMMENT_MAX, getItem } from '../lib/workspaceitems';
 
 export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const { request, env } = ctx;
@@ -19,7 +19,8 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const body = typeof b.body === 'string' ? b.body.trim() : '';
   if (!body) return failCode(400, 'body_required', 'Write a comment.');
   if (body.length > COMMENT_MAX) return failCode(400, 'body_too_long', `A comment can be at most ${COMMENT_MAX} characters.`);
-  if (!(await getItem(env, g.workspace.id, b.itemId))) return fail(404, 'Not found.');
+  const item = await getItem(env, g.workspace.id, b.itemId);
+  if (!item || !canSee(item, g.userId, await allowedChannels(env, g.workspace.id, g.userId, g.role))) return fail(404, 'Not found.');
   await addComment(env, g.workspace.id, b.itemId, g.userId, body);
   const job = (async () => notify(env, { workspaceId: g.workspace.id, ownerId: g.workspace.ownerId, itemId: b.itemId as string, event: 'commented', actorId: g.userId, actor: (await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(g.userId).first<{ email: string }>())?.email ?? 'Someone', origin: new URL(request.url).origin }))();
   if (typeof ctx.waitUntil === 'function') ctx.waitUntil(job.catch(() => undefined)); else await job.catch(() => undefined);

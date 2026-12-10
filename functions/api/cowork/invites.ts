@@ -1,6 +1,6 @@
 /**
  * POST   /api/cowork/invites { email, role: editor|viewer } → { id, link, expiresAt, emailed }: the invite is e-mailed (when e-mail is set up) and the owner also gets the link
- *                                                             (402 no free seat, 409 already a member / invited / in another workspace)
+ *                                                             (402 no free seat, 409 already a member / already invited)
  * DELETE /api/cowork/invites?id=                             → revokes an invite
  * POST   /api/cowork/invites { accept: token }               → the invited account joins (403 other e-mail, 404 bad or expired, 409 already in a workspace)
  * The token is in the link's #fragment, so it never reaches a server log.
