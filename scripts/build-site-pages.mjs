@@ -283,7 +283,7 @@ for (const n of NETWORK_PAGES) {
         <h2>More networks</h2>
         <p class="copy mt-4">${others.map((o) => `<a href="/networks/${o.id}" class="mb-2 mr-5 inline-flex items-center gap-2">${netIcon(o.id, 'h-4 w-4 shrink-0 text-white/60')}${esc(o.name)}</a>`).join('')}<a href="/networks" class="inline-block">All networks</a></p>
       </section>`;
-  const meta = { slug: `networks/${n.id}`, title: n.product === 'Vane Studio' ? `${n.name} publishing` : `${n.name} scheduler`, desc: `${n.lead} Flat pricing, no per-channel fees.`.slice(0, 300), body, crumbs: [['Networks', '/networks']], faq: n.faq };
+  const meta = { slug: `networks/${n.id}`, title: n.title ?? (n.product === 'Vane Studio' ? `${n.name} publishing` : `${n.name} scheduler`), crumb: `${n.name} ${n.product === 'Vane Studio' ? 'publishing' : 'scheduler'}`, desc: n.desc ?? `${n.lead} Flat pricing, no per-channel fees.`.slice(0, 300), body, crumbs: [['Networks', '/networks']], faq: n.faq };
   const out = join(root, 'public', meta.slug + '.html');
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, layout(meta));
