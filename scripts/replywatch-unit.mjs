@@ -39,6 +39,7 @@ const NOW = Math.floor(Date.parse('2026-12-11T12:00:00Z') / 1000);
 const recent = '2026-12-10T10:00:00Z';
 let replies = [{ post: { uri: 'at://did:x/app.bsky.feed.post/r1', author: { handle: 'bob.bsky.social' }, record: { text: 'Nice! Does it do threads?' } } }];
 const sent = [];
+let ghComments = [{ id: 1, user: { login: 'zed' }, body: 'before you came' }, { id: 2, user: { login: 'anna' }, body: 'I built Vane for this' }, { id: 3, user: { login: 'zed' }, body: 'Cool, thanks', html_url: 'https://github.com/o/r/issues/1#issuecomment-3' }];
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -51,6 +52,8 @@ globalThis.fetch = async (url, init) => {
   if (u.includes('hacker-news.firebaseio.com/v0/user/')) return J({ submitted: [500] });
   if (u.endsWith('/item/500.json')) return J({ time: NOW - 3600, kids: [501], text: 'my comment' });
   if (u.endsWith('/item/501.json')) return J({ by: 'dang', text: 'Good point' });
+  if (u.includes('api.github.com/search/issues')) return J({ items: [{ title: 'Add Bluesky support', html_url: 'https://github.com/o/r/issues/1', comments_url: 'https://api.github.com/repos/o/r/issues/1/comments', comments: 3, user: { login: 'someone' } }] });
+  if (u.includes('/repos/o/r/issues/1/comments')) return J(ghComments);
   return new Response('nf', { status: 404 });
 };
 
@@ -74,6 +77,17 @@ check('an already reported reply is not sent twice', sent.length === 1);
 check('own replies are never reported (Mastodon)', !db.prepare("SELECT key FROM reply_seen WHERE key = 'masto:https://m.s/u/2'").get());
 check('removing a watch works', (await w.removeWatch(env, 'u1', 'hn', 'anna')) && (await w.listWatches(env, 'u1')).length === 2);
 check('a database without the tables does not break the cron', (await w.runReplyWatch({ DB: { prepare: () => { throw new Error('no such table'); } } })) === 0);
+
+console.log('\nGitHub');
+check('a GitHub name parses', w.parseWatch('gh', 'https://github.com/Anna-1').handle === 'Anna-1' && w.parseWatch('github', 'bad name!').ok === false);
+await w.addWatch(env, 'u1', 'github', 'anna');
+await w.runReplyWatch(env, NOW + 3000);
+const before = sent.length;
+ghComments = [...ghComments, { id: 4, user: { login: 'yan' }, body: 'Does it schedule?', html_url: 'https://github.com/o/r/issues/1#issuecomment-4' }, { id: 5, user: { login: 'bot', type: 'Bot' }, body: 'stale' }];
+await w.runReplyWatch(env, NOW + 3000 + 1200);
+check('a GitHub watch is not read again within 30 minutes', sent.length === before);
+await w.runReplyWatch(env, NOW + 3000 + 1800);
+check('a new comment after yours arrives; bots and comments from before you joined do not', sent.length === before + 1 && sent.at(-1).text.includes('Does it schedule?') && !db.prepare("SELECT 1 FROM reply_seen WHERE key = 'gh:1'").get() && !db.prepare("SELECT 1 FROM reply_seen WHERE key = 'gh:5'").get());
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { for (const f of failed) console.log(` FAILED: ${f}`); process.exit(1); }

@@ -203,7 +203,7 @@ async function send(env: Env, userId: string, payload: Record<string, unknown>):
 
 // ───────────────────────── "Run now" from the bot ─────────────────────────
 export const MAX_REQUESTS_PER_DAY = 10;
-const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/times — show the hours the assistant runs by itself; /times 9 14 20 sets them (hours 7 to 23)\n/watch bsky you.bsky.social · /watch mastodon @you@mastodon.social · /watch hn you · /watch devto you — tells you here when someone replies to your posts or comments there (checked every 10 minutes); /watch alone lists them, /unwatch <network> <handle> stops\n/status — what is waiting';
+const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/times — show the hours the assistant runs by itself; /times 9 14 20 sets them (hours 7 to 23)\n/watch bsky you.bsky.social · /watch mastodon @you@mastodon.social · /watch hn you · /watch devto you · /watch gh you — tells you here when someone replies to your posts or comments there (checked every 10 minutes); /watch alone lists them, /unwatch <network> <handle> stops\n/status — what is waiting';
 
 async function reply(env: Env, row: { token_enc: string; chat_id: string }, text: string): Promise<void> {
   try {
@@ -245,7 +245,7 @@ export async function handleHook(env: Env, secret: string, update: unknown): Pro
       const [net, ...rest] = cmd![2].trim().split(/\s+/);
       if (name === 'watch' && !net) {
         const ws = await listWatches(env, row.user_id);
-        return reply(env, row, ws.length ? `Watching for replies (checked every 10 minutes):\n${ws.map(watchLine).join('\n')}\n\nAdd: /watch bsky you.bsky.social · Stop: /unwatch bsky you.bsky.social` : 'Nothing watched yet. Add the accounts you reply from:\n/watch bsky you.bsky.social\n/watch mastodon @you@mastodon.social\n/watch hn yourname\n/watch devto yourname');
+        return reply(env, row, ws.length ? `Watching for replies (checked every 10 minutes):\n${ws.map(watchLine).join('\n')}\n\nAdd: /watch bsky you.bsky.social · Stop: /unwatch bsky you.bsky.social` : 'Nothing watched yet. Add the accounts you reply from:\n/watch bsky you.bsky.social\n/watch mastodon @you@mastodon.social\n/watch hn yourname\n/watch devto yourname\n/watch gh yourname');
       }
       const p = parseWatch(net ?? '', rest.join(' '));
       if (!p.ok) return reply(env, row, p.error);

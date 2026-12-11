@@ -5,6 +5,7 @@
  *   Mastodon  <instance>/api/v1     accounts/lookup → accounts/:id/statuses → statuses/:id/context
  *   Hacker News  hacker-news.firebaseio.com  user → your newest items → their direct replies (kids)
  *   dev.to    dev.to/api            your articles → their comments
+ *   GitHub    api.github.com        issues and pull requests you are involved in → comments after yours, or that @mention you (every 30 minutes)
  * The first check of a new watch only remembers what is already there (primed), so old replies do not flood in.
  * The cron (worker/src/index.ts) calls runReplyWatch every 10 minutes; each call handles the watches checked longest ago.
  */
@@ -12,7 +13,7 @@ import type { Env } from '../../../types';
 import { callJson } from './httpcall';
 import { escHtml, sendRaw } from './notifier';
 
-export const NETS = ['bluesky', 'mastodon', 'hn', 'devto'] as const;
+export const NETS = ['bluesky', 'mastodon', 'hn', 'devto', 'github'] as const;
 export type Net = (typeof NETS)[number];
 export const MAX_WATCHES = 8;
 const LOOKBACK = 14 * 86400;
@@ -22,13 +23,13 @@ const PER_WATCH_ALERTS = 8;
 
 export interface Reply { key: string; who: string; text: string; url: string; on: string }
 
-const NET_NAME: Record<Net, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', hn: 'Hacker News', devto: 'dev.to' };
-const ALIASES: Record<string, Net> = { bluesky: 'bluesky', bsky: 'bluesky', mastodon: 'mastodon', masto: 'mastodon', hn: 'hn', hackernews: 'hn', devto: 'devto', 'dev.to': 'devto' };
+const NET_NAME: Record<Net, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', hn: 'Hacker News', devto: 'dev.to', github: 'GitHub' };
+const ALIASES: Record<string, Net> = { bluesky: 'bluesky', bsky: 'bluesky', mastodon: 'mastodon', masto: 'mastodon', hn: 'hn', hackernews: 'hn', devto: 'devto', 'dev.to': 'devto', gh: 'github', github: 'github' };
 
 /** "/watch bsky anna.bsky.social" → { net, handle }; null with a reason when it does not parse */
 export function parseWatch(netRaw: string, handleRaw: string): { ok: true; net: Net; handle: string } | { ok: false; error: string } {
   const net = ALIASES[netRaw.toLowerCase()];
-  if (!net) return { ok: false, error: 'Networks: bsky, mastodon, hn, devto. Example: /watch bsky anna.bsky.social' };
+  if (!net) return { ok: false, error: 'Networks: bsky, mastodon, hn, devto, gh. Example: /watch bsky anna.bsky.social' };
   let h = handleRaw.trim().replace(/^https?:\/\//, '');
   if (net === 'bluesky') { h = h.replace(/^bsky\.app\/profile\//, '').replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9.-]{3,253}$/.test(h) || !h.includes('.')) return { ok: false, error: 'A Bluesky handle looks like anna.bsky.social.' }; }
   if (net === 'mastodon') {
@@ -38,6 +39,7 @@ export function parseWatch(netRaw: string, handleRaw: string): { ok: true; net: 
   }
   if (net === 'hn') { h = h.replace(/^news\.ycombinator\.com\/user\?id=/, ''); if (!/^[A-Za-z0-9_-]{2,15}$/.test(h)) return { ok: false, error: 'A Hacker News username, e.g. /watch hn anna' }; }
   if (net === 'devto') { h = h.replace(/^dev\.to\//, '').replace(/^@/, '').replace(/\/$/, ''); if (!/^[A-Za-z0-9_]{1,40}$/.test(h)) return { ok: false, error: 'A dev.to username, e.g. /watch devto anna' }; }
+  if (net === 'github') { h = h.replace(/^github\.com\//, '').replace(/^@/, '').replace(/\/$/, ''); if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(h)) return { ok: false, error: 'A GitHub username, e.g. /watch gh anna' }; }
   return { ok: true, net, handle: h };
 }
 
@@ -139,7 +141,34 @@ async function devto(handle: string, now: number, seen: Seen): Promise<Reply[]> 
   return out;
 }
 
-const READERS: Record<Net, (handle: string, now: number, seen: Seen) => Promise<Reply[]>> = { bluesky, mastodon, hn, devto };
+// GitHub without a token: one search for issues and pull requests you are involved in (author, commenter, mentioned), then their
+// comments. Unauthenticated limits are low, so a GitHub watch is read every 30 minutes and at most 5 threads each time.
+interface GhIssue { title?: string; html_url?: string; comments_url?: string; comments?: number; user?: { login?: string } }
+interface GhComment { id: number; html_url?: string; body?: string; created_at?: string; user?: { login?: string; type?: string } }
+async function github(handle: string, now: number, seen: Seen): Promise<Reply[]> {
+  const H = { 'User-Agent': 'vane-reply-watch', Accept: 'application/vnd.github+json' };
+  const day = new Date((now - LOOKBACK) * 1000).toISOString().slice(0, 10);
+  const q = await callJson<{ items?: GhIssue[] }>(`https://api.github.com/search/issues?q=involves:${encodeURIComponent(handle)}+updated:>${day}&sort=updated&order=desc&per_page=10`, { headers: H });
+  if (!q.ok) return [];
+  const me = handle.toLowerCase();
+  const out: Reply[] = [];
+  for (const it of (q.data.items ?? []).filter((i) => (i.comments ?? 0) > 0 && i.comments_url).slice(0, 5)) {
+    const c = await callJson<GhComment[]>(`${it.comments_url}?per_page=100&since=${new Date((now - LOOKBACK) * 1000).toISOString()}`, { headers: H });
+    if (!c.ok || !Array.isArray(c.data)) continue;
+    const author = it.user?.login?.toLowerCase() === me;
+    let joined = author;   // replies count from the moment you took part in the thread
+    for (const x of c.data) {
+      const who = x.user?.login ?? '?';
+      if (who.toLowerCase() === me) { joined = true; continue; }
+      const mention = new RegExp(`@${handle}\\b`, 'i').test(x.body ?? '');
+      if ((!joined && !mention) || x.user?.type === 'Bot' || seen(`gh:${x.id}`)) continue;
+      out.push({ key: `gh:${x.id}`, who: '@' + who, text: clip(x.body ?? ''), url: x.html_url ?? it.html_url ?? '', on: clip(it.title ?? '', 120) });
+    }
+  }
+  return out;
+}
+
+const READERS: Record<Net, (handle: string, now: number, seen: Seen) => Promise<Reply[]>> = { bluesky, mastodon, hn, devto, github };
 
 export function replyMessage(net: Net, r: Reply): { text: string; parse_mode: 'HTML'; reply_markup: unknown } {
   const text = [`💬 <b>Новый ответ · ${NET_NAME[net]}</b>`, `<b>${escHtml(r.who)}</b>: ${escHtml(r.text || '(без текста)')}`, r.on ? `<i>на твоё: «${escHtml(r.on)}»</i>` : ''].filter(Boolean).join('\n');
@@ -153,8 +182,8 @@ export async function runReplyWatch(env: Env, now = Math.floor(Date.now() / 1000
   try {
     rows = (await env.DB.prepare(
       `SELECT w.user_id, w.network, w.handle, w.primed FROM reply_watch w JOIN notifier_bots b ON b.user_id = w.user_id
-       WHERE w.checked_at < ?1 ORDER BY w.checked_at LIMIT ?2`,
-    ).bind(now - 540, PER_RUN_WATCHES).all<{ user_id: string; network: Net; handle: string; primed: number }>()).results ?? [];
+       WHERE w.checked_at < CASE WHEN w.network = 'github' THEN ?3 ELSE ?1 END ORDER BY w.checked_at LIMIT ?2`,
+    ).bind(now - 540, PER_RUN_WATCHES, now - 1740).all<{ user_id: string; network: Net; handle: string; primed: number }>()).results ?? [];
   } catch { return 0; }   // not migrated yet
   for (const w of rows) {
     try {
