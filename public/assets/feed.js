@@ -1389,6 +1389,64 @@
     (have ? n : h).focus();
   }
 
+  // ───────────────────────── writing a post: text, one picture, now or at a time (POST /api/feed/compose, POST /api/feed/upload) ──────────────
+  var POST_MAX = 1000;
+  function openCompose() {
+    if (document.querySelector('.wdlg')) return;
+    var dlg = document.createElement('dialog');
+    if (!dlg.showModal) return;
+    dlg.className = 'rdlg acct wdlg';
+    dlg.setAttribute('aria-label', 'Write a post');
+    dlg.innerHTML = '<form method="dialog"><h3>New post</h3>' +
+      '<textarea class="wt" maxlength="' + POST_MAX + '" placeholder="What is happening?" aria-label="Post text"></textarea>' +
+      '<img class="wpic" alt="" hidden />' +
+      '<div class="wrow"><label class="wfile"><input class="wf" type="file" accept="image/jpeg,image/png,image/webp" hidden /><span class="rcancel wpick" role="button" tabindex="0">Add picture</span></label>' +
+      '<button type="button" class="rcancel wrm" hidden>Remove</button><span class="wcnt"></span></div>' +
+      '<div class="wrow"><label class="wfile">Publish at (optional)</label><input class="wa" type="datetime-local" aria-label="Publish at" /></div>' +
+      '<p class="jerr" role="alert"></p>' +
+      '<div class="rrow"><button type="button" class="rcancel wclose">Cancel</button><button type="submit" class="rsend" disabled>Post</button></div></form>';
+    document.body.appendChild(dlg);
+    var t = dlg.querySelector('.wt'), f = dlg.querySelector('.wf'), pic = dlg.querySelector('.wpic'), rm = dlg.querySelector('.wrm'), cnt = dlg.querySelector('.wcnt');
+    var at = dlg.querySelector('.wa'), err = dlg.querySelector('.jerr'), go = dlg.querySelector('.rsend'), pick = dlg.querySelector('.wpick');
+    var media = '', busy = false;
+    var ready = function () { var n = t.value.trim().length; cnt.textContent = n + '/' + POST_MAX; go.disabled = busy || !n; };
+    t.addEventListener('input', ready); ready();
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    dlg.querySelector('.wclose').addEventListener('click', function () { dlg.close(); });
+    pick.addEventListener('click', function () { f.click(); });
+    pick.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f.click(); } });
+    rm.addEventListener('click', function () { media = ''; pic.hidden = true; rm.hidden = true; pick.hidden = false; f.value = ''; });
+    f.addEventListener('change', function () {
+      var file = f.files && f.files[0];
+      if (!file) return;
+      busy = true; err.textContent = ''; pick.textContent = 'Uploading…'; ready();
+      Vane.uploadFile(file, null, '/api/feed/upload').promise.then(function (r) {
+        busy = false; pick.textContent = 'Add picture';
+        if (!r.ok) { err.textContent = r.error || 'Could not upload the picture.'; f.value = ''; ready(); return; }
+        media = r.url; pic.src = r.url; pic.hidden = false; rm.hidden = false; pick.hidden = true; ready();
+      });
+    });
+    dlg.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var body = { content: t.value.trim() };
+      if (media) body.mediaUrl = media;
+      if (at.value) { var d = new Date(at.value); if (isNaN(d.getTime())) { err.textContent = 'Check the time.'; return; } body.scheduledAt = d.toISOString(); }
+      go.disabled = true; err.textContent = '';
+      Vane.api('POST', '/api/feed/compose', body, { noRedirect: true }).then(function (r) {
+        if (!r.ok) {
+          if (r.data && r.data.code === 'no_profile') { dlg.close(); openJoin(''); return; }
+          err.textContent = (r.data && r.data.error) || 'Could not post. Try again.'; ready(); return;
+        }
+        dlg.close();
+        toast('ok', body.scheduledAt ? 'Scheduled.' : 'Posted. It appears in the feed in a minute.');
+      });
+    });
+    dlg.showModal();
+    t.focus();
+  }
+  $('wBtn').addEventListener('click', openCompose);
+
   // ── the tabs of the home feed: All, or only the authors you follow
   var ftabs = $('ftabs'), trendBox = $('trending');
   function paintTabs() {
@@ -1498,7 +1556,7 @@
   });
 
   // is anybody signed in? (a guest gets the sheet at once; until this answers, an action is sent and a 401 ends in the same sheet)
-  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); if (ME) { $('acctBtn').hidden = false; checkJoin(); } });
+  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { ME = r.status === 401 ? false : (r.ok ? true : null); if (ME) { $('acctBtn').hidden = false; $('wBtn').hidden = false; checkJoin(); } });
   if (TAG !== null) tagHeader(); else if (AUTHOR !== null) authorHeader(null); else trending();
   if (TAG === false || AUTHOR === false) { list.innerHTML = ''; done = true; route(); } else load(true).then(route);
 })();
