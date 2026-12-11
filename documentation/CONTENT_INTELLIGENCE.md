@@ -254,3 +254,7 @@ Media Kit, Deals and the Weekly Coach for people who earn from their audience. N
 ### Entry points and install
 - The dashboard shows big cards next to Studio and Analytics: **Workspace** (or Pro Lab) for accounts that have a workspace or may create one, **Creator** for accounts with a pass. Others see nothing.
 - Admin → user card → **Install Lab and Creator** creates the Lab and Creator tables and the four plan rows (the same as the two `db:migrate` commands; safe to press twice). `lib/addonsetup.ts` is kept equal to the migration files by `scripts/creator-unit.mjs`.
+
+### Cowork: live objects
+- While somebody drags or moves a pointer in the view you are in, the beat is 450 ms (otherwise as before) and objects glide (0.45 s linear) instead of jumping. Quick beats skip the content fingerprint (`?lite=1`; it is read on every third one), so the cost stays small; the shield's presence limit is unchanged.
+- Dragging a post card or a task now shows it to the others as "held" with the name. A board is not reloaded under a drag in progress.

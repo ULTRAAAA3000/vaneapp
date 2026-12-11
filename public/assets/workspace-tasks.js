@@ -66,8 +66,8 @@
       if (canEdit()) form(task); else WS.toast(task.notes || task.title);
     });
     view.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('wt-task')) e.target.click(); });
-    view.addEventListener('dragstart', function (e) { var c = e.target.closest ? e.target.closest('.wt-task') : null; if (!c) return; dragId = c.getAttribute('data-id'); c.classList.add('drag'); try { e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignore */ } });
-    view.addEventListener('dragend', function () { dragId = null; [].forEach.call(view.querySelectorAll('.drag,.over'), function (n) { n.classList.remove('drag', 'over'); }); });
+    view.addEventListener('dragstart', function (e) { var c = e.target.closest ? e.target.closest('.wt-task') : null; if (!c) return; dragId = c.getAttribute('data-id'); c.classList.add('drag'); WS.live.item = dragId; WS.live.dragging = true; try { e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignore */ } });
+    view.addEventListener('dragend', function () { dragId = null; WS.live.item = ''; WS.live.dragging = false; [].forEach.call(view.querySelectorAll('.drag,.over'), function (n) { n.classList.remove('drag', 'over'); }); });
     view.addEventListener('dragover', function (e) { var c = e.target.closest ? e.target.closest('.ws-col') : null; if (!c || !dragId) return; e.preventDefault(); c.classList.add('over'); });
     view.addEventListener('dragleave', function (e) { var c = e.target.closest ? e.target.closest('.ws-col') : null; if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
     view.addEventListener('drop', function (e) { var c = e.target.closest ? e.target.closest('.ws-col') : null; if (!c || !dragId) return; e.preventDefault(); c.classList.remove('over'); move(dragId, c.getAttribute('data-col')); });

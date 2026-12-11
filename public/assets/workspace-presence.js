@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var WS = window.WS, esc = WS.esc;
-  var peers = [], rev = null, pendingRev = null, ptr = { x: null, y: null }, last = 0, timer = null, sending = false, moved = false, okAt = 0, failures = 0, stopped = false;
+  var beats = 0, hotUntil = 0, peers = [], rev = null, pendingRev = null, ptr = { x: null, y: null }, last = 0, timer = null, sending = false, moved = false, okAt = 0, failures = 0, stopped = false;
   var NAMES = Object.assign(Object.create(null), { posts: 'Posts', ideas: 'Ideas', map: 'Mind map', tasks: 'Tasks', plan: 'Plan', home: 'Home', library: 'Library', clients: 'Clients', insights: 'What works', experiments: 'Experiments', team: 'Team' });
   var sec = function () { return (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'home'; };
   var sub = function () { return (location.hash || '').replace(/^#\/?/, '').split('/')[1] || ''; };
@@ -12,7 +12,7 @@
   // "editing" = a text of the team's work is open in a form (post, idea, task, node). A search box, a filter or a comment box is not editing anything.
   var typingNow = function () { var a = fieldOn(); return !!(a && a.form && a.form.closest('#layer') && !a.closest('[data-live="off"]') && a.id !== 'comText' && a.id !== 'retText'); };
   // the board is not reloaded under a form that is open or a gesture in progress; a search box does not stop it
-  var busy = function () { var a = fieldOn(); return !!(document.querySelector('#layer > *') || (a && a.form) || document.querySelector('.wm-node.drag,.wi-note.drag,.panning')); };
+  var busy = function () { var a = fieldOn(); return !!(document.querySelector('#layer > *') || (a && a.form) || WS.live.dragging || document.querySelector('.wm-node.drag,.wi-note.drag,.panning')); };
   var item = function () { var s = sub(); return /^[0-9a-f-]{36}$/.test(s) ? s : (WS.live.item || ''); };
 
   // ── the heartbeat
@@ -27,19 +27,24 @@
     if (stopped) return;
     var sameView = peers.some(function (p) { return p.view === sec(); }), fast = peers.length && (sameView || moved);
     // gentle on purpose: every open tab of a team sharing one network counts against the same request budget
-    var wait = document.hidden ? 15000 : fast ? 1200 : peers.length ? 3000 : 8000;
+    // "hot" = somebody is dragging or moving a pointer in this very view: then the beat is quick, so objects glide instead of jumping
+    var holding = !!WS.live.node || (WS.live.item && WS.live.dragging) || peers.some(function (p) { return p.view === sec() && (p.node || p.x !== null); });
+    if (holding || (moved && sameView)) hotUntil = Date.now() + 2500;
+    var hot = !document.hidden && peers.length && Date.now() < hotUntil;
+    var wait = document.hidden ? 15000 : hot ? 450 : fast ? 1200 : peers.length ? 3000 : 8000;
     if (failures) wait = Math.min(60000, wait * Math.pow(2, failures));
     timer = setTimeout(tick, wait);
     if (document.hidden || sending || !WS.S || !WS.S.ready) return;
     sending = true; moved = false;
-    WS.api('POST', '/api/cowork/presence', payload()).then(function (r) {
+    var lite = hot && (++beats % 3 !== 0);   // the content fingerprint is read on every third quick beat
+    WS.api('POST', '/api/cowork/presence' + (lite ? '?lite=1' : ''), payload()).then(function (r) {
       sending = false;
       if (r.status === 404 || r.status === 401 || r.status === 403) { stopped = true; clearTimeout(timer); peers = []; paintAll(); return; }   // no workspace (any more) or signed out: nothing to be present in
       if (!r.ok || !r.data) { failures = Math.min(failures + 1, 5); return; }   // 429, a gateway hiccup: back off
       failures = 0; okAt = Date.now();
       peers = r.data.peers || [];
       if (rev === null) rev = r.data.rev;
-      else if (r.data.rev && r.data.rev !== rev) {
+      else if (r.data.rev && r.data.rev !== rev) {   // (a lite answer has no fingerprint)
         if (Date.now() - (WS.live.mine || 0) < 4000) rev = r.data.rev;   // that change is mine: my own screen is already up to date
         else pendingRev = r.data.rev;
       }
@@ -117,7 +122,7 @@
       var r = s.plane().getBoundingClientRect(), st = s.plane().parentNode.getBoundingClientRect();
       if (e.clientX < st.left || e.clientX > st.right || e.clientY < st.top || e.clientY > st.bottom) { ptr.x = null; return; }
       var b = s.toBoard(e.clientX, e.clientY); ptr.x = Math.round(b.x); ptr.y = Math.round(b.y); moved = true;
-      if (peers.length && Date.now() - last > 1000) { last = Date.now(); clearTimeout(timer); tick(); }
+      if (peers.length && Date.now() - last > 400) { last = Date.now(); clearTimeout(timer); tick(); }
     });
   }, { passive: true });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { clearTimeout(timer); tick(); } });

@@ -108,5 +108,15 @@ console.log('\nPresence');
   const nm = await post(call, 'u1', { view: 'home' });
   check('without the migration the workspace still works', nm.status === 200 && nm.body.peers.length === 0);
 }
+console.log('\nLive objects');
+{
+  const { db, call } = await world();
+  const wsId = db.prepare('SELECT id FROM workspaces').get().id;
+  db.prepare("INSERT INTO workspace_tasks (id, workspace_id, title, created_by) VALUES ('77777777-7777-4777-8777-777777777777', ?, 'A task', 'u1')").run(wsId);
+  await post(call, 'u2', { view: 'tasks', item: '77777777-7777-4777-8777-777777777777' });
+  const seen = await call(presApi.onRequestPost, 'u1', '/api/cowork/presence?lite=1', 'POST', { view: 'tasks' });
+  check('a task being dragged is shown to the others, and a quick (lite) beat skips the content fingerprint', seen.body.peers[0]?.item === '77777777-7777-4777-8777-777777777777' && seen.body.rev === '');
+  check('a full beat still gives the fingerprint', (await post(call, 'u1', { view: 'tasks' })).body.rev !== '');
+}
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('FAILED:\n- ' + failed.join('\n- ')); process.exit(1); }

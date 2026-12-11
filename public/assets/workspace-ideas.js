@@ -20,7 +20,7 @@
   var SURF = {
     id: 'ideas', plane: function () { return $('iPlane'); }, scale: function () { return I.zoom; },
     toBoard: function (cx, cy) { var r = $('iPlane').getBoundingClientRect(); return { x: (cx - r.left) / I.zoom, y: (cy - r.top) / I.zoom }; },
-    move: function (id, x, y) { if (drag && drag.idea.id === id) return; var el = $('iPlane') && $('iPlane').querySelector('.wi-note[data-id="' + id + '"]'); if (el) { el.style.transition = 'left .35s linear, top .35s linear'; el.style.left = x + 'px'; el.style.top = y + 'px'; clearTimeout(el._gl); el._gl = setTimeout(function () { el.style.transition = ''; }, 450); } },
+    move: function (id, x, y) { if (drag && drag.idea.id === id) return; var el = $('iPlane') && $('iPlane').querySelector('.wi-note[data-id="' + id + '"]'); if (el) { el.style.transition = 'left .45s linear, top .45s linear'; el.style.left = x + 'px'; el.style.top = y + 'px'; clearTimeout(el._gl); el._gl = setTimeout(function () { el.style.transition = ''; }, 450); } },
     nodeSel: function (id) { return '.wi-note[data-id="' + id + '"]'; }
   };
   function paintBoard() {

@@ -30,7 +30,7 @@ export async function beat(env: Env, workspaceId: string, userId: string, b: Bea
   await env.DB.prepare(
     `INSERT INTO workspace_presence (workspace_id, user_id, view, item, node, typing, x, y, nx, ny, updated_at)
      SELECT ?1, ?2, ?3,
-            CASE WHEN ?4 != '' AND EXISTS (SELECT 1 FROM workspace_items WHERE id = ?4 AND workspace_id = ?1) THEN ?4 ELSE '' END,
+            CASE WHEN ?4 != '' AND (EXISTS (SELECT 1 FROM workspace_items WHERE id = ?4 AND workspace_id = ?1) OR EXISTS (SELECT 1 FROM workspace_tasks WHERE id = ?4 AND workspace_id = ?1)) THEN ?4 ELSE '' END,
             CASE WHEN ?5 != '' AND (EXISTS (SELECT 1 FROM workspace_map_nodes WHERE id = ?5 AND workspace_id = ?1) OR EXISTS (SELECT 1 FROM workspace_ideas WHERE id = ?5 AND workspace_id = ?1)) THEN ?5 ELSE '' END,
             ?6, ?7, ?8, ?9, ?10, ?11
       WHERE true
