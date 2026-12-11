@@ -2080,3 +2080,41 @@ CREATE TABLE IF NOT EXISTS reply_seen (
 );
 CREATE INDEX IF NOT EXISTS idx_reply_watch_checked ON reply_watch(checked_at);
 
+-- Inbox (migrations/0050-inbox.sql)
+CREATE TABLE IF NOT EXISTS inbox_items (
+  id          TEXT    PRIMARY KEY,
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id  TEXT    REFERENCES channels(id) ON DELETE CASCADE,   -- NULL: a watched account (read-only)
+  network     TEXT    NOT NULL,
+  ext_key     TEXT    NOT NULL,                  -- the item on its network, e.g. at://… or the Mastodon status uri
+  kind        TEXT    NOT NULL DEFAULT 'reply',  -- reply | mention | quote
+  author      TEXT    NOT NULL DEFAULT '',
+  author_name TEXT    NOT NULL DEFAULT '',
+  avatar      TEXT    NOT NULL DEFAULT '',
+  text        TEXT    NOT NULL DEFAULT '',
+  url         TEXT    NOT NULL DEFAULT '',
+  on_text     TEXT    NOT NULL DEFAULT '',       -- what it answers: your post or comment
+  reply_ref   TEXT    NOT NULL DEFAULT '',       -- JSON the network needs to answer (Bluesky root/parent, Mastodon status id)
+  status      TEXT    NOT NULL DEFAULT 'open',   -- open | done
+  replied_at  INTEGER,
+  reply_text  TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  found_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE (user_id, ext_key)
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_items(user_id, status, created_at DESC);
+CREATE TABLE IF NOT EXISTS inbox_sync (
+  user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id  TEXT    NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  session_enc TEXT    NOT NULL DEFAULT '',       -- Bluesky access token, encrypted, reused until it expires
+  session_exp INTEGER NOT NULL DEFAULT 0,
+  primed      INTEGER NOT NULL DEFAULT 0,        -- 0: the first sync fills the list without pinging the Telegram bot
+  synced_at   INTEGER NOT NULL DEFAULT 0,
+  error       TEXT    NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, channel_id)
+);
+-- people who opened Inbox: only they are synced by the cron
+CREATE TABLE IF NOT EXISTS inbox_users (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  opened_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);

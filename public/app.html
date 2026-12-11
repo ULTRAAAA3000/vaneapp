@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
   <link rel="stylesheet" href="/assets/app.css?v=79b5b42306" />
-  <link rel="stylesheet" href="/assets/ws-v2.css?v=d2e2de3a94" />
+  <link rel="stylesheet" href="/assets/ws-v2.css?v=27dbe9c236" />
 </head>
 
 <body class="vp-body min-h-screen overflow-x-hidden bg-[#070708]">
@@ -202,6 +202,7 @@
     <!-- tabs: Create (the editor) and Library (uploaded files); switched by library.js, the address keeps #create / #library -->
     <nav id="dashTabs" class="fade-up mt-6 flex gap-1.5 overflow-x-auto pb-1 [&>a]:shrink-0 [&>a]:whitespace-nowrap" style="animation-delay:.08s" aria-label="Dashboard sections">
       <a href="#create" data-tab="create" class="dtab" aria-current="page">Create</a>
+      <a href="#inbox" data-tab="inbox" data-module="inbox" data-module-hide hidden class="dtab">Inbox</a>
       <a href="#library" data-tab="library" data-module="library" class="dtab">Library</a>
       <a href="#snippets" data-tab="snippets" data-module="snippets" class="dtab">Snippets</a>
       <a href="#drafts" data-tab="drafts" data-module="drafts" class="dtab">Drafts</a>
@@ -391,6 +392,9 @@
       </div>
       <p class="mt-3 text-xs leading-relaxed text-white/40">The newest 300 lines are kept for 30 days. Connect <a href="#claude" class="underline underline-offset-2">Claude</a>, <a href="#notion" class="underline underline-offset-2">Notion</a> or <a href="#obsidian" class="underline underline-offset-2">Obsidian</a>, then ask your assistant to list your channels and watch this window.</p>
     </section>
+
+    <!-- Inbox (assets/inbox.js, functions/api/lib/inbox.ts): replies and mentions from Bluesky and Mastodon, answered from here -->
+    <section id="viewInbox" data-view="inbox" hidden class="fade-up mt-5" aria-label="Inbox"></section>
 
     <section id="viewSnippets" data-view="snippets" hidden class="fade-up glass-d mt-5 rounded-3xl p-5 sm:p-7" aria-labelledby="snippetsTitle">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1405,7 +1409,7 @@
 
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script src="/assets/vane.js?v=1873883272"></script>
-  <script src="/assets/ws-shell.js?v=55bb35c728"></script>
+  <script src="/assets/ws-shell.js?v=994bceb443"></script>
   <script src="/assets/usage-meter.js?v=3f55d4917b"></script>
   <script src="/assets/media-picker.js?v=4c4df7c965"></script>
   <script src="/assets/insights.js?v=392ca169b9"></script>
@@ -1413,11 +1417,12 @@
   <script src="/assets/dashboard.js?v=03fb332610"></script>
   <script src="/assets/ai.js?v=2f03b6b718"></script>
   <script src="/assets/lightbox.js?v=d992104045"></script>
-  <script src="/assets/library.js?v=e6400e993b"></script>
+  <script src="/assets/library.js?v=a4dfe6a688"></script>
   <script src="/assets/library-picker.js?v=ea039ee487"></script>
   <script src="/assets/workspace-panel.js?v=ba72566365" defer></script>
   <script src="/assets/snippets.js?v=2833a28950"></script>
   <script src="/assets/feeds.js?v=bce71eb587"></script>
+  <script src="/assets/inbox.js?v=4084b4a154"></script>
   <script src="/assets/drafts.js?v=9ce82a983a"></script>
   <script src="/assets/csv-import.js?v=95941ee259"></script>
   <script src="/assets/aistudio.js?v=99c35862a4"></script>

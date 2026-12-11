@@ -1,0 +1,245 @@
+/**
+ * Inbox: what people said to you on your connected channels, in one list you answer from.
+ *   Bluesky   your channel's app password opens a session (kept encrypted until it expires); listNotifications gives replies, mentions
+ *             and quotes; the answer is a post with a reply reference.
+ *   Mastodon  replies to your recent statuses (public context of each, read on your own instance); the answer is a status with
+ *             in_reply_to_id, sent with the channel's write token.
+ *   Watched   accounts your Telegram bot watches with /watch (lib/replywatch.ts) also land here, read-only ("Open" to answer there).
+ * Only people who opened Inbox are synced (inbox_users), by the cron every 10 minutes or by "Refresh". The first sync of a channel fills
+ * the list quietly; later new items also go to the person's own Telegram bot, if one is connected.
+ */
+import type { Env } from '../../../types';
+import { callJson } from './httpcall';
+import { decryptToken, encryptToken } from './crypto';
+import { loadBlueskyCreds, openBlueskySession, buildFacets, BLUESKY_TEXT_LIMIT } from '../channels/bluesky';
+import { loadMastodonCreds, MASTODON_TEXT_LIMIT } from '../channels/mastodon';
+import { escHtml, sendRaw } from './notifier';
+
+export const NETWORKS = ['bluesky', 'mastodon'];
+const LOOKBACK = 14 * 86400;
+const SESSION_TTL = 90 * 60;            // Bluesky access tokens live about two hours; renew a little early
+export const SYNC_EVERY = 9 * 60;       // the cron runs every 10 minutes; Refresh may sync sooner, but not more than once a minute
+const PER_RUN_USERS = 8;
+const B = 'https://bsky.social/xrpc/';
+
+export interface InboxItem {
+  id: string; channelId: string | null; network: string; kind: string; author: string; authorName: string; avatar: string;
+  text: string; url: string; onText: string; canReply: boolean; status: 'open' | 'done'; repliedAt: number | null; replyText: string; createdAt: number;
+}
+interface Row {
+  id: string; channel_id: string | null; network: string; kind: string; author: string; author_name: string; avatar: string; text: string; url: string;
+  on_text: string; reply_ref: string; status: 'open' | 'done'; replied_at: number | null; reply_text: string; created_at: number;
+}
+const toItem = (r: Row): InboxItem => ({
+  id: r.id, channelId: r.channel_id, network: r.network, kind: r.kind, author: r.author, authorName: r.author_name, avatar: r.avatar, text: r.text, url: r.url,
+  onText: r.on_text, canReply: !!r.channel_id && !!r.reply_ref, status: r.status, repliedAt: r.replied_at, replyText: r.reply_text, createdAt: r.created_at,
+});
+const now = (): number => Math.floor(Date.now() / 1000);
+const clip = (s: string, n: number): string => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const stripHtml = (s: string): string => s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+
+// ───────────────────────── list and state ─────────────────────────
+export async function listInbox(env: Env, userId: string, status: 'open' | 'done' | 'all' = 'open', limit = 100): Promise<InboxItem[]> {
+  const where = status === 'all' ? '' : ' AND status = ?2';
+  const q = env.DB.prepare(`SELECT id, channel_id, network, kind, author, author_name, avatar, text, url, on_text, reply_ref, status, replied_at, reply_text, created_at
+    FROM inbox_items WHERE user_id = ?1${where} ORDER BY created_at DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
+  const { results } = await (status === 'all' ? q.bind(userId) : q.bind(userId, status)).all<Row>();
+  return (results ?? []).map(toItem);
+}
+export async function counts(env: Env, userId: string): Promise<{ open: number; done: number }> {
+  const r = await env.DB.prepare(`SELECT SUM(status = 'open') AS o, SUM(status = 'done') AS d FROM inbox_items WHERE user_id = ?1`).bind(userId).first<{ o: number | null; d: number | null }>();
+  return { open: r?.o ?? 0, done: r?.d ?? 0 };
+}
+export async function setStatus(env: Env, userId: string, ids: string[], status: 'open' | 'done'): Promise<number> {
+  let n = 0;
+  for (const id of ids.slice(0, 200)) {
+    const r = await env.DB.prepare('UPDATE inbox_items SET status = ?1 WHERE id = ?2 AND user_id = ?3').bind(status, id, userId).run();
+    n += r.meta?.changes ?? 0;
+  }
+  return n;
+}
+/** the person opened Inbox: from now on the cron keeps it fresh */
+export async function markOpened(env: Env, userId: string): Promise<void> {
+  await env.DB.prepare('INSERT INTO inbox_users (user_id) VALUES (?1) ON CONFLICT(user_id) DO NOTHING').bind(userId).run();
+}
+
+export interface NewItem { key: string; replyRef: string; kind: string; author: string; authorName: string; avatar: string; text: string; url: string; onText: string; createdAt: number }
+/** stores items; returns the ids of the ones that were new */
+export async function storeItems(env: Env, userId: string, channelId: string | null, network: string, items: NewItem[]): Promise<string[]> {
+  const fresh: string[] = [];
+  for (const it of items) {
+    const id = crypto.randomUUID();
+    const r = await env.DB.prepare(
+      `INSERT OR IGNORE INTO inbox_items (id, user_id, channel_id, network, ext_key, kind, author, author_name, avatar, text, url, on_text, reply_ref, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
+    ).bind(id, userId, channelId, network, it.key, it.kind, clip(it.author, 120), clip(it.authorName, 120), it.avatar.slice(0, 500), it.text.slice(0, 4000), it.url.slice(0, 600), clip(it.onText, 300), it.replyRef, it.createdAt).run();
+    if (r.meta?.changes) fresh.push(id);
+  }
+  return fresh;
+}
+
+// ───────────────────────── Bluesky ─────────────────────────
+interface BskySess { did: string; handle: string; jwt: string }
+async function bskySession(env: Env, userId: string, channelId: string, credsEnc: string, refresh = false): Promise<BskySess | { error: string }> {
+  if (!env.ENCRYPTION_KEY) return { error: 'This server cannot read channel sign-ins right now.' };
+  const st = await env.DB.prepare('SELECT session_enc, session_exp FROM inbox_sync WHERE user_id = ?1 AND channel_id = ?2').bind(userId, channelId).first<{ session_enc: string; session_exp: number }>();
+  if (!refresh && st?.session_enc && st.session_exp > now()) {
+    try { return JSON.parse(await decryptToken(st.session_enc, env.ENCRYPTION_KEY)) as BskySess; } catch { /* open a new one */ }
+  }
+  const creds = await loadBlueskyCreds(credsEnc, env.ENCRYPTION_KEY);
+  if (!creds) return { error: 'The Bluesky sign-in of this channel cannot be read. Connect the channel again.' };
+  const s = await openBlueskySession(creds.identifier, creds.appPassword);
+  if (!s.ok) return { error: s.error };
+  const enc = await encryptToken(JSON.stringify(s.session), env.ENCRYPTION_KEY);
+  await env.DB.prepare(`INSERT INTO inbox_sync (user_id, channel_id, session_enc, session_exp) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT(user_id, channel_id) DO UPDATE SET session_enc = excluded.session_enc, session_exp = excluded.session_exp`).bind(userId, channelId, enc, now() + SESSION_TTL).run();
+  return s.session;
+}
+const bskyUrl = (handle: string, uri: string): string => `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`;
+interface BskyNotif { uri: string; cid: string; reason: string; indexedAt: string; author: { did: string; handle: string; displayName?: string; avatar?: string }; record?: { text?: string; reply?: { root: { uri: string; cid: string }; parent: { uri: string; cid: string } } } }
+
+async function syncBluesky(env: Env, userId: string, ch: { id: string; credentials: string }): Promise<{ items: number; fresh: string[]; error?: string }> {
+  let s = await bskySession(env, userId, ch.id, ch.credentials);
+  if ('error' in s) return { items: 0, fresh: [], error: s.error };
+  const H = (jwt: string): Record<string, string> => ({ Authorization: `Bearer ${jwt}` });
+  let r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt) });
+  if (!r.ok && (r.status === 400 || r.status === 401)) {   // the cached session expired early: open a new one once
+    s = await bskySession(env, userId, ch.id, ch.credentials, true);
+    if ('error' in s) return { items: 0, fresh: [], error: s.error };
+    r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt) });
+  }
+  if (!r.ok) return { items: 0, fresh: [], error: 'Bluesky did not answer. Inbox tries again in a few minutes.' };
+  const me = s.did, since = now() - LOOKBACK;
+  const list = (r.data.notifications ?? []).filter((n) => ['reply', 'mention', 'quote'].includes(n.reason) && n.author?.did !== me && Date.parse(n.indexedAt) / 1000 > since);
+  // the posts they answer, in one call, for the "on your post" line
+  const parents = [...new Set(list.map((n) => n.record?.reply?.parent.uri).filter((u): u is string => !!u))].slice(0, 25);
+  const texts: Record<string, string> = {};
+  if (parents.length) {
+    const p = await callJson<{ posts?: { uri: string; record?: { text?: string } }[] }>(`${B}app.bsky.feed.getPosts?${parents.map((u) => `uris=${encodeURIComponent(u)}`).join('&')}`, { headers: H(s.jwt) });
+    if (p.ok) for (const x of p.data.posts ?? []) texts[x.uri] = x.record?.text ?? '';
+  }
+  const items = list.map((n) => {
+    const root = n.record?.reply?.root ?? { uri: n.uri, cid: n.cid };
+    return {
+      key: `bsky:${n.uri}`, kind: n.reason, author: '@' + n.author.handle, authorName: n.author.displayName ?? '', avatar: n.author.avatar ?? '',
+      text: n.record?.text ?? '', url: bskyUrl(n.author.handle, n.uri), onText: n.record?.reply ? texts[n.record.reply.parent.uri] ?? '' : '',
+      replyRef: JSON.stringify({ root, parent: { uri: n.uri, cid: n.cid } }), createdAt: Math.floor(Date.parse(n.indexedAt) / 1000),
+    };
+  });
+  return { items: items.length, fresh: await storeItems(env, userId, ch.id, 'bluesky', items) };
+}
+
+async function replyBluesky(env: Env, userId: string, ch: { id: string; credentials: string }, ref: string, text: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const s = await bskySession(env, userId, ch.id, ch.credentials);
+  if ('error' in s) return { ok: false, error: s.error };
+  const reply = JSON.parse(ref) as { root: { uri: string; cid: string }; parent: { uri: string; cid: string } };
+  const record = { $type: 'app.bsky.feed.post', text, createdAt: new Date().toISOString(), reply, facets: buildFacets(text) };
+  const r = await callJson<{ uri?: string }>(`${B}com.atproto.repo.createRecord`, { method: 'POST', headers: { Authorization: `Bearer ${s.jwt}` }, json: { repo: s.did, collection: 'app.bsky.feed.post', record } });
+  if (!r.ok || !r.data.uri) return { ok: false, error: 'Bluesky did not take the reply. Try again in a moment.' };
+  return { ok: true, url: bskyUrl(s.handle, r.data.uri) };
+}
+
+// ───────────────────────── Mastodon ─────────────────────────
+interface MStatus { id: string; uri: string; url?: string; created_at: string; replies_count?: number; content?: string; in_reply_to_id?: string | null; account?: { id?: string; acct?: string; display_name?: string; avatar?: string } }
+async function syncMastodon(env: Env, userId: string, ch: { id: string; credentials: string }): Promise<{ items: number; fresh: string[]; error?: string }> {
+  const c = await loadMastodonCreds(ch.credentials, env.ENCRYPTION_KEY);
+  if (!c) return { items: 0, fresh: [], error: 'The Mastodon sign-in of this channel cannot be read. Connect the channel again.' };
+  const A = `https://${c.instance}/api/v1/`, since = now() - LOOKBACK;
+  const st = await callJson<MStatus[]>(`${A}accounts/${c.accountId}/statuses?limit=40`);
+  if (!st.ok || !Array.isArray(st.data)) return { items: 0, fresh: [], error: 'Mastodon did not answer. Inbox tries again in a few minutes.' };
+  const mine = st.data.filter((x) => (x.replies_count ?? 0) > 0 && Date.parse(x.created_at) / 1000 > since).slice(0, 12);
+  const items: NewItem[] = [];
+  for (const s of mine) {
+    const ctx = await callJson<{ descendants?: MStatus[] }>(`${A}statuses/${s.id}/context`);
+    if (!ctx.ok) continue;
+    for (const d of ctx.data.descendants ?? []) {
+      if (d.in_reply_to_id !== s.id || d.account?.id === c.accountId) continue;
+      items.push({ key: `masto:${d.uri}`, kind: 'reply', author: '@' + (d.account?.acct ?? '?'), authorName: d.account?.display_name ?? '', avatar: d.account?.avatar ?? '', text: stripHtml(d.content ?? ''), url: d.url ?? d.uri, onText: stripHtml(s.content ?? ''), replyRef: JSON.stringify({ id: d.id, acct: d.account?.acct ?? '' }), createdAt: Math.floor(Date.parse(d.created_at) / 1000) });
+    }
+  }
+  return { items: items.length, fresh: await storeItems(env, userId, ch.id, 'mastodon', items) };
+}
+
+async function replyMastodon(env: Env, ch: { credentials: string }, ref: string, text: string, key: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const c = await loadMastodonCreds(ch.credentials, env.ENCRYPTION_KEY);
+  if (!c) return { ok: false, error: 'The Mastodon sign-in of this channel cannot be read. Connect the channel again.' };
+  const r0 = JSON.parse(ref) as { id: string; acct: string };
+  const mention = r0.acct && !new RegExp(`@${r0.acct.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text) ? `@${r0.acct} ` : '';
+  const r = await callJson<{ url?: string; uri?: string }>(`https://${c.instance}/api/v1/statuses`, { method: 'POST', headers: { Authorization: `Bearer ${c.accessToken}`, 'Idempotency-Key': key }, json: { status: mention + text, in_reply_to_id: r0.id, visibility: 'public' } });
+  if (!r.ok) return { ok: false, error: r.status === 403 ? 'This Mastodon sign-in may not post replies. Connect the channel again.' : 'Mastodon did not take the reply. Try again in a moment.' };
+  return { ok: true, url: r.data.url ?? r.data.uri ?? '' };
+}
+
+// ───────────────────────── sync and reply ─────────────────────────
+interface ChRow { id: string; type: string; name: string; credentials: string }
+const channelsOf = async (env: Env, userId: string): Promise<ChRow[]> =>
+  ((await env.DB.prepare(`SELECT id, type, name, credentials FROM channels WHERE user_id = ?1 AND is_active = 1 AND type IN ('bluesky', 'mastodon') LIMIT 20`).bind(userId).all<ChRow>()).results ?? []);
+
+export interface SyncReport { channels: { id: string; name: string; type: string; items: number; error?: string }[]; fresh: number }
+
+/** reads every Bluesky and Mastodon channel of a person; `ping` sends the new ones to their Telegram bot (not on a channel's first sync) */
+export async function syncUser(env: Env, userId: string, ping = true): Promise<SyncReport> {
+  const out: SyncReport = { channels: [], fresh: 0 };
+  for (const ch of await channelsOf(env, userId)) {
+    const prev = await env.DB.prepare('SELECT primed FROM inbox_sync WHERE user_id = ?1 AND channel_id = ?2').bind(userId, ch.id).first<{ primed: number }>();
+    let r: { items: number; fresh: string[]; error?: string };
+    try { r = ch.type === 'bluesky' ? await syncBluesky(env, userId, ch) : await syncMastodon(env, userId, ch); }
+    catch { r = { items: 0, fresh: [], error: 'Could not read this channel right now.' }; }
+    await env.DB.prepare(`INSERT INTO inbox_sync (user_id, channel_id, primed, synced_at, error) VALUES (?1, ?2, 1, ?3, ?4)
+      ON CONFLICT(user_id, channel_id) DO UPDATE SET primed = 1, synced_at = excluded.synced_at, error = excluded.error`).bind(userId, ch.id, now(), r.error ?? '').run();
+    out.channels.push({ id: ch.id, name: ch.name, type: ch.type, items: r.items, ...(r.error ? { error: r.error } : {}) });
+    out.fresh += r.fresh.length;
+    if (ping && prev?.primed && r.fresh.length) await pingBot(env, userId, r.fresh.slice(0, 6));
+  }
+  return out;
+}
+
+async function pingBot(env: Env, userId: string, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const it = await env.DB.prepare('SELECT network, author, text, url, on_text FROM inbox_items WHERE id = ?1').bind(id).first<{ network: string; author: string; text: string; url: string; on_text: string }>();
+    if (!it) continue;
+    const text = [`📥 <b>Inbox · ${it.network === 'bluesky' ? 'Bluesky' : 'Mastodon'}</b>`, `<b>${escHtml(it.author)}</b>: ${escHtml(clip(it.text, 500))}`, it.on_text ? `<i>на твоё: «${escHtml(clip(it.on_text, 140))}»</i>` : ''].filter(Boolean).join('\n');
+    const r = await sendRaw(env, userId, { text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Открыть ↗', url: it.url }]] } });
+    if (r === 'not_set' || r === 'limit') return;
+  }
+}
+
+/** answers an item from the channel it came to; the item is marked done with the reply kept on it */
+export async function reply(env: Env, userId: string, id: string, rawText: unknown): Promise<{ ok: true; url: string } | { ok: false; status: number; error: string }> {
+  const text = typeof rawText === 'string' ? rawText.trim() : '';
+  if (!text) return { ok: false, status: 400, error: 'Write the reply first.' };
+  const it = await env.DB.prepare('SELECT channel_id, network, reply_ref FROM inbox_items WHERE id = ?1 AND user_id = ?2').bind(id, userId).first<{ channel_id: string | null; network: string; reply_ref: string }>();
+  if (!it) return { ok: false, status: 404, error: 'This item is not in your Inbox.' };
+  if (!it.channel_id || !it.reply_ref) return { ok: false, status: 409, error: 'This one is answered on its own site: use Open.' };
+  const limit = it.network === 'bluesky' ? BLUESKY_TEXT_LIMIT : MASTODON_TEXT_LIMIT;
+  if ([...text].length > limit) return { ok: false, status: 400, error: `Too long for ${it.network === 'bluesky' ? 'Bluesky' : 'Mastodon'}: at most ${limit} characters.` };
+  const ch = await env.DB.prepare('SELECT id, credentials FROM channels WHERE id = ?1 AND user_id = ?2 AND is_active = 1').bind(it.channel_id, userId).first<{ id: string; credentials: string }>();
+  if (!ch) return { ok: false, status: 409, error: 'The channel this came to is not connected any more.' };
+  const r = it.network === 'bluesky' ? await replyBluesky(env, userId, ch, it.reply_ref, text) : await replyMastodon(env, ch, it.reply_ref, text, `inbox-${id}`);
+  if (!r.ok) return { ok: false, status: 502, error: r.error };
+  await env.DB.prepare(`UPDATE inbox_items SET status = 'done', replied_at = ?1, reply_text = ?2 WHERE id = ?3 AND user_id = ?4`).bind(now(), text, id, userId).run();
+  return r;
+}
+
+/** the replies the /watch accounts found (lib/replywatch.ts), kept here too, read-only */
+export async function storeWatched(env: Env, userId: string, network: string, r: { key: string; who: string; text: string; url: string; on: string }, at: number): Promise<void> {
+  try {
+    const opened = await env.DB.prepare('SELECT 1 AS x FROM inbox_users WHERE user_id = ?1').bind(userId).first();
+    if (!opened) return;
+    await storeItems(env, userId, null, network, [{ key: r.key, replyRef: '', kind: 'reply', author: r.who, authorName: '', avatar: '', text: r.text, url: r.url, onText: r.on, createdAt: at }]);
+  } catch { /* Inbox not migrated yet */ }
+}
+
+/** one cron tick: the people who use Inbox, synced longest ago first. Never throws. */
+export async function runInboxSync(env: Env, t = now()): Promise<number> {
+  let users: { user_id: string }[] = [];
+  try {
+    users = (await env.DB.prepare(
+      `SELECT u.user_id FROM inbox_users u LEFT JOIN (SELECT user_id, MAX(synced_at) AS s FROM inbox_sync GROUP BY user_id) x ON x.user_id = u.user_id
+       WHERE COALESCE(x.s, 0) < ?1 ORDER BY COALESCE(x.s, 0) LIMIT ?2`,
+    ).bind(t - SYNC_EVERY, PER_RUN_USERS).all<{ user_id: string }>()).results ?? [];
+  } catch { return 0; }
+  let n = 0;
+  for (const u of users) { try { n += (await syncUser(env, u.user_id)).fresh; } catch { /* the next tick tries again */ } }
+  return n;
+}

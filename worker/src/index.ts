@@ -21,6 +21,7 @@ import { isRenewalMinute, renewExpiringTokens } from './tokens';
 import { isStorageMinute, runStoragePurge } from './storage';
 import { purgeGuests } from '../../functions/api/lib/guest';
 import { runReplyWatch } from '../../functions/api/lib/replywatch';
+import { runInboxSync } from '../../functions/api/lib/inbox';
 
 export default {
   async scheduled(_controller: ScheduledController, env: CronEnv, ctx: ExecutionContext): Promise<void> {
@@ -72,6 +73,9 @@ export default {
         // Every 10 minutes: replies to the accounts people watch with /watch in their own Telegram bot (lib/replywatch.ts)
         .then(() => (Math.floor(Date.now() / 60000) % 10 === 4 ? runReplyWatch(env as never) : undefined))
         .catch((err) => console.error('vane-cron: reply watch failed:', err instanceof Error ? err.message : 'unknown'))
+        // Every 10 minutes: Inbox, for the people who use it (lib/inbox.ts)
+        .then(() => (Math.floor(Date.now() / 60000) % 10 === 7 ? runInboxSync(env as never) : undefined))
+        .catch((err) => console.error('vane-cron: inbox failed:', err instanceof Error ? err.message : 'unknown'))
         // Every hour: accounts over their library allowance get 3 days to clean up, then their newest uploads are removed (see storage.ts).
         .then(() => (isStorageMinute(Math.floor(Date.now() / 1000)) ? runStoragePurge(env, Math.floor(Date.now() / 1000)) : undefined))
         .catch((err) => console.error('vane-cron: storage clean-up failed:', err instanceof Error ? err.message : 'unknown'))

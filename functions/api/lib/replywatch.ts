@@ -12,6 +12,7 @@
 import type { Env } from '../../../types';
 import { callJson } from './httpcall';
 import { escHtml, sendRaw } from './notifier';
+import { storeWatched } from './inbox';
 
 export const NETS = ['bluesky', 'mastodon', 'hn', 'devto', 'github'] as const;
 export type Net = (typeof NETS)[number];
@@ -193,7 +194,7 @@ export async function runReplyWatch(env: Env, now = Math.floor(Date.now() / 1000
       if (!read) continue;
       const found = await read(w.handle, now, (k) => known.has(k));
       const fresh = found.filter((r, i) => found.findIndex((x) => x.key === r.key) === i);
-      for (const r of fresh) await env.DB.prepare('INSERT OR IGNORE INTO reply_seen (user_id, key, seen_at) VALUES (?1, ?2, ?3)').bind(w.user_id, r.key, now).run();
+      for (const r of fresh) { await env.DB.prepare('INSERT OR IGNORE INTO reply_seen (user_id, key, seen_at) VALUES (?1, ?2, ?3)').bind(w.user_id, r.key, now).run(); await storeWatched(env, w.user_id, w.network, r, now); }
       if (!w.primed) { await env.DB.prepare('UPDATE reply_watch SET primed = 1 WHERE user_id = ?1 AND network = ?2 AND handle = ?3').bind(w.user_id, w.network, w.handle).run(); continue; }
       for (const r of fresh.slice(0, PER_WATCH_ALERTS)) { if ((await sendRaw(env, w.user_id, replyMessage(w.network, r))) === 'ok') sent++; }
     } catch { /* one watch failing never stops the others */ }
