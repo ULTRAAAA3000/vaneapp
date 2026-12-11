@@ -26,6 +26,15 @@ export async function mayOpenAnalytics(env: Env, workspaceId: string, role: stri
   return role === 'owner' || role === 'editor' || (await analyticsViewersOn(env, workspaceId));
 }
 
+/** The same rule for code that already knows the member: the owner's numbers, narrowed to the member's channels. */
+export async function memberScope(env: Env, workspaceId: string, ownerId: string, userId: string, role: string): Promise<Scope> {
+  if (role === 'owner') return { userId: ownerId, allowed: null, team: false };
+  const m = await env.DB.prepare('SELECT channel_ids FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2').bind(workspaceId, userId).first<{ channel_ids: string | null }>();
+  let allowed: string[] | null = null;
+  if (m?.channel_ids) { try { const a = JSON.parse(m.channel_ids) as unknown; if (Array.isArray(a)) allowed = a.filter((x): x is string => typeof x === 'string'); } catch { allowed = []; } }
+  return { userId: ownerId, allowed, team: true };
+}
+
 /** Whose numbers to read, and which channels of theirs. Without ?workspace=1 it is simply the signed-in person. */
 export async function analyticsScope(request: Request, env: Env): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response }> {
   const auth = await requireUser(request, env);

@@ -1842,3 +1842,16 @@ CREATE TABLE IF NOT EXISTS workspace_settings (
   workspace_id      TEXT    PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
   analytics_viewers INTEGER NOT NULL DEFAULT 0     -- 1 = members with the Viewer role may also open Analytics (read-only)
 );
+
+-- Cowork workspace: team playbook (migrations/0034-workspace-playbook.sql)
+CREATE TABLE IF NOT EXISTS workspace_playbook (
+  id            TEXT    PRIMARY KEY,
+  workspace_id  TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  claim         TEXT    NOT NULL,                                     -- "Posts with a question get ~40% more reactions"
+  advice        TEXT    NOT NULL DEFAULT '',                          -- what to do about it
+  n             INTEGER NOT NULL DEFAULT 0,                           -- how many posts it rests on
+  confidence    TEXT    NOT NULL DEFAULT 'low',
+  saved_by      TEXT    REFERENCES users(id) ON DELETE SET NULL,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE (workspace_id, claim)
+);
