@@ -75,7 +75,7 @@ console.log('\nThe plan');
 
 console.log('\nPages');
 const app = read('public/app.html');
-check('the Workspace link is hidden by default and hides itself', /<a href="\/workspace"[^>]*data-module="cowork"[^>]*data-module-hide[^>]*hidden/.test(app));
+check('the Workspace tab was removed from the tab bar (the card with Open Workspace stays)', !/<a href="\/workspace"[^>]*class="dtab"/.test(app));
 check('the old Team view is gone', !app.includes('data-view="team"'));
 check('modules.js can hide a tab', read('public/assets/modules.js').includes('data-module-hide'));
 check('the admin shows the closed preview', read('public/assets/admin.js').includes('Closed preview'));
