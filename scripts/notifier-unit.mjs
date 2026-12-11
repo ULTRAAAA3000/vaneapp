@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/** Your own Telegram bot for messages from your assistant: connecting, the encrypted token, sending, the daily cap.   npm run test:unit */
+import { build } from 'esbuild';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
+const root = process.cwd();
+writeFileSync(join(dir, 'entry.ts'), `export * as n from '${root}/functions/api/lib/notifier.ts';`);
+await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
+const { n } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+rmSync(dir, { recursive: true, force: true });
+
+let passed = 0;
+const failed = [];
+const check = (name, cond) => { if (cond) { passed++; console.log(`  ✓ ${name}`); } else { failed.push(name); console.log(`  ✗ ${name}`); } };
+
+const db = new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys = ON');
+db.exec(readFileSync('schema.sql', 'utf8'));
+const mk = (sql) => ({
+  args: [],
+  bind(...a) { const c = mk(sql); c.args = a; return c; },
+  async first() { return db.prepare(sql).get(...this.args) ?? null; },
+  async run() { const r = db.prepare(sql).run(...this.args); return { success: true, meta: { changes: Number(r.changes) } }; },
+  async all() { return { results: db.prepare(sql).all(...this.args) }; },
+});
+const env = { ENCRYPTION_KEY: 'k'.repeat(40), DB: { prepare: mk } };
+db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?)').run('u1', 'a@example.com', 'Anna');
+db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?)').run('u2', 'b@example.com', 'Bob');
+
+// a fake Telegram
+const TOKEN = '123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+let calls = [], started = true, sendOk = true;
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  const m = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(u);
+  const body = init?.body ? JSON.parse(init.body) : {};
+  calls.push({ token: m?.[1], method: m?.[2], body });
+  const reply = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+  if (!m || m[1] !== TOKEN) return reply({ ok: false, description: 'Unauthorized' }, 401);
+  if (m[2] === 'getMe') return reply({ ok: true, result: { username: 'anna_notes_bot' } });
+  if (m[2] === 'getUpdates') return reply({ ok: true, result: started ? [{ message: { chat: { id: 555, type: 'private' } } }, { message: { chat: { id: -100, type: 'group' } } }] : [] });
+  if (m[2] === 'sendMessage') return sendOk ? reply({ ok: true, result: {} }) : reply({ ok: false, description: 'bot was blocked by the user' }, 403);
+  return reply({ ok: false }, 404);
+};
+
+console.log('\nConnecting');
+check('nothing is connected at first', (await n.getNotifier(env, 'u1')) === null);
+check('a token that is not a bot token is refused before Telegram is asked', (await n.connectNotifier(env, 'u1', 'hello')).ok === false && calls.length === 0);
+check('a token Telegram does not know is refused', (await n.connectNotifier(env, 'u1', '999999999:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')).ok === false);
+started = false;
+const early = await n.connectNotifier(env, 'u1', TOKEN);
+check('without pressing Start the answer says to press Start, and nothing is stored', early.ok === false && /press Start/.test(early.error) && (await n.getNotifier(env, 'u1')) === null);
+started = true; calls = [];
+const ok = await n.connectNotifier(env, 'u1', `  ${TOKEN}  `);
+check('with Start pressed it connects and names the bot', ok.ok === true && ok.botName === 'anna_notes_bot');
+check('it says hello in the private chat (not the group)', calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === '555'));
+const row = db.prepare('SELECT token_enc, chat_id FROM notifier_bots WHERE user_id = ?').get('u1');
+check('the token is stored encrypted, the chat is stored', row.chat_id === '555' && !row.token_enc.includes('AAAA') && row.token_enc.length > 40);
+const info = await n.getNotifier(env, 'u1');
+check('what the page can read has no token', info.botName === 'anna_notes_bot' && info.sentToday === 0 && !JSON.stringify(info).includes('AAAA'));
+
+console.log('\nSending');
+calls = [];
+check('a message goes to the stored chat, with the real token', (await n.notify(env, 'u1', 'Three leads today')) === 'ok' && calls.length === 1 && calls[0].token === TOKEN && calls[0].body.chat_id === '555' && calls[0].body.text === 'Three leads today');
+check('a long text is cut to the limit', (await n.notify(env, 'u1', 'x'.repeat(9000)), calls[1].body.text.length === n.MAX_TEXT));
+check('the counter went up', (await n.getNotifier(env, 'u1')).sentToday === 2);
+check('another account has no bot to write to', (await n.notify(env, 'u2', 'hi')) === 'not_set');
+sendOk = false;
+check('Telegram refusing is reported, not hidden', (await n.notify(env, 'u1', 'hi')) === 'fail');
+sendOk = true;
+
+console.log('\nThe daily cap');
+db.prepare("UPDATE notifier_bots SET sent = ?, day = ? WHERE user_id = 'u1'").run(n.DAILY_CAP, new Date().toISOString().slice(0, 10));
+calls = [];
+check('at the cap nothing is sent', (await n.notify(env, 'u1', 'one more')) === 'limit' && calls.length === 0);
+db.prepare("UPDATE notifier_bots SET day = '2020-01-01' WHERE user_id = 'u1'").run();
+check('a new day starts from zero', (await n.notify(env, 'u1', 'new day')) === 'ok' && (await n.getNotifier(env, 'u1')).sentToday === 1);
+
+console.log('\nDisconnecting');
+check('removing it leaves nothing to send to', (await n.removeNotifier(env, 'u1')) && (await n.notify(env, 'u1', 'hi')) === 'not_set' && (await n.getNotifier(env, 'u1')) === null);
+check('a database without the table does not break the page', (await n.getNotifier({ DB: { prepare: () => { throw new Error('no such table'); } } }, 'u1')) === null);
+
+console.log(`\n${passed} passed, ${failed.length} failed`);
+if (failed.length) { for (const f of failed) console.log(` FAILED: ${f}`); process.exit(1); }

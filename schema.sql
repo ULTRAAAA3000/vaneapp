@@ -2038,3 +2038,14 @@ CREATE TABLE IF NOT EXISTS link_clicks (
   last_click_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_link_clicks_user ON link_clicks (user_id, created_at DESC);
+
+-- Your own Telegram bot for messages from your assistant (migrations/0046-notifier.sql)
+CREATE TABLE IF NOT EXISTS notifier_bots (
+  user_id     TEXT    PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token_enc   TEXT    NOT NULL,
+  chat_id     TEXT    NOT NULL,
+  bot_name    TEXT    NOT NULL DEFAULT '',
+  day         TEXT    NOT NULL DEFAULT '',
+  sent        INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

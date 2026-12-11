@@ -54,6 +54,7 @@
     "db:migrate:lab": "wrangler d1 execute vane-db --remote --file=./migrations/0041-pro-lab.sql",
     "db:migrate:creator": "wrangler d1 execute vane-db --remote --file=./migrations/0042-creator.sql",
     "db:migrate:link-clicks": "wrangler d1 execute vane-db --remote --file=./migrations/0045-link-clicks.sql",
+    "db:migrate:notifier": "wrangler d1 execute vane-db --remote --file=./migrations/0046-notifier.sql",
     "db:migrate:guest": "wrangler d1 execute vane-db --remote --file=./migrations/0044-guest.sql",
     "db:migrate:creator-notice": "wrangler d1 execute vane-db --remote --file=./migrations/0043-creator-notice.sql",
     "db:migrate:workspace-roles": "wrangler d1 execute vane-db --remote --file=./migrations/0040-workspace-roles.sql",

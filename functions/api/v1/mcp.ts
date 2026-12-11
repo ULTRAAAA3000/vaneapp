@@ -18,6 +18,7 @@
  * directly (the public API has no such routes); a test key keeps its promise there too: editing a scheduled post is only checked, never
  * done. Drafts and snippets are private notes that publish nothing, so they work with a test key as well.
  */
+import { getNotifier, notify } from '../lib/notifier';
 import { forcedKeyOf, forceKeyId, requireApiKey, type ApiKeyContext } from '../lib/apikeys';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -276,6 +277,14 @@ const PRO_TOOLS = [
     },
   },
 ];
+/** Listed only for a paid account that has connected its own Telegram bot (Agents tab): it writes to that person's bot chat and to nobody else. */
+const NOTIFY_TOOL = {
+  name: 'vane_notify_me',
+  title: 'Message me on Telegram',
+  description: 'Sends a plain-text message to the user\'s own Telegram bot chat (the bot they connected in Vane, Agents tab). Use it to report to the user: results, things that need their attention, replies to copy. Up to 3,800 characters, links are clickable. It writes only to the user themselves, never to anyone else, and is limited to 60 messages a day.',
+  annotations: { title: 'Message me on Telegram', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 3800, description: 'The message, plain text.' } }, required: ['text'], additionalProperties: false },
+} as const;
 const PRO_TOOL_NAMES = new Set(PRO_TOOLS.map((t) => t.name));
 
 /** Slash commands: Claude lists MCP prompts as /commands, so a person types "/vane:post …" and Claude knows what to do. */
@@ -817,6 +826,19 @@ async function toolGetVoice(env: Env, request: Request): Promise<ToolResult> {
   return text(`${v.text}\n\nUse it as a style reference only: never copy facts or sentences from the examples.${card ? `\n\n${card}` : ''}`);
 }
 
+async function toolNotify(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {
+  const who = authOf(request);
+  if (!who) return text('Not signed in.', true);
+  const msg = typeof args.text === 'string' ? args.text.trim() : '';
+  if (!msg) return text('Give the message in "text".', true);
+  const r = await notify(env, who.userId, msg);
+  note(request, '', r === 'ok', r === 'ok' ? 'message sent to the owner\'s bot' : `not sent: ${r}`);
+  if (r === 'ok') return text('Sent.');
+  if (r === 'not_set') return text('No Telegram bot is connected. The user can connect one in Vane, Agents tab.', true);
+  if (r === 'limit') return text('The daily limit of messages (60) is used up. Try again tomorrow.', true);
+  return text('Telegram did not take the message. The user may need to press Start in the bot again.', true);
+}
+
 async function toolCreateSeries(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {
   const who = authOf(request);
   if (!who) return text('Not signed in.', true);
@@ -904,7 +926,11 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       });
     }
     case 'ping': return rpcResult(id, {});
-    case 'tools/list': return rpcResult(id, { tools: (await paidFor(env, request)) ? [...TOOLS, ...PRO_TOOLS] : TOOLS });
+    case 'tools/list': {
+      if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
+      const who = authOf(request);
+      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL] : [...TOOLS, ...PRO_TOOLS] });
+    }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
       const p = isRecord(msg.params) ? msg.params : {};
@@ -932,6 +958,10 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_schedule_draft') return finish('vane_schedule_draft', await toolScheduleDraft(env, request, args));
       if (p.name === 'vane_list_snippets') return finish('vane_list_snippets', await toolListSnippets(env, request, args));
       if (p.name === 'vane_list_media') return finish('vane_list_media', await toolListMedia(env, request, args));
+      if (p.name === 'vane_notify_me') {
+        if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_notify_me', text(PAID_ONLY, true)); }
+        return finish('vane_notify_me', await toolNotify(env, request, args));
+      }
       if (typeof p.name === 'string' && PRO_TOOL_NAMES.has(p.name)) {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish(p.name, text(PAID_ONLY, true)); }
         if (p.name === 'vane_analyze_performance') return finish(p.name, await toolAnalyze(env, request, args));
