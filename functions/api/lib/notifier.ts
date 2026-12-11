@@ -6,6 +6,7 @@
 import type { Env } from '../../../types';
 import { encryptToken, decryptToken } from './crypto';
 import { callJson } from './httpcall';
+import { addWatch, listWatches, MAX_WATCHES, parseWatch, removeWatch, watchLine } from './replywatch';
 
 export const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,60}$/;
 export const DAILY_CAP = 120;
@@ -110,7 +111,7 @@ export async function connectNotifier(env: Env, userId: string, rawToken: unknow
   // messages to the bot arrive at our address: "/run" asks the assistant to run now. Best effort: reports work without it.
   if (origin) {
     await tgCall(token, 'setWebhook', { url: `${origin}/api/notifier/hook/${secret}`, allowed_updates: ['message'], drop_pending_updates: true });
-    await tgCall(token, 'setMyCommands', { commands: [{ command: 'run', description: 'Run the growth search now (add a focus after it)' }, { command: 'times', description: 'Show or set the hours of the daily runs, e.g. /times 9 14 20' }, { command: 'status', description: 'What is waiting' }, { command: 'help', description: 'What this bot does' }] });
+    await tgCall(token, 'setMyCommands', { commands: [{ command: 'run', description: 'Run the growth search now (add a focus after it)' }, { command: 'times', description: 'Show or set the hours of the daily runs, e.g. /times 9 14 20' }, { command: 'watch', description: 'Tell me when someone replies to you, e.g. /watch bsky you.bsky.social' }, { command: 'unwatch', description: 'Stop watching an account' }, { command: 'status', description: 'What is waiting' }, { command: 'help', description: 'What this bot does' }] });
   }
   return { ok: true, botName: me.data?.username ?? '' };
 }
@@ -181,6 +182,9 @@ export async function sendLeads(env: Env, userId: string, leads: Lead[], intro =
   return { sent, stopped: null };
 }
 
+/** a prepared Telegram message (text, parse_mode, reply_markup…) to the owner's chat, counted against the daily cap */
+export const sendRaw = (env: Env, userId: string, payload: Record<string, unknown>): Promise<Sent> => send(env, userId, payload);
+
 async function send(env: Env, userId: string, payload: Record<string, unknown>): Promise<Sent> {
   let row: Row | null = null;
   try { row = await env.DB.prepare('SELECT token_enc, chat_id, bot_name, day, sent, created_at FROM notifier_bots WHERE user_id = ?1').bind(userId).first<Row>(); } catch { return 'not_set'; }
@@ -199,7 +203,7 @@ async function send(env: Env, userId: string, payload: Record<string, unknown>):
 
 // ───────────────────────── "Run now" from the bot ─────────────────────────
 export const MAX_REQUESTS_PER_DAY = 10;
-const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/times — show the hours the assistant runs by itself; /times 9 14 20 sets them (hours 7 to 23)\n/status — what is waiting';
+const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/times — show the hours the assistant runs by itself; /times 9 14 20 sets them (hours 7 to 23)\n/watch bsky you.bsky.social · /watch mastodon @you@mastodon.social · /watch hn you · /watch devto you — tells you here when someone replies to your posts or comments there (checked every 10 minutes); /watch alone lists them, /unwatch <network> <handle> stops\n/status — what is waiting';
 
 async function reply(env: Env, row: { token_enc: string; chat_id: string }, text: string): Promise<void> {
   try {
@@ -236,6 +240,20 @@ export async function handleHook(env: Env, secret: string, update: unknown): Pro
       if (!c.ok) return reply(env, row, c.error);
       if (!(await setHours(env, row.user_id, c.hours))) return reply(env, row, 'Could not save the hours. Apply migration 0048 (npm run db:migrate:agent-schedule).');
       return reply(env, row, `Done. The assistant will run by itself at ${c.hours.map((h) => `${String(h).padStart(2, '0')}:41`).join(', ')} (${cur?.tz ?? DEFAULT_TZ}).`);
+    }
+    if (name === 'watch' || name === 'unwatch') {
+      const [net, ...rest] = cmd![2].trim().split(/\s+/);
+      if (name === 'watch' && !net) {
+        const ws = await listWatches(env, row.user_id);
+        return reply(env, row, ws.length ? `Watching for replies (checked every 10 minutes):\n${ws.map(watchLine).join('\n')}\n\nAdd: /watch bsky you.bsky.social · Stop: /unwatch bsky you.bsky.social` : 'Nothing watched yet. Add the accounts you reply from:\n/watch bsky you.bsky.social\n/watch mastodon @you@mastodon.social\n/watch hn yourname\n/watch devto yourname');
+      }
+      const p = parseWatch(net ?? '', rest.join(' '));
+      if (!p.ok) return reply(env, row, p.error);
+      if (name === 'unwatch') return reply(env, row, (await removeWatch(env, row.user_id, p.net, p.handle)) ? `Stopped: ${watchLine(p)}.` : `Not watched: ${watchLine(p)}.`);
+      const r = await addWatch(env, row.user_id, p.net, p.handle);
+      if (r === 'full') return reply(env, row, `At most ${MAX_WATCHES} accounts. Remove one first with /unwatch.`);
+      if (r === 'fail') return reply(env, row, 'Could not save. Apply migration 0049 (npm run db:migrate:reply-watch).');
+      return reply(env, row, `Watching ${watchLine(p)}. From now on new replies to your posts and comments there come here within about 10 minutes (older ones are skipped).`);
     }
     if (name === 'status') {
       const w = await env.DB.prepare('SELECT COUNT(*) AS n FROM agent_requests WHERE user_id = ?1 AND taken_at IS NULL').bind(row.user_id).first<{ n: number }>();
