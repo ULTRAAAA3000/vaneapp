@@ -4,7 +4,7 @@
   var esc = WS.esc, view = null, $ = function (id) { return document.getElementById(id); };
   var COLORS = ['yellow', 'pink', 'blue', 'green', 'violet', 'orange'];
   var STATUS = { new: 'New', planned: 'Planned', used: 'Used', archived: 'Archived' };
-  var I = { ideas: [], me: null, layout: 'board', filter: 'all', zoom: 1, sort: 'votes' }, drag = null;
+  var I = { ideas: [], me: null, layout: window.innerWidth < 700 ? 'list' : 'board', filter: 'all', zoom: 1, sort: 'votes' }, drag = null;
   var tilt = function (id) { var h = 0, i; for (i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return ((h % 40) - 20) / 10; };   // −2° … +2°
   var shown = function () { return I.ideas.filter(function (i) { return I.filter === 'all' ? i.status !== 'archived' : i.status === I.filter; }); };
   var canEdit = function () { return WS.can('edit') && !WS.S.frozen; };

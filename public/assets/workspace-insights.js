@@ -14,7 +14,7 @@
       (canAct() ? '<div class="mt-4 flex flex-wrap gap-2"><button class="btn btn-white btn-sm" data-task="' + esc(i.id) + '">Make a task</button><button class="btn btn-ghost btn-sm" data-keep="' + esc(i.id) + '">Keep in playbook</button></div>' : '') + '</div>';
   }
   function playbook() {
-    var pb = D.playbook;
+    var pb = D.playbook || [];
     return '<h2 class="ws-h2 mt-8">Team playbook</h2>' + (pb.length ? '<div class="grid gap-3 md:grid-cols-2">' + pb.map(function (p) { return '<div class="wp-card"><div class="flex items-start justify-between gap-2"><b class="text-sm leading-snug">' + esc(p.claim) + '</b>' + (canAct() ? '<button class="text-xs text-white/40 hover:text-rose-300" data-drop="' + esc(p.id) + '" aria-label="Remove">✕</button>' : '') + '</div><p class="mt-1 text-sm text-white/55">' + esc(p.advice) + '</p><p class="mt-2 text-xs text-white/35">' + p.n + ' posts · ' + esc(p.confidence) + ' confidence' + (p.savedByEmail ? ' · kept by ' + esc(p.savedByEmail.split('@')[0]) : '') + '</p></div>'; }).join('') + '</div>'
       : '<p class="text-sm text-white/45">What the team has learned and agreed to keep doing will collect here, so nobody has to rediscover it.</p>');
   }
