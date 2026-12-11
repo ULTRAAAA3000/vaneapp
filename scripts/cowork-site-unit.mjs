@@ -108,7 +108,7 @@ console.log('\nPages');
   check('the workspace page is noindex and loads its scripts', /noindex/.test(html) && html.includes('/assets/workspace.js') && html.includes('/assets/workspace-boot.js'));
   check('the dashboards load the invitation banner', ['app', 'studio', 'analytics'].every((p) => rf(`public/${p}.html`, 'utf8').includes('/assets/invite-banner.js')));
   check('the old Team view and its script are gone', !rf('public/app.html', 'utf8').includes('id="viewTeam"') && !rf('public/app.html', 'utf8').includes('/assets/cowork.js'));
-  check('the dashboard has the workspace panel', rf('public/app.html', 'utf8').includes('id="wsPanel"') && rf('public/app.html', 'utf8').includes('/assets/workspace-panel.js'));
+  check('the dashboard no longer has the small workspace panel, only the card that leads to it', !rf('public/app.html', 'utf8').includes('id="wsPanel"') && rf('public/app.html', 'utf8').includes('id="hoWs"') && rf('public/app.html', 'utf8').includes('/assets/workspace-panel.js'));
   check('product hosts list workspace', /workspace/.test(rf('public/assets/vane.js', 'utf8')));
   check('headers: the page is not cached', /\/workspace\n(  [^\n]+\n)*  Cache-Control: no-store/.test(rf('public/_headers', 'utf8')));
 }
