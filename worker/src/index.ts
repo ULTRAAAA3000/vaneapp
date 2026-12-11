@@ -19,6 +19,7 @@ import { runDueLanes } from './dispatch';
 import { runPriorityLane } from './priority';
 import { isRenewalMinute, renewExpiringTokens } from './tokens';
 import { isStorageMinute, runStoragePurge } from './storage';
+import { purgeGuests } from '../../functions/api/lib/guest';
 
 export default {
   async scheduled(_controller: ScheduledController, env: CronEnv, ctx: ExecutionContext): Promise<void> {
@@ -70,6 +71,9 @@ export default {
         // Every hour: accounts over their library allowance get 3 days to clean up, then their newest uploads are removed (see storage.ts).
         .then(() => (isStorageMinute(Math.floor(Date.now() / 1000)) ? runStoragePurge(env, Math.floor(Date.now() / 1000)) : undefined))
         .catch((err) => console.error('vane-cron: storage clean-up failed:', err instanceof Error ? err.message : 'unknown'))
+        // Every hour: guest accounts (try Vane with no sign-up) that ended two weeks ago are deleted with what they made (see lib/guest.ts).
+        .then(() => (isStorageMinute(Math.floor(Date.now() / 1000)) ? purgeGuests(env as never, Math.floor(Date.now() / 1000)) : undefined))
+        .catch((err) => console.error('vane-cron: guest clean-up failed:', err instanceof Error ? err.message : 'unknown'))
         // Once a day: renew LinkedIn / Threads sign-ins that are running out (see tokens.ts).
         .then(() => (isRenewalMinute(Math.floor(Date.now() / 1000)) ? renewExpiringTokens(env, Math.floor(Date.now() / 1000)) : undefined))
         .catch((err) => console.error('vane-cron: sign-in renewal failed:', err instanceof Error ? err.message : 'unknown')),

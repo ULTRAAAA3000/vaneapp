@@ -16,19 +16,20 @@ import { crossOriginViolation, EMAIL_RE, fail, failCode, isRecord, json, methodN
 import { emailConfigured } from '../lib/mail';
 import { createSession, purgeExpired, revokeSessions, SESSION_TTL_SECONDS, sessionCookie } from '../lib/session';
 import { createUser } from '../lib/users';
+import { claimGuest } from '../lib/guest';
 import { logAttempt } from '../lib/attempts';
 import { recordAttribution } from '../lib/attribution';
 import { recordAgeConfirmed } from '../lib/age';
 
 const CODE_RE = /^\d{6}$/;
 
-interface PendingSignup { passwordHash: string; name: string | null; timezone: string; visitorId: string | null }
+interface PendingSignup { passwordHash: string; name: string | null; timezone: string; visitorId: string | null; claimId: string | null }
 
 function readPending(raw: string | null): PendingSignup | null {
   try {
     const p: unknown = JSON.parse(raw ?? '');
     if (isRecord(p) && typeof p.passwordHash === 'string' && typeof p.timezone === 'string' && (p.name === null || typeof p.name === 'string')) {
-      return { passwordHash: p.passwordHash, name: p.name, timezone: p.timezone, visitorId: typeof p.visitorId === 'string' ? p.visitorId : null };
+      return { passwordHash: p.passwordHash, name: p.name, timezone: p.timezone, visitorId: typeof p.visitorId === 'string' ? p.visitorId : null, claimId: typeof p.claimId === 'string' ? p.claimId : null };
     }
   } catch {
     // fall through: unreadable payload
@@ -62,12 +63,19 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       console.error('pending sign-up is unreadable');
       return fail(500, 'Could not create the account. Please start again.');
     }
-    const id = crypto.randomUUID();
-    const created = await createUser(env, { id, email, passwordHash: pending.passwordHash, name: pending.name, timezone: pending.timezone });
-    if (!created.ok) {
-      return created.taken
-        ? fail(409, 'An account with this email already exists. Try signing in.')
-        : fail(500, 'Could not create the account. Please try again.');
+    let id = crypto.randomUUID();
+    if (pending.claimId) {   // the person was a guest when they asked for the code: that account becomes this one (it is still only claimable while it is a guest)
+      const c = await claimGuest(env, pending.claimId, { email, passwordHash: pending.passwordHash, name: pending.name, timezone: pending.timezone });
+      if (c.ok) id = pending.claimId;
+      else if (c.reason === 'taken') return fail(409, 'An account with this email already exists. Try signing in.');
+    }
+    if (id !== pending.claimId) {
+      const created = await createUser(env, { id, email, passwordHash: pending.passwordHash, name: pending.name, timezone: pending.timezone });
+      if (!created.ok) {
+        return created.taken
+          ? fail(409, 'An account with this email already exists. Try signing in.')
+          : fail(500, 'Could not create the account. Please try again.');
+      }
     }
     await recordAgeConfirmed(env, id);   // register.ts only parks a sign-up after the date of birth passed
     await markSeen(env, id);

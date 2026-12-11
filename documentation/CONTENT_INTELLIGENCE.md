@@ -264,3 +264,10 @@ Media Kit, Deals and the Weekly Coach for people who earn from their audience. N
 - Creator Home: a card to connect a channel when none is connected, a note when no post has gone out yet, and a card explaining the Telegram notice.
 - Add-on rule (decided): an add-on bought on its own (Lab, Creator) works for the period that was paid, whatever happens to Pro; the Pro + Lab and Pro + Creator bundles end together. Nothing is switched off early.
 - Live check (Playwright, two users): with a peer dragging a map node, the other screen polls every 450 ms, the node glides and carries "held by <name>".
+
+### Guest mode (branch guest-mode, finished)
+- "Continue as a guest" on the login page (`POST /api/auth/guest`) makes a throwaway account (`guest-<id>@guest.vaneapp.dev`, no password) on the Guest plan: 5 posts, 2 channels, posting only. Numbers in /admin → Plans (row "guest"), days and locked modules in /admin → Guests. Migration `0044-guest.sql` (`npm run db:migrate:guest`; also in `schema.sql`).
+- The dashboard shows a banner with the days left and a **Create account** button. `/login?mode=register` does not bounce a guest away: the same row becomes the real account (address, password, name), so the channels and posts stay; the Guest plan is taken off (with the e-mailed code the claim is carried in the parked sign-up and checked again at verification). Only a row with no password and a synthesised address can be claimed.
+- `/api/auth/me` returns `guest` (days left, lapsed, locked); `/api/modules` adds the locked modules to `off` and `guest`, so the tabs show "Soon" and the dialog says the module needs a full account. The API answers 403 `guest_locked`.
+- A guest cannot buy (checkout 403, no real address) and gets no e-mail (mail to the guest domain is skipped).
+- When the days end the account serves the Free Trial limits; the cron deletes guest accounts two weeks after (hourly, up to 20 a run; never a real account, never one with no end date, never a paid one). The Users list in the admin marks guests with a "Guest" tag.

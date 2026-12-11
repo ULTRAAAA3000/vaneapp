@@ -18,6 +18,7 @@ import { recordAttribution } from '../lib/attribution';
 import { logAttempt, maybeAutoBan } from '../lib/attempts';
 import { getSettings } from '../lib/settings';
 import { createUser } from '../lib/users';
+import { claimGuest, guestIdOf } from '../lib/guest';
 import { ageOf, blockCookie, isBlockedMinor, MIN_AGE, NEED_BIRTH, parseBirth, recordAgeConfirmed, TOO_YOUNG } from '../lib/age';
 
 
@@ -87,13 +88,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const passwordHash = await hashPassword(password);
+  const claimId = await guestIdOf(env, request);   // a guest signing up keeps what they made: the same account gets the address and password
 
   // Nothing is created yet: the sign-up waits for the code from the email. Mistyped or made-up addresses
   // therefore never become accounts (see verify.ts for the second half).
   if (emailConfigured(env)) {
     const visitorId = typeof body.visitorId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(body.visitorId) ? body.visitorId : null;
     const issued = await issueCode(env, request, email, 'signup', {
-      payload: JSON.stringify({ passwordHash, name: name || null, timezone, visitorId }),
+      payload: JSON.stringify({ passwordHash, name: name || null, timezone, visitorId, claimId }),
     });
     if (!issued.ok) return issued.response;
     await logAttempt(env, request, { kind: 'register', ok: false, reason: 'code_sent', email });   // counts toward the sign-up ban
@@ -101,12 +103,19 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return json({ ok: true, verify: issued.challenge }, 202);
   }
 
-  const id = crypto.randomUUID();
-  const created = await createUser(env, { id, email, passwordHash, name: name || null, timezone });
-  if (!created.ok) {
-    return created.taken
-      ? fail(409, 'An account with this email already exists. Try signing in.')
-      : fail(500, 'Could not create the account. Please try again.');
+  let id = crypto.randomUUID();
+  if (claimId) {
+    const c = await claimGuest(env, claimId, { email, passwordHash, name: name || null, timezone });
+    if (c.ok) id = claimId;
+    else if (c.reason === 'taken') return fail(409, 'An account with this email already exists. Try signing in.');
+  }
+  if (id !== claimId) {
+    const created = await createUser(env, { id, email, passwordHash, name: name || null, timezone });
+    if (!created.ok) {
+      return created.taken
+        ? fail(409, 'An account with this email already exists. Try signing in.')
+        : fail(500, 'Could not create the account. Please try again.');
+    }
   }
 
   await recordAgeConfirmed(env, id);

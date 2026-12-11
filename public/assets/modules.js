@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var off = [], betaOnly = [], NAMES = {};
+  var off = [], betaOnly = [], guestOnly = [], NAMES = {};
   var BADGE = 'rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/55';
 
   function style() {
@@ -23,7 +23,9 @@
     ov.className = 'mod-ov';
     ov.innerHTML = '<div class="mod-box" role="dialog" aria-modal="true" aria-labelledby="modT" aria-describedby="modD"><div class="mod-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h2 id="modT"></h2><p id="modD">Please check back later.</p><button type="button">Got it</button></div>';
     var inBeta = betaOnly.indexOf(id) >= 0;   // switched off only for Beta accounts (admin → Beta)
-    ov.querySelector('#modT').textContent = name + (inBeta ? ' is not included in the Beta plan' : ' is not available right now');
+    var inGuest = guestOnly.indexOf(id) >= 0;   // locked for guest accounts (admin → Guests)
+    ov.querySelector('#modT').textContent = name + (inGuest ? ' needs a full account' : inBeta ? ' is not included in the Beta plan' : ' is not available right now');
+    if (inGuest) ov.querySelector('#modD').textContent = 'Guests can create and schedule posts. Create a free account (the button at the top of the dashboard) and everything you made stays.';
     if (inBeta) ov.querySelector('#modD').textContent = 'It is not part of the free Beta plan. It may open later.';
     function close() {
       document.removeEventListener('keydown', key, true);
@@ -98,6 +100,7 @@
     if (!j || !j.ok) return;
     off = j.off || [];
     betaOnly = j.beta || [];
+    guestOnly = j.guest || [];
     apply();
     guardHash();
     var page = document.body.getAttribute('data-module-page');

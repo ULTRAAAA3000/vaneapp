@@ -216,6 +216,16 @@
     el.hidden = false;
   }
 
+  // ───────────────────────── Guest ─────────────────────────
+  function renderGuestBanner() {
+    var g = S.guest, el = $('guestBanner');
+    if (!g || !el) return;
+    $('guestText').textContent = g.lapsed
+      ? 'Your guest time is over. Create an account (free) to keep your channels and posts; guest data is deleted two weeks after it ends.'
+      : 'You are trying Vane as a guest' + (g.daysLeft ? ': ' + g.daysLeft + (g.daysLeft === 1 ? ' day' : ' days') + ' left, ' : ', ') + 'with 5 posts and 2 channels. Create an account (free) to keep everything you make and unlock the rest.';
+    el.hidden = false;
+  }
+
   // ───────────────────────── boot ─────────────────────────
   async function boot() {
     var me = await Vane.api('GET', '/api/auth/me'); // 401 → /login
@@ -240,6 +250,8 @@
     S.earlyBird = me.data.earlyBird || 0;   // a Beta tester's lifetime discount at checkout, in percent (0 = none)
     if (S.beta) S.beta.locked.forEach(function (key) { var k = key.indexOf('network:') === 0 ? key.slice(8) : ''; if (NET[k]) { NET[k].ready = false; NET[k].paused = true; NET[k].beta = true; } });
     renderBetaBanner();
+    S.guest = me.data.guest || null;   // a guest account: the banner with the days left and a way to make it a real one
+    renderGuestBanner();
 
     var display = S.user.name || S.user.email.split('@')[0];
     $('userEmail').textContent = S.user.email;

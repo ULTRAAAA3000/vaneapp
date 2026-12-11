@@ -13,7 +13,10 @@
   var product = 'post';   // 'post' | 'studio': where the visitor is signing in to
 
   // Already signed in? Skip the form.
-  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) { if (r.ok) Vane.go(Vane.home()); });
+  Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) {
+    // a guest who asks for the sign-up form stays on it: they are making the account that keeps what they made
+    if (r.ok && !(r.data.guest && new URLSearchParams(location.search).get('mode') === 'register')) Vane.go(Vane.home());
+  });
 
   // ── which product: Vane Post or Vane Studio (one account, two dashboards)
   // On post. / studio. the host already decides, and the switch takes you to the other host's sign-in page.

@@ -9,6 +9,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
+import { guestIdOf, notAGuestFeature } from '../lib/guest';
 import { earlyBirdPercent } from '../lib/beta';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, EMAIL_RE } from '../lib/http';
 import { addonAllowed, creatorAllowed, freeOrPro, billingEnabled, billingMethods, getPlan, previewActive, publicInBeta, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
@@ -27,6 +28,7 @@ const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.rep
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
+  if (await guestIdOf(env, request)) return notAGuestFeature('Buying a plan');   // a guest has no real address to send a receipt to: make the account first
   if (await publicInBeta(env)) return failCode(409, 'public_in_beta', 'Public in Beta: payments are not open yet.');   // admin → Beta
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;

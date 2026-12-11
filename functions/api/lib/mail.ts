@@ -33,6 +33,7 @@ export interface Mail { to: string; subject: string; text: string; html: string;
 
 /** true = Resend accepted the message. Never throws, and never logs the address or the code. */
 export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
+  if (/@guest\.vaneapp\.dev$/i.test(mail.to)) return true;   // a guest account has no mailbox (lib/guest.ts): nothing to send, nothing failed
   try {
     let { text, html } = mail;
     let headers: Record<string, string> | undefined;

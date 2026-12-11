@@ -289,7 +289,7 @@
       if (!r.ok) { box.innerHTML = errorBox(r.error); return; }
       var d = r.data, pages = Math.max(1, Math.ceil(d.total / d.pageSize));
       box.innerHTML = table([
-        { h: 'User', r: function (u) { return '<div class="font-medium">' + esc(u.email) + '</div><div class="text-xs text-white/40">' + esc(u.name || '—') + '</div>'; } },
+        { h: 'User', r: function (u) { return '<div class="font-medium">' + esc(u.email) + (/@guest\.vaneapp\.dev$/i.test(u.email) ? ' ' + tag('Guest', 'info') : '') + '</div><div class="text-xs text-white/40">' + esc(u.name || '—') + '</div>'; } },
         { h: 'Signed up with', r: function (u) { return signupTag(u.signup_method); } },
         { h: 'Plan', r: function (u) { return tag(u.plan, u.plan_id === 'free' ? '' : 'info'); } },
         { h: 'Channels', cls: 'text-right', r: function (u) { return num(u.channels); } },

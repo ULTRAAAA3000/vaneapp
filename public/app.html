@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=3dbcfbea8d" />
-  <link rel="stylesheet" href="/assets/app.css?v=c29895559e" />
+  <link rel="stylesheet" href="/assets/app.css?v=52da6d742e" />
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708]">
@@ -76,6 +76,10 @@
       <h1 id="greeting" class="mt-2 text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Welcome</h1>
       <p class="mt-2 text-sm text-white/55">Publish everywhere. Schedule anything.</p>
       <!-- the Beta plan: shown only to an account on it, with the days left (dashboard.js, from /api/auth/me → beta) -->
+      <div id="guestBanner" hidden class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-300/20 bg-sky-400/10 px-4 py-3 text-sm leading-relaxed text-sky-100">
+        <span id="guestText" class="min-w-0 flex-1"></span>
+        <a href="/login?mode=register" class="btn btn-white btn-sm shrink-0">Create account</a>
+      </div>
       <p id="betaBanner" hidden class="mt-4 rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-emerald-100"></p>
     </section>
 
@@ -1388,7 +1392,7 @@
   <script src="/assets/media-picker.js?v=4c4df7c965"></script>
   <script src="/assets/insights.js?v=392ca169b9"></script>
   <script src="/assets/heatmap.js?v=bddba8daa0"></script>
-  <script src="/assets/dashboard.js?v=2c515d5d0c"></script>
+  <script src="/assets/dashboard.js?v=65d68569bc"></script>
   <script src="/assets/ai.js?v=2f03b6b718"></script>
   <script src="/assets/lightbox.js?v=d992104045"></script>
   <script src="/assets/library.js?v=e6400e993b"></script>
@@ -1406,7 +1410,7 @@
   <script src="/assets/activity-toast.js?v=c7ce107ab4" defer></script>
   <script src="/assets/feed-card.js?v=07aac18bde" defer></script>
   <script src="/assets/preflight.js?v=bb1897537c"></script>
-  <script src="/assets/modules.js?v=0bdc7f3639"></script>
+  <script src="/assets/modules.js?v=8965340879"></script>
   <script src="/assets/agentlog.js?v=5d3a036e56"></script>
   <script src="/assets/composer-tools.js?v=0c636c4c2b"></script>
   <script src="/assets/track.js?v=a3d04e70d1" data-path="/app" defer></script>
