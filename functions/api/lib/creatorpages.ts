@@ -7,6 +7,7 @@
 import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
 import { retryAfter, bump, clientIp } from './throttle';
+import { noticeOnce } from './creatornotify';
 import { brandView, KIT_CACHE, publicKit, STAGES, type PublicKit, type BrandView } from './creator';
 
 const HEADERS: Record<string, string> = {
@@ -92,15 +93,21 @@ export async function creatorPage(env: Env, request: Request, kind: 'kit' | 'dea
   try {
     if (kind === 'kit') {
       const slug = key.toLowerCase(), hit = KIT_CACHE.get(slug);
-      if (hit && hit.until > Date.now()) return new Response(hit.html, { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
+      if (hit && hit.until > Date.now()) { if (hit.uid) await noticeOnce(env, hit.uid, 'kit', 'Someone opened your media kit.'); return new Response(hit.html, { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } }); }
       const k = await publicKit(env, slug);
       if (!k) { KIT_CACHE.delete(slug); return notFound(); }
       const html = renderKit(k);
       if (KIT_CACHE.size >= 200) KIT_CACHE.clear();
-      KIT_CACHE.set(slug, { html, until: Date.now() + 60_000 });   // a minute: the page is public, the numbers need not be to the second
+      const owner = await env.DB.prepare('SELECT user_id FROM creator_kits WHERE slug = ?1').bind(slug).first<{ user_id: string }>().catch(() => null);
+      if (owner) await noticeOnce(env, owner.user_id, 'kit', 'Someone opened your media kit.');
+      KIT_CACHE.set(slug, { html, uid: owner?.user_id ?? '', until: Date.now() + 60_000 });   // a minute: the page is public, the numbers need not be to the second
       return new Response(html, { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
     }
     const d = await brandView(env, key);
+    if (d) {
+      const row = await env.DB.prepare('SELECT id, user_id, title, brand FROM creator_deals WHERE token = ?1').bind(key).first<{ id: string; user_id: string; title: string; brand: string }>().catch(() => null);
+      if (row) await noticeOnce(env, row.user_id, 'deal:' + row.id, `${row.brand || 'A brand'} opened the report for "${(row.title || 'your deal').slice(0, 60)}".`);
+    }
     return d ? new Response(renderDeal(d), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'no-store' } }) : notFound();
   } catch (err) {
     console.error('creator page failed:', err instanceof Error ? err.message : 'unknown');

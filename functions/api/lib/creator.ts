@@ -50,7 +50,7 @@ export async function loadStats(env: Env, userId: string, days = 90, at = now())
 // ───────────────────────── media kit
 
 /** Rendered public kits for a minute (per server instance); any save or takedown clears it. */
-export const KIT_CACHE = new Map<string, { html: string; until: number }>();
+export const KIT_CACHE = new Map<string, { html: string; until: number; uid?: string }>();
 
 export const RESERVED_SLUGS = ['admin', 'api', 'app', 'kit', 'deal', 'creator', 'new', 'vane', 'login', 'signup', 'settings', 'pricing', 'workspace', 'studio', 'analytics', 'feed'];
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;

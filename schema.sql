@@ -2009,3 +2009,11 @@ INSERT OR IGNORE INTO plans (id, kind, name, tagline, price_cents, features, lim
   ('pro-creator', 'plan', 'Pro + Creator', 'Pro Dashboard and Creator in one payment.', 2099,
    '["Everything in Pro Dashboard: 1,000 posts a month, unlimited channels","Everything in Creator: media kit, deals, weekly coach"]',
    '{"postsPerMonth":1000,"aiCredits":30,"storageMb":100,"overagePostUsd":0.015,"overageAiPostUsd":0.045}', 'Get Pro + Creator', 0, 0, 65);
+
+-- Creator: one notice a day per page (migrations/0043-creator-notice.sql)
+CREATE TABLE IF NOT EXISTS creator_notice (
+  user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  what     TEXT NOT NULL,
+  day      TEXT NOT NULL,
+  PRIMARY KEY (user_id, what, day)
+);

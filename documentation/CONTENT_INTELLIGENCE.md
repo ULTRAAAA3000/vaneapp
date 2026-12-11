@@ -258,3 +258,9 @@ Media Kit, Deals and the Weekly Coach for people who earn from their audience. N
 ### Cowork: live objects
 - While somebody drags or moves a pointer in the view you are in, the beat is 450 ms (otherwise as before) and objects glide (0.45 s linear) instead of jumping. Quick beats skip the content fingerprint (`?lite=1`; it is read on every third one), so the cost stays small; the shield's presence limit is unchanged.
 - Dragging a post card or a task now shows it to the others as "held" with the name. A board is not reloaded under a drag in progress.
+
+### Creator: notices, empty states, add-on rule
+- `migrations/0043-creator-notice.sql` (`npm run db:migrate:creator-notice`, also part of the admin "Install Lab and Creator"): table `creator_notice`. When a brand opens the media kit or a deal report, the owner gets one Telegram message a day per page, only if they linked the Analytics bot (linking is the opt-in; no e-mail is ever sent for this). Best effort: a missing table or Telegram being down never affects the page.
+- Creator Home: a card to connect a channel when none is connected, a note when no post has gone out yet, and a card explaining the Telegram notice.
+- Add-on rule (decided): an add-on bought on its own (Lab, Creator) works for the period that was paid, whatever happens to Pro; the Pro + Lab and Pro + Creator bundles end together. Nothing is switched off early.
+- Live check (Playwright, two users): with a peer dragging a map node, the other screen polls every 450 ms, the node glides and carries "held by <name>".
