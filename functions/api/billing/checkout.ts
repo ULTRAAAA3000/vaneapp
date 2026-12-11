@@ -11,7 +11,7 @@ import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { earlyBirdPercent } from '../lib/beta';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, EMAIL_RE } from '../lib/http';
-import { addonAllowed, billingEnabled, billingMethods, getPlan, previewActive, publicInBeta, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
+import { addonAllowed, creatorAllowed, freeOrPro, billingEnabled, billingMethods, getPlan, previewActive, publicInBeta, ORDER_COLUMNS, orderView, PAY_WINDOW_SECONDS, quote, type Interval, type Method, type OrderRow } from '../lib/billing';
 import { BALANCE_PLAN_ID, parseTopUpCents, topUpPlan } from '../lib/balance';
 import { createInvoice, monobankCcy } from '../lib/monobank';
 import { CSOB_CURRENCIES, initPayment, processUrl, randomOrderNo } from '../lib/csob';
@@ -79,7 +79,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = Math.floor(Date.now() / 1000);
   if (plan.id === 'api-addon' && !(await addonAllowed(env, auth.userId, now))) return fail(409, 'The API add-on goes on top of an active Pro plan. Get Pro first.');
   if (plan.id === 'lab' && !(await addonAllowed(env, auth.userId, now))) return fail(409, 'Pro Lab goes on top of an active Pro plan. Get Pro first, or take Pro + Lab in one payment.');
-  if (plan.id === 'creator' && !(await addonAllowed(env, auth.userId, now))) return fail(409, 'Creator goes on top of an active Pro plan. Get Pro first, or take Pro + Creator in one payment.');
+  if (plan.id === 'creator' && !(await creatorAllowed(env, auth.userId, now))) return fail(409, 'Creator goes on top of an active paid plan. Get Pro first, or take Pro + Creator in one payment.');
+  if ((plan.id === 'pro-creator' || plan.id === 'pro-lab') && !(await freeOrPro(env, auth.userId, now))) return fail(409, 'You already have a plan that is bigger than Pro. Take the add-on on its own instead.');
 
   const key = `checkout:${auth.userId}`;
   const wait = await retryAfter(env, key, 12);

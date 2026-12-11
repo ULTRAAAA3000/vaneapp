@@ -396,6 +396,7 @@
         '<h3 class="mt-7 text-sm font-semibold">Creator <span class="text-xs font-normal text-white/40">(closed: media kit, deals, weekly coach)</span></h3>' +
         '<form id="creatorForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.creator && d.creator.active ? tag('active', 'ok') + ' ' + (d.creator.endsAt ? 'until ' + esc(when(d.creator.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
           field('cDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
+          (d.creatorKit && d.creatorKit.published ? '<p class="col-span-2 text-xs text-white/55">Media kit is public at /kit/' + esc(d.creatorKit.slug) + ' <button class="btn btn-ghost btn-sm ml-2" type="button" id="kitOff">Take it offline</button></p>' : '') +
           '<div class="flex items-end justify-end gap-2">' + (d.creator && d.creator.active ? '<button class="btn btn-danger btn-sm" type="button" id="creatorOff">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="submit">' + (d.creator && d.creator.active ? 'Renew' : 'Switch on') + '</button></div></form>' +
         '<h3 class="mt-7 text-sm font-semibold">AI credits</h3>' +
         '<form id="aiForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-xs text-white/55">' + (d.usage ? 'Plan: ' + (d.usage.ai.limit !== null ? num(d.usage.ai.used) + ' of ' + num(d.usage.ai.limit) + ' used' : num(d.usage.ai.used) + ' used') + ' · extra credits you gave: <b class="text-white">' + num(d.usage.ai.bonus) + '</b>' : '') + '</p>' +
@@ -451,6 +452,7 @@
           if (g.ok) { Vane.toast('ok', enabled ? 'Creator is on.' : 'Creator is off.'); openUser(id); } else Vane.toast('err', g.error);
         });
       }
+      if ($('kitOff')) $('kitOff').addEventListener('click', function () { call('POST', '/api/admin/users', { action: 'creator_kit_off', userId: id }).then(function (g) { if (g.ok) { Vane.toast('ok', 'The media kit is offline.'); openUser(id); } else Vane.toast('err', g.error); }); });
       $('creatorForm').addEventListener('submit', function (e) { e.preventDefault(); creator(true); });
       if ($('creatorOff')) $('creatorOff').addEventListener('click', function () { creator(false); });
       $('labForm').addEventListener('submit', function (e) { e.preventDefault(); lab(true); });

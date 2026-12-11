@@ -94,7 +94,7 @@
           if (e.target.closest && e.target.closest('#dAddItem')) return addItem();
           if (e.target.closest && e.target.closest('#dCopy')) return CR.copy(link());
           if (e.target.closest && e.target.closest('#dNewLink')) { CR.confirm('Make a new link?', 'The old link of the brand stops working.', 'New link').then(function (ok) { if (!ok) return; CR.api('POST', '/api/creator/deals', { action: 'new_link', id: cur.id }).then(function (r) { if (!r.ok) return CR.toast(r.error || 'Could not do that.', true); cur.token = r.data.token; edit2(); }); }); return; }
-          if (e.target.closest && e.target.closest('#dShare')) { grab(); cur.share = !cur.share; paintDrawer(); return; }
+          if (e.target.closest && e.target.closest('#dShare')) { grab(); var want = !cur.share; CR.api('PATCH', '/api/creator/deals', { id: cur.id, share: want }).then(function (r) { if (!r.ok) return CR.toast(r.error || 'Could not change that.', true); cur.share = want; var l = deals.filter(function (x) { return x.id === cur.id; })[0]; if (l) l.share = want; paintDrawer(); }); return; }
           if (e.target.closest && e.target.closest('#dDel')) { CR.confirm('Delete this deal?', 'The deal, its deliverables and the brand page are removed for good.', 'Delete').then(function (ok) { if (!ok) return; CR.api('DELETE', '/api/creator/deals?id=' + cur.id).then(function (r) { if (!r.ok) return CR.toast(r.error || 'Could not delete.', true); CR.close(); route(); }); }); }
         });
         form.addEventListener('input', function (e) { var t = e.target; if (t.hasAttribute('data-t')) cur.deliverables[+t.getAttribute('data-t')].text = t.value; });

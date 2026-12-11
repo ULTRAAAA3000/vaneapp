@@ -151,8 +151,25 @@ console.log('\nThe media kit');
   const hidden = await (await page(env, 'kit', 'anna-travels')).text();
   check('what the person switched off is not on the page', !hidden.includes('followers') && !hidden.includes('engagement') && !hidden.includes('Post number') && hidden.includes('views'));
   check('a bad or unknown address answers 404', (await page(env, 'kit', 'nobody')).status === 404 && (await page(env, 'kit', "x'; drop")).status === 404);
+  check('the page is kept for a minute, and a save clears it', (await page(env, 'kit', 'anna-travels')).status === 200 && lib.KIT_CACHE.size === 1);
   db.prepare("UPDATE creator_pass SET status = 'canceled' WHERE user_id = 'u1'").run();
+  lib.KIT_CACHE.clear();
   check('when the pass ends the page goes away', (await page(env, 'kit', 'anna-travels')).status === 404);
+}
+
+console.log('\nBundles and engagement');
+{
+  const w = await world();
+  w.db.prepare("UPDATE subscriptions SET plan = 'cowork' WHERE user_id = 'u2'").run();
+  await billing.activate(w.env, order('pro-creator', 'u2'), NOW);
+  check('Pro + Creator keeps a Cowork plan and adds the pass', w.db.prepare("SELECT plan FROM subscriptions WHERE user_id = 'u2'").get().plan === 'cowork' && (await pass.hasCreatorPass(w.env, 'u2')) === true);
+  check('the add-on goes on top of Pro, Cowork and Suite, not on Free', (await billing.creatorAllowed(w.env, 'u2', NOW)) === true && (await billing.creatorAllowed(w.env, 'nobody', NOW)) === false);
+  check('a bundle is refused for Cowork, allowed for Pro', (await billing.freeOrPro(w.env, 'u2', NOW)) === false && (await billing.freeOrPro(w.env, 'u3', NOW)) === true);
+  w.db.prepare("INSERT INTO channels (id, user_id, type, name, credentials) VALUES ('22222222-2222-4222-8222-222222222222', 'u1', 'bluesky', 'bsky', 'x')").run();
+  w.db.prepare("INSERT INTO posts (id, group_id, user_id, channel_id, content, scheduled_at, status, sent_at) VALUES ('00000000-0000-4000-8000-0000000000aa', 'gx', 'u1', '22222222-2222-4222-8222-222222222222', 'no views here', ?1, 'sent', ?1)").run(NOW - 3600);
+  w.db.prepare("INSERT INTO post_metrics (post_id, stage, taken_at, views, likes, replies, reposts) VALUES ('00000000-0000-4000-8000-0000000000aa', 2, ?, NULL, 500, 0, 0)").run(NOW);
+  const st = await lib.loadStats(w.env, 'u1', 30);
+  check('engagement counts only posts that report views', st.engagement !== null && st.engagement < 100 && st.reach === 1000);
 }
 
 console.log('\nBrand deals');

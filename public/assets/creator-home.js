@@ -10,7 +10,7 @@
       ['Set up your media kit', !!kit, '#/kit', 'Set up'],
       ['Publish it and share the link', !!(kit && kit.published), '#/kit', 'Publish'],
       ['Add your first brand deal', dl.total > 0, '#/deals', 'Add deal'],
-      ['Plan your week', false, '#/coach', 'Plan']
+      ['Plan your week', !!S.planned, '#/coach', 'Plan']
     ];
     var done = steps.filter(function (x) { return x[1]; }).length;
     var url = kit && kit.published ? CR.origin + '/kit/' + kit.slug : '';

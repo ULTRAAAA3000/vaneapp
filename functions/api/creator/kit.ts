@@ -21,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     env.DB.prepare('SELECT email, name FROM users WHERE id = ?1').bind(g.userId).first<{ email: string; name: string | null }>(),
   ]);
   const suggest = (user?.name || user?.email.split('@')[0] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
-  const year = kit ? await loadStats(env, g.userId, 365) : stats;
+  const year = await loadStats(env, g.userId, 365);
   return json({ ok: true, kit, stats: { followers: stats.followers, reach: stats.reach, engagement: stats.engagement, posts: stats.posts, channels: stats.channels }, candidates: year.top, suggest, name: user?.name ?? '' }, 200, NO_STORE);
 };
 

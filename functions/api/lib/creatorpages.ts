@@ -7,7 +7,7 @@
 import type { Env } from '../../../types';
 import { ROOT_DOMAIN } from './hosts';
 import { retryAfter, bump, clientIp } from './throttle';
-import { brandView, publicKit, STAGES, type PublicKit, type BrandView } from './creator';
+import { brandView, KIT_CACHE, publicKit, STAGES, type PublicKit, type BrandView } from './creator';
 
 const HEADERS: Record<string, string> = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -87,12 +87,18 @@ const notFound = (): Response => new Response('<!DOCTYPE html><meta charset="utf
 /** /kit/<slug> and /deal/<token>: a guess is throttled per address (a hundred a minute is plenty for people and bots alike). */
 export async function creatorPage(env: Env, request: Request, kind: 'kit' | 'deal', key: string): Promise<Response> {
   const bucket = `creatorpage:${clientIp(request)}`;
-  if ((await retryAfter(env, bucket, 100).catch(() => 0)) > 0) return new Response('Too many requests', { status: 429, headers: { 'Retry-After': '60' } });
+  if ((await retryAfter(env, bucket, 100).catch(() => 0)) > 0) return new Response('Too many requests', { status: 429, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' } });
   await bump(env, bucket, 60).catch(() => undefined);
   try {
     if (kind === 'kit') {
-      const k = await publicKit(env, key.toLowerCase());
-      return k ? new Response(renderKit(k), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } }) : notFound();
+      const slug = key.toLowerCase(), hit = KIT_CACHE.get(slug);
+      if (hit && hit.until > Date.now()) return new Response(hit.html, { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
+      const k = await publicKit(env, slug);
+      if (!k) { KIT_CACHE.delete(slug); return notFound(); }
+      const html = renderKit(k);
+      if (KIT_CACHE.size >= 200) KIT_CACHE.clear();
+      KIT_CACHE.set(slug, { html, until: Date.now() + 60_000 });   // a minute: the page is public, the numbers need not be to the second
+      return new Response(html, { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
     }
     const d = await brandView(env, key);
     return d ? new Response(renderDeal(d), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'no-store' } }) : notFound();

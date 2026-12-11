@@ -30,8 +30,10 @@ export async function loadStats(env: Env, userId: string, days = 90, at = now())
   let fol: Awaited<ReturnType<typeof followerSummary>> = [];
   try { rows = await listPostResults(env, userId, since, 400); } catch { rows = []; }
   try { fol = await followerSummary(env, userId, sinceDay); } catch { fol = []; }
-  const reach = rows.reduce((a, r) => a + (r.views ?? 0), 0);
-  const reactions = rows.reduce((a, r) => a + reactionsOf(r), 0);
+  // engagement = reactions per view, so only posts that report views count in it (Bluesky and others give none)
+  const seen = rows.filter((r) => r.views !== null);
+  const reach = seen.reduce((a, r) => a + (r.views ?? 0), 0);
+  const reactions = seen.reduce((a, r) => a + reactionsOf(r), 0);
   const top = rows
     .map((r) => ({ id: r.id, text: r.content, network: r.type, sentAt: r.sent_at, views: r.views ?? 0, reactions: reactionsOf(r) }))
     .sort((a, b) => b.reactions - a.reactions || b.views - a.views)
@@ -46,6 +48,9 @@ export async function loadStats(env: Env, userId: string, days = 90, at = now())
 }
 
 // ───────────────────────── media kit
+
+/** Rendered public kits for a minute (per server instance); any save or takedown clears it. */
+export const KIT_CACHE = new Map<string, { html: string; until: number }>();
 
 export const RESERVED_SLUGS = ['admin', 'api', 'app', 'kit', 'deal', 'creator', 'new', 'vane', 'login', 'signup', 'settings', 'pricing', 'workspace', 'studio', 'analytics', 'feed'];
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -94,9 +99,13 @@ export async function saveKit(env: Env, userId: string, b: Record<string, unknow
   const sh = typeof b.show === 'object' && b.show !== null ? (b.show as Record<string, unknown>) : {};
   const show: Show = { followers: sh.followers !== false, reach: sh.reach !== false, engagement: sh.engagement !== false, posts: sh.posts === true, top: sh.top !== false };
   // highlights: only the person's own sent posts, at most 6
-  const wanted = Array.isArray(b.topPosts) ? b.topPosts.filter((x): x is string => typeof x === 'string').slice(0, 6) : [];
-  const own = new Set((await loadStats(env, userId, 365)).top.map((t) => t.id));
-  const topPosts = wanted.filter((id) => own.has(id));
+  const wanted = Array.isArray(b.topPosts) ? b.topPosts.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 6) : [];
+  let topPosts: string[] = [];
+  if (wanted.length) {
+    const { results } = await env.DB.prepare(`SELECT id FROM posts WHERE user_id = ?1 AND status = 'sent' AND id IN (${wanted.map((_, i) => `?${i + 2}`).join(',')})`).bind(userId, ...wanted).all<{ id: string }>();
+    const own = new Set(results.map((r) => r.id));
+    topPosts = wanted.filter((id) => own.has(id));
+  }
   const published = b.published === true;
   if (published && !title) return { ok: false, status: 400, error: 'Add a name or title before you publish the page.' };
   try {
@@ -112,6 +121,7 @@ export async function saveKit(env: Env, userId: string, b: Record<string, unknow
     if (/unique/i.test(err instanceof Error ? err.message : '')) return { ok: false, status: 409, error: 'This address is taken. Choose another one.' };
     throw err;
   }
+  KIT_CACHE.clear();
   return { ok: true, value: (await getKit(env, userId))! };
 }
 
@@ -128,14 +138,20 @@ export async function publicKit(env: Env, slug: string): Promise<PublicKit | nul
   const pass = await env.DB.prepare('SELECT status, current_period_end FROM creator_pass WHERE user_id = ?1').bind(row.user_id).first<{ status: string; current_period_end: number | null }>().catch(() => null);
   if (!pass || pass.status !== 'active' || (pass.current_period_end !== null && pass.current_period_end <= now())) return null;
   const kit = toKit(row);
-  const s = await loadStats(env, row.user_id, 90);
+  const s = kit.show.followers || kit.show.reach || kit.show.engagement || kit.show.posts ? await loadStats(env, row.user_id, 90) : null;
   const stats: PublicKit['stats'] = {};
-  if (kit.show.followers) { stats.followers = s.followers; stats.channels = s.channels; }
-  if (kit.show.reach) stats.reach = s.reach;
-  if (kit.show.engagement) stats.engagement = s.engagement;
-  if (kit.show.posts) stats.posts = s.posts;
-  const all = kit.show.top ? (await loadStats(env, row.user_id, 365)).top : [];
-  const top = kit.topPosts.map((id) => all.find((t) => t.id === id)).filter((x): x is Stats['top'][number] => Boolean(x));
+  if (s) {
+    if (kit.show.followers) { stats.followers = s.followers; stats.channels = s.channels; }
+    if (kit.show.reach) stats.reach = s.reach;
+    if (kit.show.engagement) stats.engagement = s.engagement;
+    if (kit.show.posts) stats.posts = s.posts;
+  }
+  let top: Stats['top'] = [];
+  if (kit.show.top && kit.topPosts.length) {
+    const rows = await listPostResults(env, row.user_id, 0, 1000).catch(() => []);
+    top = kit.topPosts.map((id) => rows.find((r) => r.id === id)).filter((r): r is (typeof rows)[number] => Boolean(r))
+      .map((r) => ({ id: r.id, text: r.content, network: r.type, sentAt: r.sent_at, views: r.views ?? 0, reactions: reactionsOf(r) }));
+  }
   return { kit: { ...kit, email: kit.email }, stats, top, days: 90 };
 }
 

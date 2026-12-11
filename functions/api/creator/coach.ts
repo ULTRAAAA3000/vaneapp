@@ -98,7 +98,10 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   headers.set('content-type', 'application/json');
   const res = await aiPost({ ...ctx, request: new Request(request.url, { method: 'POST', headers, body: JSON.stringify({ tool: 'plan', text: topic, networks }) }) as typeof ctx.request });
   const out = (await res.json().catch(() => null)) as { ok?: boolean; items?: { day: number; text: string }[]; ai?: unknown; error?: string; code?: string } | null;
-  if (!res.ok || !out || !Array.isArray(out.items)) return json(out ?? { ok: false, error: 'The AI did not answer. Try again.' }, res.ok ? 502 : res.status);
+  if (!res.ok || !out || !Array.isArray(out.items)) {
+    const wait = res.headers.get('retry-after');
+    return json(out ?? { ok: false, error: 'The AI did not answer. Try again.' }, res.ok ? 502 : res.status, wait ? { 'Retry-After': wait } : {});
+  }
   const plan: Plan = { week, focus, items: out.items.filter((x) => Number.isInteger(x.day) && x.day >= 0 && x.day < 7 && typeof x.text === 'string').map((x) => ({ day: x.day, text: x.text, hour })), createdAt: at };
   await env.DB
     .prepare('INSERT INTO creator_weeks (user_id, week_start, plan, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, week_start) DO UPDATE SET plan = excluded.plan, created_at = excluded.created_at')

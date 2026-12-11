@@ -8,7 +8,7 @@
   var esc = CR.esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); };
   CR.api = function (m, p, b) { return Vane.api(m, p, b, { noRedirect: true }); };
   CR.toast = function (t, bad) { if (window.Vane && Vane.toast) Vane.toast(bad ? 'err' : 'ok', t); };
-  CR.origin = location.origin;
+  CR.origin = /(^|\.)vaneapp\.dev$/i.test(location.hostname) ? 'https://vaneapp.dev' : location.origin;   // the public pages live on the main site
 
   var P = {
     home: 'M3 11l9-8 9 8M5 10v10h14V10', kit: 'M4 4h16v16H4zM12 9a2 2 0 100 .01M8 17c.6-2 2-3 4-3s3.4 1 4 3', deals: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
@@ -103,7 +103,7 @@
     return CR.api('GET', '/api/creator').then(function (r) {
       if (!r.ok) return r;
       var S = CR.S, d = r.data;
-      S.stats = d.stats; S.kit = d.kit; S.deals = d.deals; S.due = d.due || []; S.channels = d.channels || []; S.pass = d.pass; S.ready = true;
+      S.stats = d.stats; S.kit = d.kit; S.deals = d.deals; S.due = d.due || []; S.channels = d.channels || []; S.pass = d.pass; S.name = d.name; S.planned = d.planned === true; S.ready = true;
       return r;
     });
   };

@@ -244,3 +244,9 @@ Media Kit, Deals and the Weekly Coach for people who earn from their audience. N
 - **Deals:** `creator_deals`: seven stages, value (money of different currencies is never added together), due date, deliverables (each can point to a post), notes and contact that only the owner sees. The status page for a brand `/deal/<token>` (48 hex characters, off until shared, a new link kills the old one) shows the stage, the deliverables and the results of linked posts that are done: never the value, notes or contact.
 - **Weekly Coach:** last 7 days against the 7 before, best hours, what worked, quiet channels, deliverables due. "Plan my week" calls the existing AI tool `plan` (so it costs one AI credit of the person's own account and passes the AI's errors on) and keeps the plan of the week in `creator_weeks` (the last 8 weeks). Each idea can be copied, saved as a draft or scheduled through the normal post API.
 - **Tests:** `scripts/creator-unit.mjs`.
+
+### Creator: review fixes
+- Pro + Creator / Pro + Lab never replace a Cowork or Suite plan (checkout refuses it, `activate` keeps the plan); the Creator add-on goes on Pro, Cowork and Suite.
+- Engagement counts only posts that report views. Highlights are checked against the person's own sent posts, not a top-12. The public kit is cached for a minute (a save clears it) and loads only the numbers switched on.
+- Weekly Coach never pushes out an old draft (it says when the 5 drafts are full) and passes the AI's Retry-After on. Brand link works at once (sharing saves immediately). `/creator` lives on vaneapp.dev only.
+- Admin: Revoke ends a Lab/Creator pass that came with the plan (hand-given ones stay); "Take it offline" for a public media kit.

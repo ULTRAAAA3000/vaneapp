@@ -74,7 +74,11 @@
       if (b.hasAttribute('data-draft')) {
         var t = textOf(b.getAttribute('data-draft')).trim(); if (!t) return;
         b.disabled = true;
-        CR.api('POST', '/api/drafts', { content: t, channelIds: CR.S.channels.map(function (c) { return c.id; }).slice(0, 3) }).then(function (r) { b.disabled = false; CR.toast(r.ok ? 'Saved to your drafts in Vane Post.' : (r.error || 'Could not save the draft.'), !r.ok); });
+        // Vane Post keeps a few drafts and drops the oldest when a new one comes: never do that behind the person's back
+        CR.api('GET', '/api/drafts').then(function (l) {
+          if (l.ok && l.data.items.length >= l.data.max) { b.disabled = false; return CR.toast('Your drafts in Vane Post are full (' + l.data.max + '). Schedule or delete one first, or copy this idea.', true); }
+          return CR.api('POST', '/api/drafts', { content: t, channelIds: CR.S.channels.map(function (c) { return c.id; }).slice(0, 3) }).then(function (r) { b.disabled = false; CR.toast(r.ok ? 'Saved to your drafts in Vane Post.' : (r.error || 'Could not save the draft.'), !r.ok); });
+        });
       }
       if (b.hasAttribute('data-sched')) schedule(item(b), b);
     });

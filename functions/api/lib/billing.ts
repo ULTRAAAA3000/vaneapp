@@ -168,7 +168,9 @@ export async function activate(env: Env, o: OrderRow, now: number): Promise<void
   }
   const credit = o.plan_id === 'cowork' ? await upgradeCredit(env, o, now) : null;   // read BEFORE the old plan is replaced
   const before = await env.DB.prepare('SELECT plan FROM subscriptions WHERE user_id = ?1').bind(o.user_id).first<{ plan: string }>();
-  await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : o.plan_id === 'pro-lab' || o.plan_id === 'pro-creator' ? 'pro' : o.plan_id, now);   // 'pro-lab' is Pro plus the Lab pass in one payment
+  // 'pro-lab' / 'pro-creator' are Pro plus a pass in one payment; somebody on Cowork or Suite keeps that plan (checkout refuses it, this is the second lock)
+  const bundle = o.plan_id === 'pro-lab' || o.plan_id === 'pro-creator';
+  if (!(bundle && (before?.plan === 'cowork' || before?.plan === 'suite'))) await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : bundle ? 'pro' : o.plan_id, now);
   await retirePaypal(env, o, before?.plan ?? null);
   if (credit) {
     await env.DB.prepare('UPDATE subscriptions SET current_period_end = current_period_end + ?2 WHERE user_id = ?1').bind(o.user_id, credit.days * 86400).run();
@@ -225,6 +227,19 @@ export async function upgradeCredit(env: Env, o: OrderRow, now: number): Promise
 }
 
 /** The API add-on only makes sense on top of an active Pro plan. */
+/** No active Cowork or Suite: a Pro + pass bundle would replace it with Pro. */
+export async function freeOrPro(env: Env, userId: string, now: number): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(userId).first<Row>();
+  const live = !!row && row.status === 'active' && (row.current_period_end === null || row.current_period_end > now);
+  return !(live && (row?.plan === 'cowork' || row?.plan === 'suite'));
+}
+
+/** Creator also goes on top of Cowork and Suite (an active paid plan that is not Free). */
+export async function creatorAllowed(env: Env, userId: string, now: number): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(userId).first<Row>();
+  return !!row && ['pro', 'cowork', 'suite'].includes(row.plan ?? '') && row.status === 'active' && (row.current_period_end === null || row.current_period_end > now);
+}
+
 export async function addonAllowed(env: Env, userId: string, now: number): Promise<boolean> {
   const row = await env.DB.prepare('SELECT plan, status, current_period_end FROM subscriptions WHERE user_id = ?1').bind(userId).first<Row>();
   return !!row && row.plan === 'pro' && row.status === 'active' && (row.current_period_end === null || row.current_period_end > now);

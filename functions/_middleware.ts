@@ -73,6 +73,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
   if (!page) return next();
   // A profile page lives on the main site only. Opened on a product host (a relative link from the dashboard, a pasted address) it would
   // fall through to the landing page, so it goes to the main site instead; the module switch and the 404s are decided there.
+  if (site !== 'apex' && path === '/creator') return Response.redirect(`https://${ROOT_DOMAIN}/creator${url.search}`, 302);   // Creator lives on the main site only
   if (site !== 'apex' && path.length > 1 && path.charCodeAt(1) === 64) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 302);   // charCodeAt(1) === 64: '@'
   if (site !== 'feed' && (TAG_PAGE.test(path) || AUTHOR_PAGE.test(path))) return Response.redirect(productUrl('feed', path), 308);
   if (site === 'post') {

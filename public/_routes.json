@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/", "/app", "/studio", "/analytics", "/feed", "/tag/*", "/author/*", "/admin", "/admin.html", "/admin-hash", "/admin-hash.html", "/api/*", "/p/*", "/@*", "/kit/*", "/deal/*", "/sitemap-profiles.xml", "/.well-known/*"],
+  "include": ["/", "/app", "/studio", "/analytics", "/feed", "/tag/*", "/author/*", "/admin", "/admin.html", "/admin-hash", "/admin-hash.html", "/api/*", "/p/*", "/@*", "/creator", "/kit/*", "/deal/*", "/sitemap-profiles.xml", "/.well-known/*"],
   "exclude": []
 }
