@@ -108,6 +108,27 @@ check('nothing for another account', (await n.takeRequest(env, 'u2')) === null);
 await n.takeRequest(env, 'u1'); await n.takeRequest(env, 'u1');
 check('when all are taken there is none', (await n.takeRequest(env, 'u1')) === null);
 
+console.log('\nChosen hours');
+check('the default hours are 8, 13, 19', JSON.stringify((await n.getNotifier(env, 'u1')).hours) === '[8,13,19]');
+check('typed hours are cleaned', JSON.stringify(n.cleanHours('14, 9 20 9').hours) === '[9,14,20]' && JSON.stringify(n.cleanHours('9:00 15:00').hours) === '[9,15]');
+check('bad hours are refused', n.cleanHours('25').ok === false && n.cleanHours('3').ok === false && n.cleanHours('').ok === false && n.cleanHours('7 8 9 10 11 12 13 14 15').ok === false);
+calls = [];
+await say(555, '/times 10 16');
+check('/times sets the hours', JSON.stringify((await n.getNotifier(env, 'u1')).hours) === '[10,16]' && calls.some((c) => /10:41, 16:41/.test(c.body.text)));
+calls = [];
+await say(555, '/times');
+check('/times alone shows them', calls.some((c) => /10:41, 16:41/.test(c.body.text) && /Europe\/Kyiv/.test(c.body.text)));
+check('PATCH-style save works', (await n.setHours(env, 'u1', [9, 14, 20])) === true && (await n.setHours(env, 'u2', [9])) === false);
+const at = (iso) => new Date(iso);   // Kyiv is UTC+2 in December
+check('an hour that is not chosen is not due', (await n.takeScheduledRun(env, 'u1', at('2026-12-11T10:41:00Z'))) === null);   // 12:41 Kyiv
+const first = await n.takeScheduledRun(env, 'u1', at('2026-12-11T07:41:00Z'));   // 09:41 Kyiv
+check('a chosen hour is due once, as run 1 of 3', first && first.index === 1 && first.total === 3);
+check('the same hour does not run twice', (await n.takeScheduledRun(env, 'u1', at('2026-12-11T07:50:00Z'))) === null);
+const last = await n.takeScheduledRun(env, 'u1', at('2026-12-11T18:41:00Z'));   // 20:41 Kyiv
+check('the last hour is run 3 of 3', last && last.index === 3);
+check('the next day runs again', (await n.takeScheduledRun(env, 'u1', at('2026-12-12T07:41:00Z'))) !== null);
+check('another account has nothing due', (await n.takeScheduledRun(env, 'u2', at('2026-12-11T07:41:00Z'))) === null);
+
 console.log('\nDisconnecting');
 check('removing it leaves nothing to send to', (await n.removeNotifier(env, 'u1')) && (await n.notify(env, 'u1', 'hi')) === 'not_set' && (await n.getNotifier(env, 'u1')) === null);
 check('a database without the table does not break the page', (await n.getNotifier({ DB: { prepare: () => { throw new Error('no such table'); } } }, 'u1')) === null);

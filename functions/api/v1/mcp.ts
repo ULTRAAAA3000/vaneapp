@@ -18,7 +18,7 @@
  * directly (the public API has no such routes); a test key keeps its promise there too: editing a scheduled post is only checked, never
  * done. Drafts and snippets are private notes that publish nothing, so they work with a test key as well.
  */
-import { getNotifier, notify, takeRequest } from '../lib/notifier';
+import { getNotifier, notify, takeRequest, takeScheduledRun } from '../lib/notifier';
 import { forcedKeyOf, forceKeyId, requireApiKey, type ApiKeyContext } from '../lib/apikeys';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -289,7 +289,7 @@ const NOTIFY_TOOL = {
 const NEXT_REQUEST_TOOL = {
   name: 'vane_next_request',
   title: 'Next request from my Telegram bot',
-  description: 'Returns the oldest "run now" request the user sent from their own Telegram bot (/run, with an optional focus) and marks it taken, or says there is none. Call it at the start of every scheduled run: a request means do a full run now, with the focus if one was given.',
+  description: 'Returns the oldest "run now" request the user sent from their own Telegram bot (/run, with an optional focus) and marks it taken, or, if none, whether one of the owner chosen hours for automatic runs has come. Call it at the start of every firing: it answers RUN NOW (a request: do a full run, with the focus if one was given), SCHEDULED RUN (an hour the owner chose has come: it says which run of the day this is), or nothing due (end quietly).',
   annotations: { title: 'Next request from my Telegram bot', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 } as const;
@@ -975,8 +975,10 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         const who = authOf(request);
         if (!who) return finish('vane_next_request', text('Not signed in.', true));
         const got = await takeRequest(env, who.userId);
-        note(request, '', true, got ? 'run-now request taken' : 'no request');
-        return finish('vane_next_request', text(got ? `RUN NOW requested by the owner from Telegram.${got.text ? ` Focus: ${got.text}` : ' No special focus.'}${got.waitingMore ? ` (${got.waitingMore} more waiting.)` : ''}` : 'No request waiting.'));
+        const due = got ? null : await takeScheduledRun(env, who.userId);
+        note(request, '', true, got ? 'run-now request taken' : due ? 'scheduled run due' : 'nothing due');
+        if (due) return finish('vane_next_request', text(`SCHEDULED RUN due now: run ${due.index} of ${due.total} today (the owner's chosen hours). ${due.index === 1 ? 'First run of the day: do the full run, STEPS 1-5.' : due.index === due.total ? 'Last run of the day: do STEPS 1, 4, 5 and fix tomorrow\'s queue.' : 'Middle run: do STEPS 4 and 5, plus step 3 only if fewer than 2 posts are scheduled for today and tomorrow.'}${due.total === 1 ? ' (Only one run a day: do the full run.)' : ''}`));
+        return finish('vane_next_request', text(got ? `RUN NOW requested by the owner from Telegram.${got.text ? ` Focus: ${got.text}` : ' No special focus.'}${got.waitingMore ? ` (${got.waitingMore} more waiting.)` : ''}` : 'Nothing due: no request and no scheduled hour now. End quietly.'));
       }
       if (typeof p.name === 'string' && PRO_TOOL_NAMES.has(p.name)) {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish(p.name, text(PAID_ONLY, true)); }

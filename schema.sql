@@ -2048,7 +2048,10 @@ CREATE TABLE IF NOT EXISTS notifier_bots (
   day         TEXT    NOT NULL DEFAULT '',
   sent        INTEGER NOT NULL DEFAULT 0,
   created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
-  hook_secret TEXT    NOT NULL DEFAULT ''
+  hook_secret TEXT    NOT NULL DEFAULT '',
+  run_hours   TEXT    NOT NULL DEFAULT '8,13,19',   -- migrations/0048-agent-schedule.sql
+  run_tz      TEXT    NOT NULL DEFAULT 'Europe/Kyiv',
+  last_slot   TEXT    NOT NULL DEFAULT ''
 );
 -- "Run now" requests sent from that bot (migrations/0047-agent-requests.sql)
 CREATE TABLE IF NOT EXISTS agent_requests (

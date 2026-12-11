@@ -12,16 +12,69 @@ export const DAILY_CAP = 60;
 export const MAX_TEXT = 3800;
 const API = 'https://api.telegram.org/bot';
 
-export interface NotifierInfo { botName: string; sentToday: number; createdAt: number }
+export interface NotifierInfo { botName: string; sentToday: number; createdAt: number; hours: number[]; tz: string }
 interface Row { token_enc: string; chat_id: string; bot_name: string; day: string; sent: number; created_at: number }
+
+export const DEFAULT_HOURS = [8, 13, 19];
+export const DEFAULT_TZ = 'Europe/Kyiv';
+export const MIN_HOUR = 7;   // the assistant checks every hour from 07:41 to 23:41 (the scheduled task's cron)
+export const MAX_HOUR = 23;
+export const MAX_RUNS = 8;
+
+/** "8,13,19" → [8, 13, 19]; anything unusable falls back to the default */
+export function parseHours(s: string): number[] {
+  const h = [...new Set(String(s).split(',').map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= MIN_HOUR && x <= MAX_HOUR))].sort((a, b) => a - b);
+  return h.length ? h.slice(0, MAX_RUNS) : DEFAULT_HOURS;
+}
+/** the hours a person typed ("9 14 20", "9, 14, 20", [9, 14]) → a clean list, or an error text */
+export function cleanHours(input: unknown): { ok: true; hours: number[] } | { ok: false; error: string } {
+  const raw = Array.isArray(input) ? input.map(String) : typeof input === 'string' ? input.split(/[\s,;]+/).filter(Boolean) : [];
+  const nums = raw.map((x) => Number(x.replace(/:00$/, '')));
+  if (!nums.length) return { ok: false, error: `Give the hours you want, for example 9 14 20 (from ${MIN_HOUR} to ${MAX_HOUR}).` };
+  if (nums.some((x) => !Number.isInteger(x) || x < MIN_HOUR || x > MAX_HOUR)) return { ok: false, error: `Hours are whole numbers from ${MIN_HOUR} to ${MAX_HOUR}, for example 9 14 20.` };
+  const hours = [...new Set(nums)].sort((a, b) => a - b);
+  if (hours.length > MAX_RUNS) return { ok: false, error: `At most ${MAX_RUNS} runs a day.` };
+  return { ok: true, hours };
+}
+export async function setHours(env: Env, userId: string, hours: number[]): Promise<boolean> {
+  try {
+    const r = await env.DB.prepare('UPDATE notifier_bots SET run_hours = ?1 WHERE user_id = ?2').bind(hours.join(','), userId).run();
+    return !!r.meta && r.meta.changes === 1;
+  } catch { return false; }
+}
+/** The hour on the clock in `tz` right now, as { date: "2026-12-11", hour: 13 }. */
+export function localSlot(tz: string, now = new Date()): { date: string; hour: number } {
+  let p: Intl.DateTimeFormatPart[];
+  try { p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now); }
+  catch { return localSlot(DEFAULT_TZ, now); }
+  const g = (t: string): string => p.find((x) => x.type === t)?.value ?? '';
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, hour: Number(g('hour')) };
+}
+/** Is one of the person's chosen hours on the clock now, and has it not run yet? Marks it taken. index/total place it in the day's list. */
+export async function takeScheduledRun(env: Env, userId: string, now = new Date()): Promise<{ index: number; total: number; hour: number } | null> {
+  try {
+    const r = await env.DB.prepare('SELECT run_hours, run_tz, last_slot FROM notifier_bots WHERE user_id = ?1').bind(userId).first<{ run_hours: string; run_tz: string; last_slot: string }>();
+    if (!r) return null;
+    const hours = parseHours(r.run_hours), { date, hour } = localSlot(r.run_tz, now), slot = `${date} ${hour}`;
+    const i = hours.indexOf(hour);
+    if (i < 0 || r.last_slot === slot) return null;
+    const took = await env.DB.prepare('UPDATE notifier_bots SET last_slot = ?1 WHERE user_id = ?2 AND last_slot != ?1').bind(slot, userId).run();
+    return took.meta && took.meta.changes === 1 ? { index: i + 1, total: hours.length, hour } : null;
+  } catch { return null; }
+}
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
 export async function getNotifier(env: Env, userId: string): Promise<NotifierInfo | null> {
   try {
-    const r = await env.DB.prepare('SELECT bot_name, day, sent, created_at FROM notifier_bots WHERE user_id = ?1').bind(userId).first<Pick<Row, 'bot_name' | 'day' | 'sent' | 'created_at'>>();
-    return r ? { botName: r.bot_name, sentToday: r.day === today() ? r.sent : 0, createdAt: r.created_at } : null;
-  } catch { return null; }   // not migrated yet
+    const r = await env.DB.prepare('SELECT bot_name, day, sent, created_at, run_hours, run_tz FROM notifier_bots WHERE user_id = ?1').bind(userId).first<Pick<Row, 'bot_name' | 'day' | 'sent' | 'created_at'> & { run_hours: string; run_tz: string }>();
+    return r ? { botName: r.bot_name, sentToday: r.day === today() ? r.sent : 0, createdAt: r.created_at, hours: parseHours(r.run_hours), tz: r.run_tz } : null;
+  } catch {
+    try {   // 0048 not applied yet: the rest still works
+      const r = await env.DB.prepare('SELECT bot_name, day, sent, created_at FROM notifier_bots WHERE user_id = ?1').bind(userId).first<Pick<Row, 'bot_name' | 'day' | 'sent' | 'created_at'>>();
+      return r ? { botName: r.bot_name, sentToday: r.day === today() ? r.sent : 0, createdAt: r.created_at, hours: DEFAULT_HOURS, tz: DEFAULT_TZ } : null;
+    } catch { return null; }   // not migrated yet
+  }
 }
 
 async function tgCall<T>(token: string, method: string, json?: unknown): Promise<{ ok: boolean; data: T | null; description: string }> {
@@ -57,7 +110,7 @@ export async function connectNotifier(env: Env, userId: string, rawToken: unknow
   // messages to the bot arrive at our address: "/run" asks the assistant to run now. Best effort: reports work without it.
   if (origin) {
     await tgCall(token, 'setWebhook', { url: `${origin}/api/notifier/hook/${secret}`, allowed_updates: ['message'], drop_pending_updates: true });
-    await tgCall(token, 'setMyCommands', { commands: [{ command: 'run', description: 'Run the growth search now (add a focus after it)' }, { command: 'status', description: 'What is waiting' }, { command: 'help', description: 'What this bot does' }] });
+    await tgCall(token, 'setMyCommands', { commands: [{ command: 'run', description: 'Run the growth search now (add a focus after it)' }, { command: 'times', description: 'Show or set the hours of the daily runs, e.g. /times 9 14 20' }, { command: 'status', description: 'What is waiting' }, { command: 'help', description: 'What this bot does' }] });
   }
   return { ok: true, botName: me.data?.username ?? '' };
 }
@@ -91,7 +144,7 @@ export async function notify(env: Env, userId: string, text: string): Promise<Se
 
 // ───────────────────────── "Run now" from the bot ─────────────────────────
 export const MAX_REQUESTS_PER_DAY = 10;
-const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/status — what is waiting';
+const HELP = 'Commands:\n/run — run the growth search now (the assistant picks it up on its next check, within the hour)\n/run <focus> — the same with a focus, e.g. /run only Reddit and Hacker News\n/times — show the hours the assistant runs by itself; /times 9 14 20 sets them (hours 7 to 23)\n/status — what is waiting';
 
 async function reply(env: Env, row: { token_enc: string; chat_id: string }, text: string): Promise<void> {
   try {
@@ -119,6 +172,15 @@ export async function handleHook(env: Env, secret: string, update: unknown): Pro
       if (waiting >= 3) return reply(env, row, 'Three requests are already waiting. The assistant will pick them up on its next check.');
       await env.DB.prepare('INSERT INTO agent_requests (user_id, text) VALUES (?1, ?2)').bind(row.user_id, cmd![2].trim().slice(0, 300)).run();
       return reply(env, row, 'Queued. The assistant checks for requests every hour and will run the search and report here.');
+    }
+    if (name === 'times') {
+      const arg = cmd![2].trim();
+      const cur = await getNotifier(env, row.user_id);
+      if (!arg) return reply(env, row, `The assistant runs by itself at ${(cur?.hours ?? DEFAULT_HOURS).map((h) => `${String(h).padStart(2, '0')}:41`).join(', ')} (${cur?.tz ?? DEFAULT_TZ}). Change it: /times 9 14 20`);
+      const c = cleanHours(arg);
+      if (!c.ok) return reply(env, row, c.error);
+      if (!(await setHours(env, row.user_id, c.hours))) return reply(env, row, 'Could not save the hours. Apply migration 0048 (npm run db:migrate:agent-schedule).');
+      return reply(env, row, `Done. The assistant will run by itself at ${c.hours.map((h) => `${String(h).padStart(2, '0')}:41`).join(', ')} (${cur?.tz ?? DEFAULT_TZ}).`);
     }
     if (name === 'status') {
       const w = await env.DB.prepare('SELECT COUNT(*) AS n FROM agent_requests WHERE user_id = ?1 AND taken_at IS NULL').bind(row.user_id).first<{ n: number }>();
