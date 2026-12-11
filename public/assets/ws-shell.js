@@ -30,7 +30,7 @@
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var home = function () { return (window.Vane && Vane.siteHome) ? Vane.siteHome() : '/'; };
   var url = function (p) { return window.Vane && Vane.productUrl ? Vane.productUrl(p) : '/' + p; };
-  var PRODUCTS = [['post', 'Vane Post'], ['inbox', 'Inbox'], ['chat', 'Chat'], ['workspace', 'Workspace'], ['creator', 'Creator'], ['analytics', 'Analytics'], ['studio', 'Studio'], ['feed', 'Feed']];
+  var PRODUCTS = [['inbox', 'Inbox'], ['post', 'Vane Post'], ['studio', 'Studio'], ['workspace', 'Workspace'], ['analytics', 'Analytics'], ['chat', 'Chat'], ['creator', 'Creator'], ['feed', 'Feed']];
   var product = '';
 
   function mount(p, opts) {
