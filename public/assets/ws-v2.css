@@ -367,7 +367,6 @@ body.vr-has-search .ws-link.ws-search { display: none; }
 .vp-body .btn-white { background: #f4f4f6; color: #0b0b0e; border-radius: 9px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.1); }
 .vp-body .btn-ghost { border-radius: 9px; border: 1px solid var(--v-line2); background: rgba(255,255,255,.035); }
 .vp-body .field { border-radius: 9px; }
-@media (min-width: 901px) { .vp-body #messagesOpen { left: 10px !important; bottom: 58px !important; width: 40px !important; height: 40px !important; z-index: 45; } }
 
 /* Vane Post: the sections as a sidebar (desktop); phones keep the tab row */
 .vp-side { display: none; }
