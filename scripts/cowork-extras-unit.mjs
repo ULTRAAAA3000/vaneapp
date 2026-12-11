@@ -252,6 +252,8 @@ console.log('\nThe pages are wired');
   check('the workspace page loads the AI and Notion scripts', /workspace-ai\.js/.test(html) && /workspace-notion\.js/.test(html));
   check('the post editor attaches the AI row and the drawer has the Notion button', /WS\.ai\.attach/.test(read('public/assets/workspace-posts.js')) && /Send to Notion/.test(read('public/assets/workspace-posts.js')));
   check('Team offers all four roles and the title', /value="manager"/.test(read('public/assets/workspace-team.js')) && /value="analyst"/.test(read('public/assets/workspace-team.js')) && /invTitle/.test(read('public/assets/workspace-team.js')));
+  check('search is loaded, bound to Ctrl+K and offered in the sidebar', /workspace-search\.js/.test(html) && /ctrlKey \|\| e\.metaKey/.test(read('public/assets/workspace-search.js')) && /data-search/.test(read('public/assets/workspace.js')));
+  check('the mobile top bar no longer stretches on short pages', /\.ws-app \{ grid-template-columns: minmax\(0,1fr\); align-content: start; \}/.test(read('public/assets/workspace.css')));
   check('the new endpoints belong to the Cowork module', /'\/api\/cowork\/ai', '\/api\/cowork\/notion'/.test(read('functions/api/lib/modules.ts')));
 }
 console.log(`\n${passed} passed, ${failed.length} failed`);

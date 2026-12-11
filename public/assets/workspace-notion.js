@@ -47,7 +47,7 @@
   }
   function form() {
     return '<div class="wp-card max-w-2xl"><h2 class="text-lg font-semibold">Connect Notion</h2><p class="mt-1 text-sm text-white/55">Only you, the owner, can do this. Your team uses the connection but never sees the secret.</p>' +
-      '<ol class="ws-steps mt-3 text-sm text-white/65"><li>In Notion open <b>notion.so/my-integrations</b> → <b>New integration</b> (internal) and copy its secret.</li><li>Open the database you want to use → <b>⋯ → Connections</b> → add that integration.</li><li>Paste the secret and the link of the database below.</li></ol>' +
+      '<ol class="ws-steps mt-3 text-sm text-white/65"><li><span class="min-w-0">In Notion open <b>notion.so/my-integrations</b> → <b>New integration</b> (internal) and copy its secret.</span></li><li><span class="min-w-0">Open the database you want to use → <b>⋯ → Connections</b> → add that integration.</span></li><li><span class="min-w-0">Paste the secret and the link of the database below.</span></li></ol>' +
       '<form id="nForm" class="ws-form mt-3" autocomplete="off"><label>Integration secret<input id="nToken" class="field w-full" type="password" maxlength="200" placeholder="secret_… or ntn_…" autocomplete="off" /></label>' +
       '<label>Database link<input id="nDb" class="field w-full" maxlength="300" placeholder="https://www.notion.so/…" /></label><button class="btn btn-white btn-sm mt-3" type="submit">Connect</button></form></div>';
   }

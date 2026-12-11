@@ -220,3 +220,6 @@ Chat follow-up, 2026-12-11: messages are numbered inside their chat (`chat_messa
 
 ### Managers are told too
 A post sent to review now reaches the owner and every manager (not the sender); a client's approval or return reaches the owner, the author and the managers. Approved, returned and scheduled still go to the author only.
+
+### Search and mobile fixes
+Ctrl/Cmd+K, "/" or the Search button in the sidebar opens a search over posts, ideas, tasks and the library (client side, from what each person is already allowed to read). On phones the top bar no longer stretches to fill short pages, and the Notion steps wrap correctly.
