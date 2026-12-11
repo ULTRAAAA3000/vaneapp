@@ -205,3 +205,7 @@ Everyone in the workspace sees who is online, where their pointer is on the Idea
 ## Workspace audit, 2026-12-11
 
 21 findings fixed: comment rate limits and thread cap, one owner notification per post per 10 min; cheap presence (one conditional upsert, separate shield bucket); optimistic conflict checks (`was` / `ifUpdated`, 409 `changed`); latest-300 comments; delete only your own (owner any); strict CSP on workspace, approve, client-report, analytics; experiments and playbook hidden without Analytics access; safe channel-limit parsing; board-bounded idea coordinates; atomic limits and one draft per idea; digest uses the owner's timezone; owner account deletion with members needs confirmation and warns the team. Tests: `scripts/cowork-audit-unit.mjs`.
+
+## Chat audit, 2026-12-11
+
+Chat is HTTP polling (no WebSockets), cookie + exact-origin CSRF check. Fixed: atomic message insert (status, intro-once, follow, blocks checked in the same statement), atomic rate limits (`take`/`giveBack`), a pending request is hidden and cannot be accepted once the requester unfollows, three declines end requests for good, conditional restart after a decline, bidi overrides / zero-width / Zalgo refused, `Cache-Control: private, no-store` on all API answers, strict CSP on /messages, `?with=` lookup by pair. Tests: `scripts/chat-unit.mjs` (Audit section).

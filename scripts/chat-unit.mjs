@@ -314,7 +314,7 @@ console.log('\nThe pages');
   const page = read('public/messages.html');
   check('/messages loads the helpers and its own script', /vane\.js/.test(page) && /messages\.js/.test(page));
   check('/messages is not indexed', /noindex/.test(page));
-  check('/messages is not cached', /\/messages\n\s+Cache-Control: no-store/.test(read('public/_headers')));
+  check('/messages is not cached', /\/messages\n(\s+[^\n]+\n)*\s+Cache-Control: no-store/.test(read('public/_headers')));
   const fab = read('public/assets/messages-fab.js');
   check('the chat button sits bottom-left and links to /messages', /fixed bottom-4 left-4/.test(fab) && /\/messages/.test(fab));
   check('the chat button hides itself when the chat is off or you are signed out', /noRedirect/.test(fab) && /remove\(\)/.test(fab));
@@ -322,6 +322,93 @@ console.log('\nThe pages');
   check('the dashboard loads the chat button', /messages-fab\.js/.test(dash));
   const fb = read('public/assets/feedback.js');
   check('feedback is no longer a floating button or dialog: a collapsible block at the end of the page', !/fixed bottom-4 left-4/.test(fb) && !/showModal/.test(fb) && /aria-expanded/.test(fb));
+}
+
+
+console.log('\nAudit of 2026-12-11: the request chain, races, flood, text');
+{
+  const rows = (db, sql, ...a) => db.prepare(sql).all(...a);
+  // 1.1 the requester cannot accept their own request, nobody writes before it is accepted
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    const id = (await ask(env, 'ben', 'Hello')).data.chat.id;
+    check('the requester calling accept on their own request gets 403', (await act(env, id, 'accept', 'u1')).status === 403 && rows(db, 'SELECT status FROM chats')[0].status === 'pending');
+    check('a stranger gets 404 for the chat (read, send, accept)', (await open(env, id, 'u3')).status === 404 && (await say(env, id, 'x', 'u3')).status === 404 && (await act(env, id, 'accept', 'u3')).status === 404);
+    const burst = await Promise.all(Array.from({ length: 10 }, (_, i) => say(env, id, `spam ${i}`, 'u1')));
+    check('ten parallel sends during a request add nothing past the one intro', burst.every((r) => r.status === 403 || r.status === 409) && rows(db, "SELECT COUNT(*) n FROM chat_messages WHERE sender_id = 'u1'")[0].n === 1);
+    check('the person asked cannot write before accepting', (await say(env, id, 'hi', 'u2')).status === 403);
+    check('a sender_id in the body is ignored', (await call(env, one.onRequestPost, { method: 'POST', id, user: 'u2', body: { text: 'x', sender_id: 'u1', userId: 'u1' } })).status === 403);
+    await act(env, id, 'decline', 'u2');
+    check('after a decline nobody writes (403)', (await say(env, id, 'still?', 'u1')).status === 403 && (await say(env, id, 'x', 'u2')).status === 403);
+  }
+  // 1.2 unfollow while pending: the request disappears for the author and cannot be accepted, no new request appears on re-follow
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    const id = (await ask(env, 'ben', '')).data.chat.id;
+    db.prepare("DELETE FROM profile_follows WHERE follower_id = 'u1'").run();
+    check('a requester who unfollowed: the author no longer sees the request', (await mine(env, 'u2')).data.chats.length === 0 && (await badge(env, 'u2')).data.requests === 0);
+    check('and cannot accept it', (await act(env, id, 'accept', 'u2')).status === 404);
+    check('and the requester cannot slip the intro in', (await say(env, id, 'hey', 'u1')).status === 403);
+    follow(db, 'u1', 'u2');
+    check('following again brings back the same request, not a new one', (await ask(env, 'ben', '')).status === 200 && rows(db, 'SELECT COUNT(*) n FROM chats')[0].n === 1);
+  }
+  // 1.2 a block in the middle of an active chat stops the next message at once
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    const id = (await ask(env, 'ben', '')).data.chat.id; await act(env, id, 'accept', 'u2');
+    check('accepted: both write', (await say(env, id, 'a', 'u1')).status === 201 && (await say(env, id, 'b', 'u2')).status === 201);
+    await act(env, id, 'block', 'u2');
+    check('blocked by the author: the next message is refused', (await say(env, id, 'c', 'u1')).status === 403);
+  }
+  // 1.2 decline limit: after three declines no more requests
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    let id;
+    for (let i = 0; i < 3; i++) {
+      id = (await ask(env, 'ben', '')).data.chat.id; await act(env, id, 'decline', 'u2');
+      db.prepare('UPDATE chats SET updated_at = updated_at - ?').run(31 * 86400);
+    }
+    const r = await ask(env, 'ben', '');
+    check('three declines: a fourth request is refused for good', r.status === 403 && r.data.code === 'declined_for_good');
+  }
+  // 1.3 races: twenty parallel requests make one chat and count once
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    const rs = await Promise.all(Array.from({ length: 20 }, () => ask(env, 'ben', 'Hi')));
+    check('twenty parallel requests: one chat, one intro', rows(db, 'SELECT COUNT(*) n FROM chats')[0].n === 1 && rows(db, 'SELECT COUNT(*) n FROM chat_messages')[0].n === 1 && rs.every((r) => r.status === 200 || r.status === 201));
+    check('and they cost one of the day’s requests', rows(db, "SELECT count FROM rate_limits WHERE key = 'chat-req:u1'")[0].count === 1);
+    db.prepare("UPDATE chats SET status = 'declined', updated_at = updated_at - ?").run(31 * 86400);
+    await Promise.all(Array.from({ length: 5 }, () => ask(env, 'ben', 'Again')));
+    check('five parallel re-requests after a decline: one intro', rows(db, 'SELECT COUNT(*) n FROM chat_messages')[0].n === 1);
+  }
+  // 6 flood: parallel messages cannot pass the per-minute limit
+  {
+    const { db, env } = make(); follow(db, 'u1', 'u2');
+    const id = (await ask(env, 'ben', '')).data.chat.id; await act(env, id, 'accept', 'u2');
+    const rs = await Promise.all(Array.from({ length: 30 }, (_, i) => say(env, id, `m${i}`, 'u1')));
+    check('thirty parallel messages: 20 go, the rest get 429', rs.filter((r) => r.status === 201).length === 20 && rs.filter((r) => r.status === 429).length === 10);
+    const p = await open(env, id, 'u1', '?before=999999999');
+    check('history comes in pages of at most 50', p.data.messages.length <= 50);
+  }
+  // 5 text: direction overrides, invisible marks, Zalgo
+  {
+    const env = { MODERATION_OFF: '1' };
+    check('U+202E (right-to-left override) is refused', chat.checkText(env, 'invoice‮fdp.exe', 1000, true).ok === false);
+    check('a zero-width space is refused', chat.checkText(env, 'pay​pal', 1000, true).ok === false);
+    check('Zalgo (a pile of combining marks) is refused', chat.checkText(env, 'hé̂̃̄̅llo', 1000, true).ok === false);
+    check('normal accents pass', chat.checkText(env, 'café, Ёлка, ї', 1000, true).ok === true);
+    check('HTML stays text on the page (escaped, not linkified)', /esc\(m\.body\)/.test(read('public/assets/messages.js')) && !/href="'\s*\+\s*m\.body/.test(read('public/assets/messages.js')));
+  }
+  // 4 caching and page policy
+  {
+    const { db, env } = make();
+    const req = new Request('https://vaneapp.dev/api/messages', { headers: { cookie: `vane_session=${await session.createSession(env, new Request('https://vaneapp.dev/'), 'u1')}`, origin: 'https://vaneapp.dev' } });
+    const res = await list.onRequestGet({ request: req, env, params: {} });
+    check('chat answers say Cache-Control: private, no-store', res.headers.get('cache-control') === 'private, no-store');
+    check('/messages runs no inline script', /\/messages\n  Content-Security-Policy: script-src 'self'/.test(read('public/_headers')));
+    const evil = new Request('https://vaneapp.dev/api/messages', { method: 'POST', headers: { cookie: req.headers.get('cookie'), origin: 'https://vaneapp.dev.evil.com', 'content-type': 'application/json' }, body: '{"handle":"ben"}' });
+    check('a request from https://vaneapp.dev.evil.com is refused (403)', (await list.onRequestPost({ request: evil, env, params: {} })).status === 403);
+  }
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

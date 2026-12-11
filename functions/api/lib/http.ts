@@ -5,7 +5,7 @@ export const json = (body: unknown, status = 200, extra: HeadersInit = {}): Resp
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'private, no-store',   // never kept by a proxy, a CDN or a shared cache (chats, drafts, accounts)
       'X-Content-Type-Options': 'nosniff',   // a JSON answer is never to be read as anything else
       ...extra,
     },

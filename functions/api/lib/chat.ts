@@ -14,6 +14,7 @@
 import type { Env } from '../../../types';
 import { isFollowing } from './follows';
 import { textProblem } from './moderation';
+import { bump } from './throttle';
 
 export const MAX_TEXT = 1000;
 export const MAX_INTRO = 300;
@@ -23,6 +24,8 @@ export const MAX_OPEN_REQUESTS = 20;
 export const MESSAGES_PER_MINUTE = 20;
 export const REPORTS_PER_DAY = 10;
 export const REASK_AFTER_DECLINE = 30 * 86400;
+export const MAX_DECLINES = 3;            // after this many declines from the same person, no more requests to them
+export const DECLINE_MEMORY = 365 * 86400;
 export const PAGE_SIZE = 50;
 export const NEEDS_MIGRATION = 'Chat is not set up yet. Run: npm run db:migrate:messages';
 export const REPORT_REASONS = ['spam', 'abuse', 'sexual', 'other'] as const;
@@ -39,7 +42,9 @@ export const pairOf = (x: string, y: string): [string, string] => (x < y ? [x, y
 
 // built from a string so the file stays valid for every tool that reads it; emoji, flags and keycaps (© ® ™ are plain text and stay allowed)
 const EMOJI = new RegExp('\\p{Extended_Pictographic}|\\p{Regional_Indicator}|\\u20E3', 'u');
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+// control characters, text-direction overrides and isolates (U+202E is used to disguise links), invisible zero-width marks
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200B\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\uFFF9-\uFFFB]/;
+const ZALGO = /\p{M}{4,}/u;   // a letter with a pile of combining marks, which breaks the layout around it
 export const hasEmoji = (text: string): boolean => EMOJI.test(text.replace(/[\u00A9\u00AE\u2122]/g, ''));
 
 export type TextCheck = { ok: true; text: string } | Fail;
@@ -50,7 +55,7 @@ export function checkText(env: Env, raw: unknown, max: number, required: boolean
   const text = (raw ?? '').toString().replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!text) return required ? no(400, 'empty', 'Write a message first.') : { ok: true, text: '' };
   if ([...text].length > max) return no(400, 'too_long', `A message can be up to ${max} characters.`);
-  if (CONTROL.test(text)) return no(400, 'text', 'The message has characters that cannot be sent.');
+  if (CONTROL.test(text) || ZALGO.test(text)) return no(400, 'text', 'The message has characters that cannot be sent.');
   if (hasEmoji(text)) return no(400, 'emoji', 'Emoji are not supported in chat yet. Please use plain text.');
   const problem = textProblem(env, text);
   if (problem) return no(422, 'obscene', problem);
@@ -127,6 +132,7 @@ export async function listChats(env: Env, me: string, onlyId: string | null = nu
               (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = t.id AND m.sender_id = ?1) AS my_sent
          FROM (SELECT c.*, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS peer_id FROM chats c
                 WHERE (c.user_a = ?1 OR c.user_b = ?1) AND (c.status != 'declined' OR c.requester_id = ?1)
+                  AND (c.status != 'pending' OR c.requester_id = ?1 OR EXISTS (SELECT 1 FROM profile_follows f WHERE f.follower_id = c.requester_id AND f.followee_id = ?1))
                   AND (?2 IS NULL OR c.id = ?2)) t
          LEFT JOIN profiles p ON p.user_id = t.peer_id
         ORDER BY t.last_message_at DESC, t.id
@@ -158,6 +164,7 @@ export async function unreadTotals(env: Env, me: string): Promise<{ requests: nu
     .prepare(
       `SELECT
          (SELECT COUNT(*) FROM chats c WHERE c.status = 'pending' AND c.requester_id != ?1 AND (c.user_a = ?1 OR c.user_b = ?1)
+             AND EXISTS (SELECT 1 FROM profile_follows f WHERE f.follower_id = c.requester_id AND f.followee_id = ?1)
              AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE b.blocker_id = ?1 AND b.blocked_id = c.requester_id)) AS requests,
          (SELECT COUNT(*) FROM chat_messages m JOIN chats c ON c.id = m.chat_id
            WHERE c.status = 'active' AND (c.user_a = ?1 OR c.user_b = ?1) AND m.sender_id != ?1
@@ -185,6 +192,9 @@ export async function requestChat(
   const old = await findChat(env, me, target.user_id);
   if (old && old.status !== 'declined') return { ok: true, chatId: old.id, existing: true };
   const now = nowSec();
+  if (old && old.requester_id === me && (await declinesOf(env, old.id, me)) >= MAX_DECLINES) {
+    return no(403, 'declined_for_good', `@${target.handle} declined your requests several times. You cannot ask again.`);
+  }
   if (old && old.requester_id === me && now - old.updated_at < REASK_AFTER_DECLINE) {
     const days = Math.max(1, Math.ceil((REASK_AFTER_DECLINE - (now - old.updated_at)) / 86400));
     return no(403, 'declined_recently', `@${target.handle} declined your request. You can ask again in ${days} ${days === 1 ? 'day' : 'days'}.`);
@@ -193,11 +203,15 @@ export async function requestChat(
   if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS) return no(429, 'too_many_requests', 'You have many requests waiting for an answer. Wait for some of them to be accepted first.');
 
   let chatId: string;
-  if (old) {   // an old declined request: start again from nothing
+  if (old) {   // an old declined request: start again from nothing. Only one of two parallel requests wins the row; the other gets it as it is.
     chatId = old.id;
+    const won = await env.DB
+      .prepare("UPDATE chats SET requester_id = ?2, status = 'pending', updated_at = ?3, last_message_at = ?3 WHERE id = ?1 AND status = 'declined' AND updated_at = ?4")
+      .bind(chatId, me, now, old.updated_at)
+      .run();
+    if ((won.meta?.changes ?? 0) === 0) return { ok: true, chatId, existing: true };
     await env.DB.prepare('DELETE FROM chat_messages WHERE chat_id = ?1').bind(chatId).run();
     await env.DB.prepare('DELETE FROM chat_reads WHERE chat_id = ?1').bind(chatId).run();
-    await env.DB.prepare("UPDATE chats SET requester_id = ?2, status = 'pending', updated_at = ?3, last_message_at = ?3 WHERE id = ?1").bind(chatId, me, now).run();
   } else {
     const [a, b] = pairOf(me, target.user_id);
     chatId = crypto.randomUUID();
@@ -213,17 +227,39 @@ export async function requestChat(
   return { ok: true, chatId, existing: false };
 }
 
+const declineKey = (chatId: string, requester: string) => `chat-declined:${chatId}:${requester}`;
+async function declinesOf(env: Env, chatId: string, requester: string): Promise<number> {
+  const row = await env.DB.prepare('SELECT count FROM rate_limits WHERE key = ?1 AND reset_at > ?2').bind(declineKey(chatId, requester), nowSec()).first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
 // ───────────────────────── messages ─────────────────────────
 
 export interface MessageRow { id: number; sender_id: string; body: string; created_at: number }
 
+/**
+ * Insert a message only if the sender may write at THIS moment, checked inside the same statement: the chat is active, or it is pending,
+ * the sender asked, still follows, and has not written yet (the one intro); and nobody blocked anybody. Parallel sends during a request,
+ * or a send racing a block or a decline, cannot get past it. 0 = not inserted.
+ */
 async function addMessage(env: Env, chatId: string, me: string, body: string): Promise<number> {
   const now = nowSec();
   const row = await env.DB
-    .prepare('INSERT INTO chat_messages (chat_id, sender_id, body, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING id')
+    .prepare(
+      `INSERT INTO chat_messages (chat_id, sender_id, body, created_at)
+       SELECT c.id, ?2, ?3, ?4 FROM chats c
+        WHERE c.id = ?1 AND (c.user_a = ?2 OR c.user_b = ?2)
+          AND (c.status = 'active'
+               OR (c.status = 'pending' AND c.requester_id = ?2
+                   AND EXISTS (SELECT 1 FROM profile_follows f WHERE f.follower_id = ?2 AND f.followee_id = CASE WHEN c.user_a = ?2 THEN c.user_b ELSE c.user_a END)
+                   AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = c.id AND m.sender_id = ?2)))
+          AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id = c.user_a AND b.blocked_id = c.user_b) OR (b.blocker_id = c.user_b AND b.blocked_id = c.user_a))
+       RETURNING id`,
+    )
     .bind(chatId, me, body, now)
     .first<{ id: number }>();
   const id = row?.id ?? 0;
+  if (!id) return 0;
   await env.DB.prepare('UPDATE chats SET last_message_at = ?2 WHERE id = ?1').bind(chatId, now).run();
   await markRead(env, chatId, me, id);   // your own message is read by you
   return id;
@@ -238,6 +274,7 @@ export async function writeProblem(env: Env, chat: ChatRow, me: string): Promise
   if (chat.status === 'pending') {
     if (chat.requester_id !== me) return no(403, 'accept_first', 'Accept the request to reply.');
     if ((await sentCount(env, chat.id, me)) >= 1) return no(403, 'awaiting', 'Wait until they accept your request. You can send one message with it.');
+    if (!(await isFollowing(env, me, peerOf(chat, me)))) return no(403, 'follow_required', 'Follow them again to keep your request.');
   }
   return null;
 }
@@ -245,7 +282,10 @@ export async function writeProblem(env: Env, chat: ChatRow, me: string): Promise
 export async function sendMessage(env: Env, chat: ChatRow, me: string, body: string): Promise<{ ok: true; id: number } | Fail> {
   const why = await writeProblem(env, chat, me);
   if (why) return why;
-  return { ok: true, id: await addMessage(env, chat.id, me, body) };
+  const id = await addMessage(env, chat.id, me, body);
+  if (id) return { ok: true, id };
+  const fresh = await getChat(env, chat.id);   // something changed between the check and the insert: say what
+  return (fresh && (await writeProblem(env, fresh, me))) || no(409, 'changed', 'The chat just changed. Please try again.');
 }
 
 /** `after` = newer than that id (polling); `before` = older than that id (scrolling up); neither = the newest page. Oldest first. */
@@ -275,13 +315,16 @@ export async function markRead(env: Env, chatId: string, userId: string, upTo: n
 export async function answerRequest(env: Env, chat: ChatRow, me: string, accept: boolean): Promise<Fail | null> {
   if (chat.status !== 'pending') return no(409, 'not_pending', 'This request has already been answered.');
   if (chat.requester_id === me) return no(403, 'not_yours', 'Only the person you asked can answer your request.');
+  if (!(await isFollowing(env, chat.requester_id, me))) return no(404, 'withdrawn', 'This request is no longer open.');
   if (accept) {
     const blocked = await blockState(env, me, peerOf(chat, me));
     if (blocked) return no(403, blocked === 'you' ? 'blocked_by_you' : 'unavailable', blocked === 'you' ? 'You blocked this person. Unblock them first.' : 'You cannot message this person.');
   }
   const now = nowSec();
-  await env.DB.prepare('UPDATE chats SET status = ?2, updated_at = ?3, last_message_at = CASE WHEN ?2 = \'active\' THEN ?3 ELSE last_message_at END WHERE id = ?1 AND status = \'pending\'')
-    .bind(chat.id, accept ? 'active' : 'declined', now).run();
+  const res = await env.DB.prepare('UPDATE chats SET status = ?2, updated_at = ?3, last_message_at = CASE WHEN ?2 = \'active\' THEN ?3 ELSE last_message_at END WHERE id = ?1 AND status = \'pending\' AND requester_id = ?4')
+    .bind(chat.id, accept ? 'active' : 'declined', now, chat.requester_id).run();
+  if ((res.meta?.changes ?? 0) === 0) return no(409, 'not_pending', 'This request has already been answered.');
+  if (!accept) await bump(env, declineKey(chat.id, chat.requester_id), DECLINE_MEMORY);
   return null;
 }
 

@@ -133,7 +133,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
  * reason goes to the log (Cloudflare → Pages → Functions → Real-time logs). Pages (non-API) keep their normal behaviour.
  */
 /** Pages of the workspace, the analytics, the client approval and the client report run no inline script, so the browser is told to run none: a missed escape can then never become a stolen session. */
-const STRICT_PATHS = ['/workspace', '/approve', '/client-report', '/analytics'];
+const STRICT_PATHS = ['/workspace', '/approve', '/client-report', '/analytics', '/messages'];
 function strictPages(res: Response, site: string, path: string): Response {
   const page = ((site === 'workspace' || site === 'analytics') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
   if (!page || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;

@@ -15,12 +15,12 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { overview } from '../lib/chatactivity';
-import { checkText, listChats, MAX_INTRO, NEEDS_MIGRATION, REQUESTS_PER_DAY, requestChat, unreadTotals } from '../lib/chat';
+import { checkText, findChat, listChats, MAX_INTRO, NEEDS_MIGRATION, REQUESTS_PER_DAY, requestChat, unreadTotals } from '../lib/chat';
 import { isFollowing } from '../lib/follows';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { getOwnProfile, getProfileByHandle, HANDLE_RE, isPublishable, normalizeHandle } from '../lib/profiles';
 import { isMissingTable } from '../lib/socials';
-import { bump, retryAfter } from '../lib/throttle';
+import { giveBack, take } from '../lib/throttle';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
@@ -32,7 +32,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       const handle = normalizeHandle(withHandle);
       const target = HANDLE_RE.test(handle) ? await getProfileByHandle(env, handle) : null;
       if (!target || target.user_id === auth.userId || !(await isPublishable(env, target))) return fail(404, 'No such profile.');
-      const chat = (await listChats(env, auth.userId)).find((c) => c.peer.handle === target.handle) ?? null;
+      const row = await findChat(env, auth.userId, target.user_id);   // by the pair, not by the first 100 chats of the list
+      const chat = row ? (await listChats(env, auth.userId, row.id))[0] ?? null : null;
       return json({
         ok: true,
         chat,
@@ -66,11 +67,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const key = `chat-req:${auth.userId}`;
   try {
     if (!(await getOwnProfile(env, auth.userId))) return failCode(403, 'profile_required', 'Create your public profile first, then you can chat with authors.');
-    const wait = await retryAfter(env, key, REQUESTS_PER_DAY);
+    const wait = await take(env, key, REQUESTS_PER_DAY, 86400);   // counted before the work, in one statement: parallel requests cannot all pass
     if (wait) return failCode(429, 'rate_limited', 'You have sent many requests today. Please try again tomorrow.', {}, { 'Retry-After': String(wait) });
     const res = await requestChat(env, auth.userId, target, intro.text);
+    if (!res.ok || res.existing) await giveBack(env, key);
     if (!res.ok) return failCode(res.status, res.code, res.error);
-    if (!res.existing) await bump(env, key, 86400);
     const chat = (await listChats(env, auth.userId, res.chatId))[0] ?? null;
     return json({ ok: true, chat, existing: res.existing }, res.existing ? 200 : 201);
   } catch (err) {

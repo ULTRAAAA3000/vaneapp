@@ -18,7 +18,7 @@ import {
 } from '../lib/chat';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { isMissingTable } from '../lib/socials';
-import { bump, retryAfter } from '../lib/throttle';
+import { giveBack, take } from '../lib/throttle';
 
 const toMessage = (m: MessageRow, me: string) => ({ id: m.id, mine: m.sender_id === me, body: m.body, at: m.created_at });
 const posInt = (v: string | null): number => Math.max(0, Math.floor(Number(v)) || 0);
@@ -62,11 +62,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     const text = checkText(env, b.text, MAX_TEXT, true);
     if (!text.ok) return failCode(text.status, text.code, text.error);
     const key = `chat-msg:${auth.userId}`;
-    const wait = await retryAfter(env, key, MESSAGES_PER_MINUTE);
+    const wait = await take(env, key, MESSAGES_PER_MINUTE, 60);
     if (wait) return failCode(429, 'rate_limited', 'You are sending messages too fast. Wait a moment.', {}, { 'Retry-After': String(wait) });
     const sent = await sendMessage(env, chat, auth.userId, text.text);
-    if (!sent.ok) return failCode(sent.status, sent.code, sent.error);
-    await bump(env, key, 60);
+    if (!sent.ok) { await giveBack(env, key); return failCode(sent.status, sent.code, sent.error); }
     return json({ ok: true, message: { id: sent.id, mine: true, body: text.text, at: Math.floor(Date.now() / 1000) }, chat: await fresh(env, auth.userId, chat.id) }, 201);
   } catch (err) {
     if (isMissingTable(err)) return fail(503, NEEDS_MIGRATION);
@@ -100,10 +99,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
         if (!isReason(b.reason)) return failCode(400, 'reason', 'Choose what is wrong: spam, abuse, sexual content or something else.');
         const noteText = typeof b.note === 'string' ? b.note.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) : '';   // a report may quote what was said, so it skips the obscene-language filter
         const key = `chat-report:${me}`;
-        const wait = await retryAfter(env, key, REPORTS_PER_DAY);
+        const wait = await take(env, key, REPORTS_PER_DAY, 86400);
         if (wait) return failCode(429, 'rate_limited', 'You have sent many reports today. Please try again tomorrow.', {}, { 'Retry-After': String(wait) });
         await reportChat(env, chat, me, b.reason, noteText);
-        await bump(env, key, 86400);
         break;
       }
       default:
