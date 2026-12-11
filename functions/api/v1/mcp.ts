@@ -974,7 +974,10 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_next_request', text(PAID_ONLY, true)); }
         const who = authOf(request);
         if (!who) return finish('vane_next_request', text('Not signed in.', true));
-        if (!(await getNotifier(env, who.userId))) return finish('vane_next_request', text('No Telegram bot is connected to THIS Vane account (the one this assistant is signed in with). Connect the bot in Vane → Agents while signed in to this same account.', true));
+        if (!(await getNotifier(env, who.userId))) {
+          const acc = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(who.userId).first<{ email: string }>();
+          return finish('vane_next_request', text(`No Telegram bot is connected to the Vane account this assistant is signed in with (${acc?.email ?? 'unknown'}). Tell the user this address: they connect the bot in Vane → Agents while signed in as ${acc?.email ?? 'that account'}.`, true));
+        }
         const got = await takeRequest(env, who.userId);
         const due = got ? null : await takeScheduledRun(env, who.userId);
         note(request, '', true, got ? 'run-now request taken' : due ? 'scheduled run due' : 'nothing due');
