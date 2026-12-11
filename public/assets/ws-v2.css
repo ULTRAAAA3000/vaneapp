@@ -506,3 +506,14 @@ body.vr-has-search .ws-link.ws-search { display: none; }
 .vb-peer:hover .vb-tip { opacity: 1; transform: none; }
 .vb-more { margin-left: 6px; font-size: .74rem; color: var(--v-dim); }
 @media (prefers-reduced-motion: reduce) { .ws-typing i { animation: none; } }
+
+/* ── switching product feels instant: a bar answers the click at once; the pages appear without slow fades */
+body.vr-going::after { content: ''; position: fixed; left: 0; top: 0; z-index: 9999; height: 2px; width: 100%; background: linear-gradient(90deg, transparent, var(--v-acc), var(--v-acc2)); transform-origin: 0 50%; animation: vr-load 1.4s cubic-bezier(.2,.8,.2,1) forwards; box-shadow: 0 0 10px var(--v-acc); }
+@keyframes vr-load { from { transform: scaleX(.05); } to { transform: scaleX(.9); } }
+.vr-item.going { color: #fff; background: rgba(255,255,255,.08); }
+.vr-item.going svg { animation: vr-pulse .8s ease-in-out infinite; }
+@keyframes vr-pulse { 50% { opacity: .35; } }
+.vp-body #app.transition-opacity { transition-duration: .12s !important; }
+.vp-body .fade-up, .ws-body .fade-up { animation-duration: .22s !important; animation-delay: 0s !important; }
+.ws-view { animation-duration: .18s !important; }
+@media (prefers-reduced-motion: reduce) { body.vr-going::after, .vr-item.going svg { animation: none; } }

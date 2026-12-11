@@ -44,6 +44,34 @@
         '<a class="vr-item vr-help" href="' + esc(home()) + 'about" aria-label="Help">' + svg('help') + '<span class="vr-tip">Help</span></a>';
     }
     if (opts && opts.search) document.body.classList.add('vr-has-search');
+    if (rail && !rail.vrWired) { rail.vrWired = true; wireRail(rail); }
+  }
+
+  // Switching product should feel instant: on hover the connection to that host is opened ahead of time, and a click answers at once
+  // with a bar along the top while the next product loads (a fresh page per product: each lives on its own host).
+  var warmed = {};
+  function warm(href) {
+    try {
+      var o = new URL(href, location.href).origin;
+      if (o === location.origin || warmed[o]) return;
+      warmed[o] = 1;
+      ['preconnect', 'dns-prefetch'].forEach(function (rel) { var l = document.createElement('link'); l.rel = rel; l.href = o; if (rel === 'preconnect') l.crossOrigin = 'use-credentials'; document.head.appendChild(l); });
+    } catch (e) { /* a bad href: nothing to warm */ }
+  }
+  function wireRail(rail) {
+    var onHover = function (e) { var a = e.target.closest && e.target.closest('a.vr-item'); if (a) warm(a.href); };
+    rail.addEventListener('pointerover', onHover);
+    rail.addEventListener('focusin', onHover);
+    rail.addEventListener('touchstart', onHover, { passive: true });
+    rail.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a.vr-item');
+      if (!a || a.classList.contains('on') || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      a.classList.add('going'); document.body.classList.add('vr-going');
+    });
+    // idle time: warm every product, so even the first click skips the handshakes
+    var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
+    idle(function () { [].forEach.call(rail.querySelectorAll('a.vr-item'), function (a) { warm(a.href); }); });
+    window.addEventListener('pageshow', function () { document.body.classList.remove('vr-going'); [].forEach.call(rail.querySelectorAll('.going'), function (a) { a.classList.remove('going'); }); });
   }
 
   /** crumbs: [label, label…]; the last one is the page you are on */

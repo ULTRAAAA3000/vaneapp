@@ -172,6 +172,23 @@ function strictPages(res: Response, site: string, path: string): Response {
   return out;
 }
 
+/**
+ * Every product has its own host, and a browser caches each host's files apart, so switching product used to download the same
+ * stylesheets again. On the product hosts the page's stylesheets and pictures are therefore taken from vaneapp.dev itself: fetched
+ * once (immutable, versioned), they are already there when you open the next product. Scripts stay on the page's own host, so the
+ * strict pages keep `script-src 'self'`.
+ */
+const SHARED_HOSTS = new Set(['post', 'studio', 'analytics', 'workspace', 'feed', 'creator', 'inbox', 'chat']);
+function sharedAssets(res: Response, site: string): Response {
+  if (!SHARED_HOSTS.has(site) || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
+  const abs = (v: string | null): string | null => (v && v.startsWith('/assets/') ? `https://${ROOT_DOMAIN}${v}` : null);
+  return new HTMLRewriter()
+    .on('link[rel="stylesheet"][href^="/assets/"]', { element(el) { const v = abs(el.getAttribute('href')); if (v) el.setAttribute('href', v); } })
+    .on('link[rel~="icon"][href^="/"], link[rel="apple-touch-icon"]', { element(el) { const h = el.getAttribute('href'); if (h && h.startsWith('/')) el.setAttribute('href', `https://${ROOT_DOMAIN}${h}`); } })
+    .on('img[src^="/assets/"]', { element(el) { const v = abs(el.getAttribute('src')); if (v) el.setAttribute('src', v); } })
+    .transform(res);
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const url = new URL(context.request.url);
   const isApi = url.pathname.startsWith('/api/');
@@ -200,7 +217,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       }
     }
     const res = await route(context);
-    if (!isApi) return strictPages(res, siteOf(url.hostname), url.pathname);
+    if (!isApi) { const site = siteOf(url.hostname); return strictPages(sharedAssets(res, site), site, url.pathname); }
     // probes leave errors behind: count them (after the answer is on its way)
     context.waitUntil(shieldAfter(context.env, context.request, url.pathname, res.status, client));
     return withApiHeaders(res);
