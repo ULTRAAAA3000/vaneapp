@@ -394,3 +394,23 @@ body.vr-has-search .ws-link.ws-search { display: none; }
 .vp-sub #wsPanel { display: none !important; }
 /* the product cards (Feed, Studio, Analytics, Workspace, Creator): the rail opens those now, so they stay only where there is no rail */
 @media (min-width: 901px) { .vp-body #app > section:has(> .handoff) { display: none !important; } }
+
+/* Analytics and Studio in the same frame */
+.vp-head { position: sticky; top: 0; z-index: 30; background: rgba(8,9,11,.78); backdrop-filter: blur(14px); border-bottom: 1px solid var(--v-line); }
+@media (min-width: 901px) {
+  .vp-head { min-height: 52px; padding-top: 0 !important; padding-bottom: 0 !important; }
+  .vp-head > a[data-site-home] { display: none; }
+  .vp-head > nav a[data-product-link] { display: none; }
+  .vp-body > header .pixel { display: none; }
+}
+@media (min-width: 1024px) {
+  .vp-an-side #tabs { display: none !important; }
+  .vp-body.vp-has-side #dash, .vp-body.vp-has-side main#app { max-width: 1180px; }
+}
+.vp-body.an-page .an-tab { border-radius: 8px; }
+/* our own mark instead of a letter */
+.vr-logo { background: none !important; box-shadow: none !important; }
+.vr-logo img { width: 30px; height: auto; display: block; }
+.ws-brand::before { content: '' !important; background: url(/assets/logo.svg) center / contain no-repeat !important; box-shadow: none !important; }
+.vs-pro { margin-left: auto; font-style: normal; font-size: .6rem; font-weight: 700; letter-spacing: .04em; padding: 2px 6px; border-radius: 5px; color: color-mix(in srgb, var(--v-acc) 70%, #fff); background: var(--v-acc-soft); }
+@media (min-width: 901px) { .vp-body.an-page #dash { padding-top: 30px; } }

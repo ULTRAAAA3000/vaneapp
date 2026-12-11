@@ -15,9 +15,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
   <link rel="stylesheet" href="/assets/app.css?v=79b5b42306" />
+  <link rel="stylesheet" href="/assets/ws-v2.css?v=d2e2de3a94" />
 </head>
 
-<body class="min-h-screen overflow-x-hidden bg-[#070708]" data-module-page="studio" data-module-name="Vane Studio">
+<body class="vp-body min-h-screen overflow-x-hidden bg-[#070708]" data-shell="studio" data-module-page="studio" data-module-name="Vane Studio">
+  <nav id="wsRail" class="ws-rail vp-rail" aria-label="Vane products"></nav>
   <!-- ambient glows: Studio leans violet, Vane Post leans indigo/sky -->
   <div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
     <div class="absolute -left-40 -top-20 h-[34rem] w-[34rem] rounded-full bg-violet-600/20 blur-[120px]"></div>
@@ -33,6 +35,7 @@
         <span class="text-lg font-semibold">vane</span>
         <span class="pixel rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-widest text-white/70">studio</span>
       </a>
+      <div id="vpCrumbs" class="vb-crumbs vp-crumbs" aria-label="Where you are"></div>
       <div class="flex items-center gap-2 sm:gap-2.5">
         <a data-balance-pill href="/topup" hidden class="glass-d inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-sm text-white/70 transition-colors hover:text-white" title="Your balance pays for extra use beyond your plan (extra Studio AI too). Add funds.">
           <span class="text-white/45">Balance</span><b data-balance-val class="font-semibold text-white">$0</b><span aria-hidden="true" class="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-xs leading-none text-white">+</span>
@@ -395,6 +398,7 @@
 
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script src="/assets/vane.js?v=1873883272"></script>
+  <script src="/assets/ws-shell.js?v=55bb35c728"></script>
   <script src="/assets/balance-pill.js?v=ff916c4a38" defer></script>
   <script src="/assets/apikeys.js?v=e32e339a57"></script>
   <script src="/assets/modules.js?v=8965340879"></script>

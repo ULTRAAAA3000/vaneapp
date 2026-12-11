@@ -16,14 +16,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
   <link rel="stylesheet" href="/assets/app.css?v=79b5b42306" />
+  <link rel="stylesheet" href="/assets/ws-v2.css?v=d2e2de3a94" />
   <noscript><style>#gate{display:flex!important}</style></noscript>
 </head>
 
-<body class="an-page min-h-screen overflow-x-hidden bg-[#070708]" data-module-page="analytics" data-module-name="Vane Analytics">
+<body class="vp-body an-page min-h-screen overflow-x-hidden bg-[#070708]" data-shell="analytics" data-module-page="analytics" data-module-name="Vane Analytics">
+  <nav id="wsRail" class="ws-rail vp-rail" aria-label="Vane products"></nav>
   <div class="fixed inset-0 bg-gradient-to-b from-white/[0.04] via-transparent to-transparent" aria-hidden="true"></div>
   <div class="relative z-10 flex min-h-screen flex-col">
-    <header class="flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
+    <header class="vp-head flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
       <a href="/" data-site-home class="text-lg font-semibold" aria-label="Vane home">vane</a>
+      <div id="vpCrumbs" class="vb-crumbs vp-crumbs" aria-label="Where you are"></div>
       <nav class="flex gap-2">
         <a id="backWs" hidden href="/workspace" class="btn btn-white btn-sm">← Workspace</a>
         <a href="/app" data-product-link="post" class="btn btn-ghost btn-sm">Vane Post</a>
@@ -90,6 +93,7 @@
     </main>
   </div>
   <script src="/assets/vane.js?v=1873883272"></script>
+  <script src="/assets/ws-shell.js?v=55bb35c728"></script>
   <script src="/assets/modules.js?v=8965340879"></script>
   <script src="/assets/analytics.js?v=9fc4696d40"></script>
   <script src="/assets/invite-banner.js?v=6b7321ba0a" defer></script>
