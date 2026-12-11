@@ -22,7 +22,7 @@ export const LIKES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_lik
 export const REPLIES = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_comments')} ELSE m.replies END)`;
 export const REPOSTS = `(CASE WHEN c.type = '${VANE}' THEN ${own('profile_post_reposts')} ELSE m.reposts END)`;
 export const STAGE = `(CASE WHEN c.type = '${VANE}' THEN 0 ELSE m.stage END)`;   // 0 = live count: there are no hour/day snapshots to wait for
-const SCORE = `(COALESCE(${LIKES}, 0) + COALESCE(${REPLIES}, 0) + COALESCE(${REPOSTS}, 0))`;
+export const SCORE = `(COALESCE(${LIKES}, 0) + COALESCE(${REPLIES}, 0) + COALESCE(${REPOSTS}, 0))`;
 const ORDER: Record<Sort, string> = {
   new: 'p.sent_at DESC',
   old: 'p.sent_at ASC',
@@ -40,7 +40,7 @@ export const FOLLOWERS_NOW = `(CASE WHEN c.type = '${VANE}' THEN (SELECT COUNT(*
 export const FOLLOWERS_FIRST = `(CASE WHEN c.type = '${VANE}' THEN (SELECT COUNT(*) FROM profile_follows WHERE followee_id = c.user_id AND created_at < COALESCE(CAST(strftime('%s', ?2) AS INTEGER), 0))
               ELSE (SELECT followers FROM channel_followers WHERE channel_id = c.id AND day >= ?2 ORDER BY day ASC LIMIT 1) END)`;
 /** A post counts for Best times and Formats once it has its numbers: a snapshot from the network, or (Vane profile) an hour of life, like the first snapshot. */
-const HAS_NUMBERS = `(m.stage IS NOT NULL OR (c.type = '${VANE}' AND p.sent_at <= unixepoch() - 3600))`;
+export const HAS_NUMBERS = `(m.stage IS NOT NULL OR (c.type = '${VANE}' AND p.sent_at <= unixepoch() - 3600))`;
 
 export interface ChannelRow { id: string; type: string; name: string; now: number | null; first: number | null }
 
@@ -74,7 +74,7 @@ export function pickChannels(param: string | null, owned: { id: string; results:
 /** `until` (exclusive) is optional: set it to read an earlier window, e.g. the period just before the one on screen. */
 export interface Filter { userId: string; since: number; until?: number; channels: string[]; q: string }
 
-function where(f: Filter): { sql: string; args: unknown[] } {
+export function where(f: Filter): { sql: string; args: unknown[] } {
   const args: unknown[] = [f.userId, f.since];
   let sql = `p.user_id = ?1 AND p.status = 'sent' AND p.sent_at >= ?2`;
   if (f.until !== undefined) { sql += ` AND p.sent_at < ?${args.length + 1}`; args.push(f.until); }
@@ -84,11 +84,11 @@ function where(f: Filter): { sql: string; args: unknown[] } {
   return { sql, args };
 }
 
-const FROM = `FROM posts p JOIN channels c ON c.id = p.channel_id
+export const FROM = `FROM posts p JOIN channels c ON c.id = p.channel_id
   LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = (SELECT MAX(stage) FROM post_metrics WHERE post_id = p.id)`;
 // For comparing posts with each other (Best times, Formats) every post is read at the same age, the snapshot a day after publishing,
 // otherwise a post that has had a month would beat one that has had an hour just for the time.
-const FROM_SAME_AGE = `FROM posts p JOIN channels c ON c.id = p.channel_id
+export const FROM_SAME_AGE = `FROM posts p JOIN channels c ON c.id = p.channel_id
   LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = ${COMPARE_STAGE}`;
 
 export interface PostItem { id: string; channel_id: string; type: string; channel: string; content: string; sent_at: number; stage: number | null; views: number | null; likes: number | null; replies: number | null; reposts: number | null }

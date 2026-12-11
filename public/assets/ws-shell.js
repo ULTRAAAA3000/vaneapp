@@ -21,7 +21,7 @@
     inbox: 'M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13h4l1.5 3h5L16 13h4',
     overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', activity: 'M3 12h4l3-8 4 16 3-8h4', posts: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     followers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', insights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z',
-    compare: 'M8 4v16M16 4v16M4 8h4M16 16h4', times: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', formats: 'M4 4h16v16H4zM4 10h16M10 10v10',
+    compare: 'M8 4v16M16 4v16M4 8h4M16 16h4', times: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', formats: 'M4 4h16v16H4zM4 10h16M10 10v10', deep: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5M8 13l2-3 2 2 2-3',
     bot: 'M5 7h14v10H5zM9 11h.01M15 11h.01M12 3v4', plans: 'M3 7h18v12H3zM3 11h18M7 15h4',
     upload: 'M12 16V4M6 10l6-6 6 6M4 20h16', channels: 'M4 12a8 8 0 0 1 16 0M8 12a4 4 0 0 1 8 0M12 12h.01', aiwriter: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z',
     vlibrary: 'M4 5h16v14H4zM10 9l5 3-5 3z', publishing: 'M4 12h12M12 6l6 6-6 6', api: 'M8 6L3 12l5 6M16 6l5 6-5 6'
@@ -156,7 +156,7 @@
     var tabs = document.getElementById('tabs');
     var read = function () { return [].map.call(tabs ? tabs.querySelectorAll('.an-tab') : [], function (a) { var id = (a.getAttribute('href') || '#').slice(1); var t = a.textContent.trim(), pro = /Pro$/.test(t) && t !== 'Free and Pro'; return { id: id, label: pro ? t.replace(/Pro$/, '') : t, pro: pro, icon: id, current: a.getAttribute('aria-selected') === 'true', go: function () { a.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }; }); };
     var cur = function () { var on = read().filter(function (x) { return x.current; })[0]; crumbs('Analytics', on ? on.label : 'Overview'); };
-    sideList('Analytics', 'What your posts achieved', 'A', function () { cur(); var all = read(); return [['Results', all.filter(function (x) { return ['overview', 'activity', 'posts', 'followers'].indexOf(x.id) >= 0; })], ['Learn', all.filter(function (x) { return ['insights', 'compare', 'times', 'formats'].indexOf(x.id) >= 0; })], ['More', all.filter(function (x) { return ['overview', 'activity', 'posts', 'followers', 'insights', 'compare', 'times', 'formats'].indexOf(x.id) < 0; })]]; }, tabs);
+    sideList('Analytics', 'What your posts achieved', 'A', function () { cur(); var all = read(); return [['Results', all.filter(function (x) { return ['overview', 'activity', 'posts', 'followers'].indexOf(x.id) >= 0; })], ['Learn', all.filter(function (x) { return ['insights', 'compare', 'times', 'formats', 'deep'].indexOf(x.id) >= 0; })], ['More', all.filter(function (x) { return ['overview', 'activity', 'posts', 'followers', 'insights', 'compare', 'times', 'formats', 'deep'].indexOf(x.id) < 0; })]]; }, tabs);
     document.body.classList.add('vp-an-side');
   }
 

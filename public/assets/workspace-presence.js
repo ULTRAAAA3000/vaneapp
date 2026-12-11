@@ -94,7 +94,7 @@
     if (holding || (moved && sameView)) hotUntil = Date.now() + 2500;
     var hot = !document.hidden && peers.length && Date.now() < hotUntil;
     // with the live room the poll only watches the content fingerprint; without it, it also carries presence
-    var wait = live ? (document.hidden ? 30000 : 8000) : document.hidden ? 15000 : hot ? 400 : fast ? 1100 : peers.length ? 3000 : 8000;
+    var wait = live ? (document.hidden ? 30000 : 8000) : document.hidden ? 15000 : WS.live.node && peers.length ? 220 : hot ? 400 : fast ? 1100 : peers.length ? 3000 : 8000;
     if (failures) wait = Math.min(60000, wait * Math.pow(2, failures));
     timer = setTimeout(tick, wait);
     document.documentElement.style.setProperty('--ws-glide', live ? '90ms' : Math.min(600, wait + 80) + 'ms');
@@ -163,7 +163,7 @@
       have[p.id] = 1; var c = old.querySelector('[data-p="' + p.id + '"]');
       if (!c) { c = document.createElement('div'); c.className = 'ws-cursor'; c.setAttribute('data-p', p.id); c.style.setProperty('--pc', WS.colorOf(p.label)); c.innerHTML = '<svg viewBox="0 0 16 20" width="16" height="20"><path d="M1 1l13 8.2-5.6 1.3L6.3 16.5z" /></svg><span><b></b><em></em></span>'; old.appendChild(c); c.style.left = p.x + 'px'; c.style.top = p.y + 'px'; }
       c.style.left = p.x + 'px'; c.style.top = p.y + 'px';
-      c.style.transform = 'scale(' + (1 / k) + ')'; c.classList.toggle('typing', !!p.typing);
+      c.style.transform = 'scale(' + (1 / k) + ')'; c.classList.toggle('typing', !!p.typing); c.classList.toggle('grab', !!p.node);
       var act = p.node ? doing(p).split(' · ')[0] : p.typing ? 'typing…' : '';
       var b = c.querySelector('b'), em = c.querySelector('em');
       if (b.textContent !== short(p)) b.textContent = short(p);
@@ -171,6 +171,32 @@
     });
     [].forEach.call(old.children, function (c) { if (!have[c.getAttribute('data-p')]) c.remove(); });
   }
+  // A node somebody else drags slides to each new position (same time and curve as their cursor), instead of jumping on every beat:
+  // with polling the positions come every ~0.3 s, so without this the node teleports.
+  var glides = {};
+  function glideMs() { return live ? 90 : Math.max(120, parseInt(getComputedStyle(document.documentElement).getPropertyValue('--ws-glide'), 10) || 400); }
+  function glide(s, id, x, y) {
+    var g = glides[id], from = g ? g.cur : null;
+    if (!from) { var el = s.plane().querySelector(s.nodeSel(id)); from = el ? { x: parseFloat(el.style.left) || x, y: parseFloat(el.style.top) || y } : { x: x, y: y }; }
+    if (g && g.to.x === x && g.to.y === y) return;
+    if (Math.abs(from.x - x) + Math.abs(from.y - y) > 1500) { s.move(id, x, y); glides[id] = { cur: { x: x, y: y }, to: { x: x, y: y }, t0: 0, ms: 0, from: { x: x, y: y } }; return; }
+    glides[id] = { from: { x: from.x, y: from.y }, to: { x: x, y: y }, cur: { x: from.x, y: from.y }, t0: performance.now(), ms: glideMs() };
+    if (!glides.raf) glides.raf = requestAnimationFrame(glideStep);
+  }
+  function glideStep(now) {
+    glides.raf = 0;
+    var s = surf(), more = false;
+    Object.keys(glides).forEach(function (id) {
+      if (id === 'raf') return;
+      var g = glides[id]; if (!g.ms) return;
+      var t = Math.min(1, (now - g.t0) / g.ms);
+      g.cur = { x: Math.round(g.from.x + (g.to.x - g.from.x) * t), y: Math.round(g.from.y + (g.to.y - g.from.y) * t) };
+      if (s) s.move(id, g.cur.x, g.cur.y);
+      if (t < 1) more = true; else g.ms = 0;
+    });
+    if (more) glides.raf = requestAnimationFrame(glideStep);
+  }
+
   function paintMarks() {
     var want = new Map(), s = surf(), root = document.getElementById('view');
     peers.forEach(function (p) {
@@ -178,12 +204,14 @@
       var col = WS.colorOf(p.label);
       if (p.node && s) {
         var el = s.plane().querySelector(s.nodeSel(p.node));
-        if (el) { want.set(el, { cls: 'ws-held', col: col, txt: short(p) + ' is moving this' }); if (p.nx !== null && p.ny !== null) s.move(p.node, p.nx, p.ny); }
+        if (el) { want.set(el, { cls: 'ws-held', col: col, txt: short(p) + ' is moving this' }); if (p.nx !== null && p.ny !== null) glide(s, p.node, p.nx, p.ny); }
       }
       if (p.item && root) {
         [].forEach.call(root.querySelectorAll('[data-open="' + p.item + '"],[data-id="' + p.item + '"]'), function (el) { if (!want.has(el)) want.set(el, { cls: 'ws-editing', col: col, txt: short(p) + (p.typing ? ' is editing' : ' is looking') }); });
       }
     });
+    var held = {}; peers.forEach(function (p) { if (p.node) held[p.node] = 1; });
+    Object.keys(glides).forEach(function (id) { if (id !== 'raf' && !held[id] && !glides[id].ms) delete glides[id]; });
     // change only what differs, so marks do not flicker on every beat
     [].forEach.call(document.querySelectorAll('.ws-held,.ws-editing'), function (e) { if (!want.has(e)) { e.classList.remove('ws-held', 'ws-editing'); e.style.removeProperty('--pc'); e.removeAttribute('data-peer'); } });
     want.forEach(function (v, el) {

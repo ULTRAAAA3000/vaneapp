@@ -10,13 +10,13 @@
   // Opened from a workspace (?from=workspace) there is a way back; for a team member (&team=1) it also shows the owner's channels they may see, read-only.
   var FROM_WS = /[?&]from=workspace(&|$)/.test(location.search), TEAM = FROM_WS && /[?&]team=1(&|$)/.test(location.search);
   var WSQ = TEAM ? '&workspace=1' : '';
-  var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['insights', 'Insights', true], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
+  var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['insights', 'Insights', true], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['deep', 'Deep dive'], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
   if (TEAM) TABS = TABS.filter(function (t) { return ['activity', 'bot', 'plans'].indexOf(t[0]) === -1; });
   var STAGES = { 1: '1 hour', 2: '24 hours', 3: '7 days', 4: '30 days' };
   var MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
   var SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['reactions', 'Most reactions'], ['likes', 'Most likes'], ['replies', 'Most replies'], ['reposts', 'Most reposts'], ['views', 'Most views']];
   var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  var S = { tab: 'overview', days: 30, sel: null, sort: 'new', q: '', page: 1, d: null, ins: null, insKey: '', act: null, actKey: '', actSel: null };
+  var S = { deep: null, deepKey: '', tab: 'overview', days: 30, sel: null, sort: 'new', q: '', page: 1, d: null, ins: null, insKey: '', act: null, actKey: '', actSel: null };
 
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('vane.analytics.' + k)); localStorage.setItem('vane.analytics.' + k, JSON.stringify(v)); } catch (e) { return null; } }
   var checkoutUrl = function () { return (/^analytics\.vaneapp\.dev$/i.test(location.hostname) ? 'https://vaneapp.dev' : '') + '/checkout?plan=analytics'; };
@@ -690,6 +690,135 @@
   }
 
 
+  // ── Deep dive: records, calendar, momentum, cross-posts, hashtags, words, length, engagement, links (lib/analyticsdeep.ts)
+  function needDeep(cb) {
+    var key = S.d.days + '|' + S.d.selected.join(',');
+    if (S.deepKey === key && S.deep) return cb(S.deep);
+    fetch('/api/analytics/deep?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')) + WSQ, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { S.deep = j; S.deepKey = key; cb(j); } else cb(null); }).catch(function () { cb(null); });
+  }
+  function dCard(title, sub) { var c = el('div', 'glass-d an-deep rounded-2xl p-4 sm:p-5'); c.appendChild(el('p', 'text-sm font-medium', title)); if (sub) c.appendChild(el('p', 'mt-0.5 text-xs text-white/40', sub)); return c; }
+  var dDate = function (d) { var t = new Date(d + 'T12:00:00Z'); return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  function stat(label, value, sub) { var b = el('div', 'an-dstat'); b.appendChild(el('p', 'text-[11px] uppercase tracking-wide text-white/40', label)); b.appendChild(el('p', 'mt-1 text-xl font-semibold tabular-nums', value)); if (sub) b.appendChild(el('p', 'mt-0.5 truncate text-xs text-white/45', sub)); return b; }
+  function deepRecords(j) {
+    var r = j.records, c = dCard('Records', 'The best of the last ' + j.days + ' days, with the numbers posts have now.');
+    var g = el('div', 'mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4');
+    g.appendChild(stat('Best day', r.bestDay ? fmt(r.bestDay.score) : '–', r.bestDay ? dDate(r.bestDay.day) + ' · reactions' : 'no reactions yet'));
+    g.appendChild(stat('Best week', r.bestWeek ? fmt(r.bestWeek.score) : '–', r.bestWeek ? 'from ' + dDate(r.bestWeek.from) : ''));
+    g.appendChild(stat('Posting streak', r.streak.current + (r.streak.current === 1 ? ' day' : ' days'), 'longest: ' + r.streak.best + (r.streak.best === 1 ? ' day' : ' days')));
+    g.appendChild(stat('Active days', String(r.activeDays), r.posts + ' posts in ' + j.days + ' days'));
+    c.appendChild(g);
+    if (r.bestPost) {
+      var b = el('div', 'an-dbest mt-4 rounded-xl p-3');
+      var h = el('div', 'flex items-center justify-between gap-3 text-xs text-white/50'); h.appendChild(el('span', '', 'Best post · ' + (LABEL[r.bestPost.type] || r.bestPost.type) + ' · ' + new Date(r.bestPost.sent_at * 1000).toLocaleDateString())); h.appendChild(el('span', 'font-semibold tabular-nums text-emerald-300', fmt(r.bestPost.score) + ' reactions')); b.appendChild(h);
+      b.appendChild(el('p', 'mt-1.5 line-clamp-3 whitespace-pre-line text-sm text-white/80', r.bestPost.content));
+      c.appendChild(b);
+    }
+    return c;
+  }
+  function deepCalendar(j) {
+    var c = dCard('Reactions calendar', 'Every day of the period; brighter is more reactions. Time zone: ' + j.timeZone + '.');
+    var by = {}, max = 0; j.calendar.forEach(function (d) { by[d.day] = d; max = Math.max(max, d.score); });
+    var today = new Date(), end = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()), start = end - (j.days - 1) * 86400000;
+    start -= ((new Date(start).getUTCDay() + 6) % 7) * 86400000;   // start on a Monday
+    var weeks = Math.ceil((end - start) / 86400000 / 7) + 1;
+    var scroll = el('div', 'mt-3 overflow-x-auto pb-1'), grid = el('div', 'an-cal'); grid.style.gridTemplateColumns = "repeat(" + weeks + ", 14px)";
+    for (var w = 0; w < weeks; w++) for (var d = 0; d < 7; d++) {
+      var t = start + (w * 7 + d) * 86400000, key = new Date(t).toISOString().slice(0, 10), x = by[key], cell = el('span', 'an-cal-d');
+      cell.style.gridColumn = String(w + 1); cell.style.gridRow = String(d + 1);
+      if (t > end) cell.style.visibility = 'hidden';
+      else if (x) { cell.style.background = x.score ? 'rgba(134,239,172,' + (0.18 + 0.8 * x.score / (max || 1)).toFixed(2) + ')' : 'rgba(125,211,252,.22)'; cell.title = dDate(key) + ': ' + x.posts + (x.posts === 1 ? ' post, ' : ' posts, ') + x.score + ' reactions'; }
+      else cell.title = dDate(key) + ': no posts';
+      grid.appendChild(cell);
+    }
+    scroll.appendChild(grid); c.appendChild(scroll);
+    c.appendChild(legendOf([['Posted, no reactions yet', 'rgba(125,211,252,.4)'], ['Reactions', 'rgba(134,239,172,.9)'], ['No posts', 'rgba(255,255,255,.06)']]));
+    return c;
+  }
+  function deepMomentum(m) {
+    var c = dCard('How fast posts collect reactions', m.posts + ' posts that already have their 30-day number. Median share of the final reactions.');
+    if (m.posts < 3) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'Needs at least 3 posts that are 30 days old with reactions.')); return c; }
+    var row = el('div', 'an-mom mt-4');
+    m.at.concat([{ stage: 4, share: 100 }]).forEach(function (x) {
+      var col = el('div', 'an-mom-c'), bar = el('div', 'an-mom-b'), fill = el('div', 'an-mom-f'); fill.style.height = Math.max(x.share, 2) + '%'; bar.appendChild(fill); col.appendChild(el('p', 'text-sm font-semibold tabular-nums', x.share + '%')); col.appendChild(bar); col.appendChild(el('p', 'text-xs text-white/45', STAGES[x.stage])); row.appendChild(col);
+    });
+    c.appendChild(row);
+    var day = m.at.filter(function (x) { return x.stage === 2; })[0];
+    if (day) c.appendChild(el('p', 'mt-3 text-sm text-white/65', day.share >= 80 ? 'Your posts get almost everything in the first day: reply early, the window is short.' : day.share >= 50 ? 'Most reactions come within a day, but posts keep growing for a week.' : 'Your posts keep growing long after the first day: evergreen content works for you.'));
+    return c;
+  }
+  function deepCross(x) {
+    var c = dCard('Same post, different networks', x.groups + ' posts sent to two or more networks, compared at 24 hours.');
+    if (!x.groups) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'Send one post to two networks at once and the winner shows up here.')); return c; }
+    c.appendChild(barRows('', x.nets.map(function (n) { return { label: LABEL[n.type] || n.type, value: n.played ? n.wins / n.played : 0, text: n.wins + ' of ' + n.played + ' won', sub: 'gets ' + n.share + '% of the reactions of the same post on average', color: colorOfType(n.type) }; })).lastChild);
+    return c;
+  }
+  function liftList(title, sub, rows, emptyText) {
+    var c = dCard(title, sub);
+    if (!rows.length) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', emptyText)); return c; }
+    var ul = el('ul', 'mt-3 space-y-1.5');
+    rows.forEach(function (r) {
+      var li = el('li', 'flex items-center gap-3 text-sm');
+      li.appendChild(el('span', 'min-w-0 flex-1 truncate', r.term));
+      li.appendChild(el('span', 'text-xs tabular-nums text-white/40', r.n + ' posts · ' + r.avg));
+      li.appendChild(el('span', 'an-lift ' + (r.lift > 0 ? 'is-up' : r.lift < 0 ? 'is-down' : ''), (r.lift > 0 ? '+' : '') + r.lift + '%'));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul); return c;
+  }
+  function deepLength(rows) {
+    var c = dCard('Length sweet spot', 'Average reactions at 24 hours by number of characters.');
+    if (!rows.length) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'No posts with numbers yet.')); return c; }
+    var max = 0, best = null; rows.forEach(function (r) { max = Math.max(max, r.avg); if (r.n >= 3 && (!best || r.avg > best.avg)) best = r; });
+    var bars = el('div', 'an-len mt-4');
+    rows.forEach(function (r) { var col = el('div', 'an-len-c' + (best === r ? ' is-best' : '') + (r.n < 3 ? ' is-few' : '')), b = el('div', 'an-len-b'); b.style.height = (max ? Math.max(r.avg / max * 100, r.n ? 3 : 0) : 0) + '%'; b.title = r.from + (r.to === null ? '+' : '–' + r.to) + ' characters: ' + r.avg + ' per post, ' + r.n + ' posts'; col.appendChild(b); col.appendChild(el('span', 'an-len-l', r.to === null ? r.from + '+' : String(r.from))); bars.appendChild(col); });
+    c.appendChild(bars);
+    if (best) c.appendChild(el('p', 'mt-3 text-sm text-white/65', 'Best so far: ' + best.from + (best.to === null ? '+ ' : '–' + best.to + ' ') + 'characters, ' + best.avg + ' reactions per post (' + best.n + ' posts).'));
+    return c;
+  }
+  function deepEngagement(rows) {
+    var c = dCard('Engagement by channel', 'Reactions per post for every 100 followers, so a small channel is not judged by its size. Replies = share of reactions that are replies.');
+    if (!rows.length) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'No posts with numbers yet.')); return c; }
+    var t = el('table', 'mt-3 w-full text-left text-sm'), head = el('tr', 'text-xs text-white/40');
+    ['Channel', 'Posts', 'Per post', 'Rate', 'Replies'].forEach(function (h, i) { head.appendChild(el('th', 'pb-2 font-normal' + (i ? ' text-right' : ''), h)); }); t.appendChild(head);
+    rows.forEach(function (r) {
+      var tr = el('tr', 'border-t border-white/[0.06]'), name = el('td', 'py-2 pr-2'), dot = el('span', 'mr-2 inline-block h-2 w-2 rounded-full align-middle'); dot.style.background = colorOf(r.channel_id); name.appendChild(dot); name.appendChild(document.createTextNode((LABEL[r.type] || r.type) + ' · ' + r.name)); tr.appendChild(name);
+      tr.appendChild(el('td', 'py-2 text-right tabular-nums text-white/60', String(r.posts)));
+      tr.appendChild(el('td', 'py-2 text-right tabular-nums', String(r.perPost)));
+      tr.appendChild(el('td', 'py-2 text-right tabular-nums ' + (r.rate === null ? 'text-white/30' : 'text-emerald-300'), r.rate === null ? '–' : r.rate + '%'));
+      tr.appendChild(el('td', 'py-2 text-right tabular-nums text-white/60', r.replyShare + '%'));
+      t.appendChild(tr);
+    });
+    var sc = el('div', 'overflow-x-auto'); sc.appendChild(t); c.appendChild(sc); return c;
+  }
+  function deepLinks(rows) {
+    var c = dCard('Links people clicked', 'Tracked links in your posts (switch on click counts in the editor).');
+    if (!rows.length) { c.appendChild(el('p', 'mt-3 text-sm text-white/50', 'No clicks on tracked links in this period.')); return c; }
+    c.appendChild(barRows('', rows.map(function (r) { var u = r.url.replace(/^https?:\/\/(www\.)?/, ''); return { label: u, value: r.clicks, text: fmt(r.clicks) + (r.clicks === 1 ? ' click' : ' clicks'), sub: r.network ? (LABEL[r.network] || r.network) : '', color: COLORS[3] }; })).lastChild);
+    return c;
+  }
+  function renderDeep() {
+    var root = $('tab-deep'); root.textContent = '';
+    if (!S.d.selected.length) { root.appendChild(empty('Pick at least one network above.')); return; }
+    root.appendChild(el('p', 'text-sm text-white/45', 'Loading…'));
+    needDeep(function (j) {
+      root.textContent = '';
+      if (!j || !j.records) { root.appendChild(empty('Deep dive is not available right now. Please try again in a moment.')); return; }
+      if (!j.records.posts) { root.appendChild(empty('No published posts in this period yet.')); return; }
+      root.appendChild(deepRecords(j));
+      root.appendChild(deepCalendar(j));
+      if (!j.pro) { root.appendChild(lock('Go deeper with Analytics Pro', 'How fast posts collect reactions, which network wins the same post, hashtags and words that lift reactions, the length sweet spot, engagement per follower and the links people click.')); return; }
+      var two = el('div', 'grid items-start gap-3 lg:grid-cols-2');
+      two.appendChild(deepMomentum(j.momentum)); two.appendChild(deepCross(j.cross));
+      two.appendChild(liftList('Hashtags that lift', 'Average reactions with the hashtag vs your usual post (2+ posts).', j.hashtags, 'Use the same hashtag in two or more posts to compare.'));
+      two.appendChild(liftList('Words that lift', 'Words in posts that do better than usual (3+ posts). A hint, not a rule.', j.words, 'Not enough posts with numbers to compare words yet.'));
+      root.appendChild(two);
+      root.appendChild(deepLength(j.length));
+      root.appendChild(deepEngagement(j.engagement));
+      root.appendChild(deepLinks(j.links));
+      root.appendChild(el('p', 'text-xs leading-relaxed text-white/40', 'Based on ' + j.sample + ' posts that have their 24-hour numbers. What happened with your own posts, not a law: small numbers prove little.'));
+    });
+  }
+
   // ── Telegram bot
   var LANG_NAME = { en: 'English', ru: 'Русский', uk: 'Українська', de: 'Deutsch' };
   var pollTimer = null;
@@ -801,7 +930,7 @@
     TABS.forEach(function (t) { $('tab-' + t[0]).classList.toggle('hidden', S.tab !== t[0]); });
     $('filters').classList.toggle('hidden', S.tab === 'plans' || S.tab === 'bot');
   }
-  function renderTab() { ({ overview: renderOverview, activity: renderActivity, posts: renderPosts, followers: renderFollowers, insights: renderInsights, compare: renderCompare, times: renderTimes, formats: renderFormats, bot: renderBot, plans: renderPlans })[S.tab](); }
+  function renderTab() { ({ overview: renderOverview, activity: renderActivity, posts: renderPosts, followers: renderFollowers, insights: renderInsights, compare: renderCompare, times: renderTimes, formats: renderFormats, deep: renderDeep, bot: renderBot, plans: renderPlans })[S.tab](); }
   function render() {
     var d = S.d;
     $('gate').classList.add('hidden'); $('gate').classList.remove('flex'); $('dash').classList.remove('hidden');
