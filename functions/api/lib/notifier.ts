@@ -8,7 +8,7 @@ import { encryptToken, decryptToken } from './crypto';
 import { callJson } from './httpcall';
 
 export const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,60}$/;
-export const DAILY_CAP = 60;
+export const DAILY_CAP = 120;
 export const MAX_TEXT = 3800;
 const API = 'https://api.telegram.org/bot';
 
@@ -125,8 +125,63 @@ export async function removeNotifier(env: Env, userId: string): Promise<boolean>
 
 export type Sent = 'ok' | 'not_set' | 'limit' | 'fail';
 
-/** one plain-text message to the person's own bot chat; counted against the daily cap before it is sent */
+/** one message to the person's own bot chat; counted against the daily cap before it is sent.
+ *  Plain text by default. Text with ```fenced``` blocks is sent as HTML: each block becomes a <pre> that Telegram copies with one tap. */
 export async function notify(env: Env, userId: string, text: string): Promise<Sent> {
+  if (!text.includes('```')) return send(env, userId, { text: text.slice(0, MAX_TEXT) });
+  const parts = text.slice(0, MAX_TEXT).split('```');
+  const html = parts.map((p, i) => (i % 2 ? `<pre>${escHtml(p.replace(/^[a-z]*\n/, '').trim())}</pre>` : escHtml(p))).join('');
+  return send(env, userId, { text: html, parse_mode: 'HTML' });
+}
+
+export const escHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export type LeadKind = 'lead' | 'conversation' | 'launch' | 'listing' | 'weak';
+export interface Lead { kind: LeadKind; title: string; url: string; who?: string; why?: string; reply?: string }
+const KIND: Record<LeadKind, string> = { lead: '🔥 ЛИД', conversation: '💬 РАЗГОВОР', launch: '🚀 ЗАПУСК', listing: '📋 КАТАЛОГ', weak: '· слабый' };
+export const MAX_LEADS = 10;
+
+/** a lead as one Telegram message: what it is, who, why, the reply in a tap-to-copy block, and an "Open" button */
+export function leadMessage(l: Lead): { text: string; parse_mode: 'HTML'; reply_markup?: unknown } {
+  const head = `<b>${KIND[l.kind] ?? KIND.weak}</b> · ${escHtml(l.title.slice(0, 200))}`;
+  const lines = [head];
+  if (l.who) lines.push(`👤 ${escHtml(l.who.slice(0, 200))}`);
+  if (l.why) lines.push(`<i>${escHtml(l.why.slice(0, 400))}</i>`);
+  lines.push(escHtml(l.url));
+  if (l.reply) lines.push('', 'Ответ (нажми, чтобы скопировать):', `<pre>${escHtml(l.reply.slice(0, 2500))}</pre>`);
+  const ok = /^https?:\/\//i.test(l.url);
+  return { text: lines.join('\n').slice(0, MAX_TEXT), parse_mode: 'HTML', ...(ok ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть ↗', url: l.url }]] } } : {}) };
+}
+
+/** checks what an assistant sent: a list of 1..MAX_LEADS leads with a kind, a title and an http(s) address */
+export function cleanLeads(input: unknown): { ok: true; leads: Lead[] } | { ok: false; error: string } {
+  if (!Array.isArray(input) || !input.length) return { ok: false, error: 'Give "items": a list of 1 to ' + MAX_LEADS + ' leads.' };
+  if (input.length > MAX_LEADS) return { ok: false, error: `At most ${MAX_LEADS} leads per call.` };
+  const leads: Lead[] = [];
+  for (const x of input) {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const str = (k: string): string => (typeof o[k] === 'string' ? (o[k] as string).trim() : '');
+    const kind = (str('kind') || 'weak') as LeadKind;
+    if (!(kind in KIND)) return { ok: false, error: `Unknown kind "${kind}". Use lead, conversation, launch, listing or weak.` };
+    if (!str('title') || !/^https?:\/\/\S+$/i.test(str('url'))) return { ok: false, error: 'Every lead needs a "title" and an http(s) "url".' };
+    leads.push({ kind, title: str('title'), url: str('url'), who: str('who') || undefined, why: str('why') || undefined, reply: str('reply') || undefined });
+  }
+  return { ok: true, leads };
+}
+
+/** an optional intro line, then one message per lead. Returns how many went out and why it stopped, if it did. */
+export async function sendLeads(env: Env, userId: string, leads: Lead[], intro = ''): Promise<{ sent: number; stopped: Sent | null }> {
+  let sent = 0;
+  if (intro.trim()) { const r = await send(env, userId, { text: intro.trim().slice(0, MAX_TEXT) }); if (r !== 'ok') return { sent, stopped: r }; }
+  for (const l of leads) {
+    const r = await send(env, userId, leadMessage(l));
+    if (r !== 'ok') return { sent, stopped: r };
+    sent++;
+  }
+  return { sent, stopped: null };
+}
+
+async function send(env: Env, userId: string, payload: Record<string, unknown>): Promise<Sent> {
   let row: Row | null = null;
   try { row = await env.DB.prepare('SELECT token_enc, chat_id, bot_name, day, sent, created_at FROM notifier_bots WHERE user_id = ?1').bind(userId).first<Row>(); } catch { return 'not_set'; }
   if (!row || !env.ENCRYPTION_KEY) return 'not_set';
@@ -137,7 +192,7 @@ export async function notify(env: Env, userId: string, text: string): Promise<Se
   if (!took.meta || took.meta.changes !== 1) return 'limit';
   try {
     const token = await decryptToken(row.token_enc, env.ENCRYPTION_KEY);
-    const r = await tgCall(token, 'sendMessage', { chat_id: row.chat_id, text: text.slice(0, MAX_TEXT), disable_web_page_preview: true });
+    const r = await tgCall(token, 'sendMessage', { chat_id: row.chat_id, disable_web_page_preview: true, ...payload });
     return r.ok ? 'ok' : 'fail';
   } catch { return 'fail'; }
 }

@@ -129,6 +129,18 @@ check('the last hour is run 3 of 3', last && last.index === 3);
 check('the next day runs again', (await n.takeScheduledRun(env, 'u1', at('2026-12-12T07:41:00Z'))) !== null);
 check('another account has nothing due', (await n.takeScheduledRun(env, 'u2', at('2026-12-11T07:41:00Z'))) === null);
 
+console.log('\nLeads with a button and a copy block');
+const lm = n.leadMessage({ kind: 'lead', title: 'Needs a <Bluesky> scheduler', url: 'https://news.ycombinator.com/item?id=1', who: 'anna', why: 'asks directly', reply: 'Try this & that' });
+check('a lead is HTML with an escaped title, a <pre> reply and an Open button', lm.parse_mode === 'HTML' && lm.text.includes('&lt;Bluesky&gt;') && lm.text.includes('<pre>Try this &amp; that</pre>') && lm.reply_markup.inline_keyboard[0][0].url === 'https://news.ycombinator.com/item?id=1');
+check('bad lead lists are refused', n.cleanLeads([]).ok === false && n.cleanLeads([{ kind: 'lead', title: 'x', url: 'javascript:alert(1)' }]).ok === false && n.cleanLeads([{ kind: 'spam', title: 'x', url: 'https://a.b' }]).ok === false);
+const good = n.cleanLeads([{ kind: 'conversation', title: 'How to grow on Mastodon', url: 'https://mastodon.social/@a/1', reply: 'Hi' }, { kind: 'weak', title: 'Old thread', url: 'https://lemmy.world/post/2' }]);
+calls = [];
+const sl = await n.sendLeads(env, 'u1', good.leads, 'Run 1 of 3');
+check('the intro and every lead go out as separate messages', sl.sent === 2 && sl.stopped === null && calls.filter((c) => c.method === 'sendMessage').length === 3);
+calls = [];
+await n.notify(env, 'u1', 'Reply:\n```\nCopy <me>\n```');
+check('a fenced block in a plain report becomes a tap-to-copy <pre>', calls[0].body.parse_mode === 'HTML' && calls[0].body.text.includes('<pre>Copy &lt;me&gt;</pre>'));
+
 console.log('\nDisconnecting');
 check('removing it leaves nothing to send to', (await n.removeNotifier(env, 'u1')) && (await n.notify(env, 'u1', 'hi')) === 'not_set' && (await n.getNotifier(env, 'u1')) === null);
 check('a database without the table does not break the page', (await n.getNotifier({ DB: { prepare: () => { throw new Error('no such table'); } } }, 'u1')) === null);

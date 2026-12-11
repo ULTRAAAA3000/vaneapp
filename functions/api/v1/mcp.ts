@@ -18,7 +18,7 @@
  * directly (the public API has no such routes); a test key keeps its promise there too: editing a scheduled post is only checked, never
  * done. Drafts and snippets are private notes that publish nothing, so they work with a test key as well.
  */
-import { getNotifier, notify, takeRequest, takeScheduledRun } from '../lib/notifier';
+import { cleanLeads, getNotifier, MAX_LEADS, notify, sendLeads, takeRequest, takeScheduledRun } from '../lib/notifier';
 import { forcedKeyOf, forceKeyId, requireApiKey, type ApiKeyContext } from '../lib/apikeys';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -292,6 +292,35 @@ const NEXT_REQUEST_TOOL = {
   description: 'Returns the oldest "run now" request the user sent from their own Telegram bot (/run, with an optional focus) and marks it taken, or, if none, whether one of the owner chosen hours for automatic runs has come. Call it at the start of every firing: it answers RUN NOW (a request: do a full run, with the focus if one was given), SCHEDULED RUN (an hour the owner chose has come: it says which run of the day this is), or nothing due (end quietly).',
   annotations: { title: 'Next request from my Telegram bot', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+} as const;
+/** Leads as separate Telegram messages, each with an "Open" button and the reply in a tap-to-copy block. */
+const LEADS_TOOL = {
+  name: 'vane_send_leads',
+  title: 'Send leads to my Telegram',
+  description: 'Sends found leads to the user\u2019s own Telegram bot, one message per lead: kind, title, who, why, the link with an Open button, and the drafted reply in a block the user copies with one tap. Use it for every lead in a report instead of putting leads into vane_notify_me. Up to ' + MAX_LEADS + ' per call; call again for more.',
+  annotations: { title: 'Send leads to my Telegram', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  inputSchema: {
+    type: 'object',
+    properties: {
+      intro: { type: 'string', maxLength: 600, description: 'Optional first line, e.g. "Run 1 of 3: 5 items".' },
+      items: {
+        type: 'array', minItems: 1, maxItems: MAX_LEADS,
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['lead', 'conversation', 'launch', 'listing', 'weak'] },
+            title: { type: 'string', description: 'What the post or thread is, one line.' },
+            url: { type: 'string', description: 'Direct http(s) link to the post or thread.' },
+            who: { type: 'string', description: 'Who wrote it, one line.' },
+            why: { type: 'string', description: 'Why it is worth a reply, one line (Russian).' },
+            reply: { type: 'string', description: 'The drafted reply, ready to paste (English).' },
+          },
+          required: ['kind', 'title', 'url'], additionalProperties: false,
+        },
+      },
+    },
+    required: ['items'], additionalProperties: false,
+  },
 } as const;
 const PRO_TOOL_NAMES = new Set(PRO_TOOLS.map((t) => t.name));
 
@@ -843,7 +872,7 @@ async function toolNotify(env: Env, request: Request, args: Record<string, unkno
   note(request, '', r === 'ok', r === 'ok' ? 'message sent to the owner\'s bot' : `not sent: ${r}`);
   if (r === 'ok') return text('Sent.');
   if (r === 'not_set') return text('No Telegram bot is connected. The user can connect one in Vane, Agents tab.', true);
-  if (r === 'limit') return text('The daily limit of messages (60) is used up. Try again tomorrow.', true);
+  if (r === 'limit') return text('The daily limit of messages (120) is used up. Try again tomorrow.', true);
   return text('Telegram did not take the message. The user may need to press Start in the bot again.', true);
 }
 
@@ -937,7 +966,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
     case 'tools/list': {
       if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
       // always listed on paid plans: without a bot on THIS account they answer so, instead of silently not existing
-      return rpcResult(id, { tools: [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, NEXT_REQUEST_TOOL] });
+      return rpcResult(id, { tools: [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, LEADS_TOOL, NEXT_REQUEST_TOOL] });
     }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
@@ -969,6 +998,17 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_notify_me') {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_notify_me', text(PAID_ONLY, true)); }
         return finish('vane_notify_me', await toolNotify(env, request, args));
+      }
+      if (p.name === 'vane_send_leads') {
+        if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_send_leads', text(PAID_ONLY, true)); }
+        const who = authOf(request);
+        if (!who) return finish('vane_send_leads', text('Not signed in.', true));
+        const c = cleanLeads(args.items);
+        if (!c.ok) return finish('vane_send_leads', text(c.error, true));
+        const r = await sendLeads(env, who.userId, c.leads, typeof args.intro === 'string' ? args.intro : '');
+        note(request, '', r.stopped === null, `${r.sent} lead(s) sent` + (r.stopped ? `, stopped: ${r.stopped}` : ''));
+        if (r.stopped === null) return finish('vane_send_leads', text(`Sent ${r.sent} lead message(s).`));
+        return finish('vane_send_leads', text(`Sent ${r.sent}, then stopped: ${r.stopped === 'not_set' ? 'no bot is connected to this account' : r.stopped === 'limit' ? 'the daily limit of messages is used up' : 'Telegram did not take the message'}.`, true));
       }
       if (p.name === 'vane_next_request') {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_next_request', text(PAID_ONLY, true)); }
