@@ -936,8 +936,8 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
     case 'ping': return rpcResult(id, {});
     case 'tools/list': {
       if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
-      const who = authOf(request);
-      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, NEXT_REQUEST_TOOL] : [...TOOLS, ...PRO_TOOLS] });
+      // always listed on paid plans: without a bot on THIS account they answer so, instead of silently not existing
+      return rpcResult(id, { tools: [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, NEXT_REQUEST_TOOL] });
     }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
@@ -974,6 +974,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_next_request', text(PAID_ONLY, true)); }
         const who = authOf(request);
         if (!who) return finish('vane_next_request', text('Not signed in.', true));
+        if (!(await getNotifier(env, who.userId))) return finish('vane_next_request', text('No Telegram bot is connected to THIS Vane account (the one this assistant is signed in with). Connect the bot in Vane → Agents while signed in to this same account.', true));
         const got = await takeRequest(env, who.userId);
         const due = got ? null : await takeScheduledRun(env, who.userId);
         note(request, '', true, got ? 'run-now request taken' : due ? 'scheduled run due' : 'nothing due');
