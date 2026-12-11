@@ -32,7 +32,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const parsed = await readJson(request, 1024);
   if (!parsed.ok || !isRecord(parsed.data)) return json({ ok: true, peers: [], rev: '' }, 200, NO);
   try {
-    await beat(env, g.workspace.id, g.userId, readBeat(parsed.data));
+    await beat(env, g.workspace.id, g.userId, readBeat(parsed.data, g.role));
     return await snapshot(env, g.workspace.id, g.userId);
   } catch {
     return json({ ok: true, peers: [], rev: '' }, 200, NO);   // not migrated yet: the workspace simply works without live features

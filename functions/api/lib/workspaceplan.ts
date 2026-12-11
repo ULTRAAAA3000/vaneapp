@@ -49,13 +49,12 @@ async function readTask(env: Env, ws: string, b: Record<string, unknown>, partia
 }
 
 export async function createTask(env: Env, ws: string, by: string, b: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_tasks WHERE workspace_id = ?1').bind(ws).first<{ n: number }>();
-  if ((n?.n ?? 0) >= TASKS_MAX) return { ok: false, error: `A workspace keeps up to ${TASKS_MAX} tasks. Delete finished ones first.` };
   const f = await readTask(env, ws, b, false);
   if (typeof f === 'string') return { ok: false, error: f };
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO workspace_tasks (id, workspace_id, title, notes, status, assignee_id, due, item_id, campaign_id, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)')
-    .bind(id, ws, f.title, f.notes ?? '', f.status ?? 'todo', f.assignee_id ?? null, f.due ?? null, f.item_id ?? null, f.campaign_id ?? null, by).run();
+  const r = await env.DB.prepare('INSERT INTO workspace_tasks (id, workspace_id, title, notes, status, assignee_id, due, item_id, campaign_id, created_by) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE (SELECT COUNT(*) FROM workspace_tasks WHERE workspace_id = ?2) < ?11')
+    .bind(id, ws, f.title, f.notes ?? '', f.status ?? 'todo', f.assignee_id ?? null, f.due ?? null, f.item_id ?? null, f.campaign_id ?? null, by, TASKS_MAX).run();
+  if (!r.meta.changes) return { ok: false, error: `A workspace keeps up to ${TASKS_MAX} tasks. Delete finished ones first.` };
   return { ok: true, id };
 }
 export async function updateTask(env: Env, ws: string, id: string, b: Record<string, unknown>): Promise<boolean | string> {

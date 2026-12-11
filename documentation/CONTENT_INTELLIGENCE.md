@@ -201,3 +201,7 @@ Insight {
 
 ## Live work (2026-12-11)
 Everyone in the workspace sees who is online, where their pointer is on the Ideas board and the mind map (with name), which node or sticky they are dragging (it moves live for the others), which post they have open or are typing in (badge on the card, bar in the post drawer), and the board reloads itself when a teammate changes something (never while you are typing or dragging). Table `workspace_presence` (migration 0037, `npm run db:migrate:workspace-presence`), endpoint `/api/cowork/presence`, client `workspace-presence.js`. It is polling (about 0.7 s with company, 4 s alone), not sockets: positions glide between updates; true multi-cursor text editing would need Durable Objects.
+
+## Workspace audit, 2026-12-11
+
+21 findings fixed: comment rate limits and thread cap, one owner notification per post per 10 min; cheap presence (one conditional upsert, separate shield bucket); optimistic conflict checks (`was` / `ifUpdated`, 409 `changed`); latest-300 comments; delete only your own (owner any); strict CSP on workspace, approve, client-report, analytics; experiments and playbook hidden without Analytics access; safe channel-limit parsing; board-bounded idea coordinates; atomic limits and one draft per idea; digest uses the owner's timezone; owner account deletion with members needs confirmation and warns the team. Tests: `scripts/cowork-audit-unit.mjs`.

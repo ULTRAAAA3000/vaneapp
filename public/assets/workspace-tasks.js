@@ -49,7 +49,7 @@
     pane.querySelector('#tForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var body = { title: $('tTitle').value, notes: $('tNotes').value, assigneeId: $('tWho').value || null, due: $('tDue').value || null, campaignId: $('tCamp').value || null };
-      if (t) body.id = t.id;
+      if (t) { body.id = t.id; body.was = { title: t.title, notes: t.notes, assigneeId: t.assigneeId, due: t.due, campaignId: t.campaignId }; }
       WS.api(t ? 'PATCH' : 'POST', '/api/cowork/tasks', body).then(function (r) { if (!r.ok) return WS.toast(r.error || 'Could not save.', true); WS.close(); load().then(shell); });
     });
     var del = pane.querySelector('#tDel');

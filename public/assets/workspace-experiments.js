@@ -4,7 +4,7 @@
   var esc = WS.esc, view = null, $ = function (id) { return document.getElementById(id); };
   var X = { list: [] };
   var canEdit = function () { return WS.can('edit') && !WS.S.frozen; };
-  var STATE = { waiting: ['', 'Waiting for results'], no_difference: ['', 'No clear difference'], leans: ['ok', 'Leans one way'] };
+  var STATE = { hidden: ['', 'Results are not shared with your role'], waiting: ['', 'Waiting for results'], no_difference: ['', 'No clear difference'], leans: ['ok', 'Leans one way'] };
 
   function side(e, v) {
     var s = e[v];

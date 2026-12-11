@@ -424,6 +424,7 @@
   // ── Ideas under the insights: reuse what worked (saved as DRAFTS only) and a plan for next week
   function slotText(at, tz) { try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at * 1000)); } catch (e) { return new Date(at * 1000).toUTCString(); } }
   function renderIdeas(root) {
+    if (TEAM) return;   // 'worth using again' is built from the signed-in person's OWN account, never the team owner's, and it saves drafts: not for a member's view
     var wrap = el('div', 'space-y-3'); root.appendChild(wrap);
     fetch('/api/analytics/suggestions', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.ok || S.tab !== 'insights') return;

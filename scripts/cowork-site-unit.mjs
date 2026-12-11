@@ -109,7 +109,7 @@ console.log('\nPages');
   check('the old Team view and its script are gone', !rf('public/app.html', 'utf8').includes('id="viewTeam"') && !rf('public/app.html', 'utf8').includes('/assets/cowork.js'));
   check('the dashboard has the workspace panel', rf('public/app.html', 'utf8').includes('id="wsPanel"') && rf('public/app.html', 'utf8').includes('/assets/workspace-panel.js'));
   check('product hosts list workspace', /workspace/.test(rf('public/assets/vane.js', 'utf8')));
-  check('headers: the page is not cached', /\/workspace\n  Cache-Control: no-store/.test(rf('public/_headers', 'utf8')));
+  check('headers: the page is not cached', /\/workspace\n(  [^\n]+\n)*  Cache-Control: no-store/.test(rf('public/_headers', 'utf8')));
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

@@ -28,11 +28,9 @@ export async function getEntry(env: Env, workspaceId: string, id: string): Promi
 
 /** null = the library is full. */
 export async function addEntry(env: Env, workspaceId: string, by: string, kind: Kind, title: string, body: string): Promise<string | null> {
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_snippets WHERE workspace_id = ?1').bind(workspaceId).first<{ n: number }>();
-  if ((n?.n ?? 0) >= LIBRARY_MAX) return null;
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO workspace_snippets (id, workspace_id, kind, title, body, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(id, workspaceId, kind, title, body, by).run();
-  return id;
+  const r = await env.DB.prepare('INSERT INTO workspace_snippets (id, workspace_id, kind, title, body, created_by) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM workspace_snippets WHERE workspace_id = ?2) < ?7').bind(id, workspaceId, kind, title, body, by, LIBRARY_MAX).run();
+  return r.meta.changes ? id : null;
 }
 
 export const mayChange = (e: Entry, userId: string, role: Role): boolean => role === 'owner' || (role === 'editor' && e.createdBy === userId);

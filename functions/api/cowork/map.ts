@@ -8,9 +8,11 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
-import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
+import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
-import { addEdge, addNode, deleteEdge, deleteNode, EDGES_MAX, loadMap, updateNode } from '../lib/workspaceideas';
+import { mayRemove, NOT_YOURS } from '../lib/workspacerights';
+import { changedUnder, CONFLICT_TEXT } from '../lib/workspaceconflict';
+import { addEdge, addNode, deleteEdge, deleteNode, EDGES_MAX, getNode, loadMap, updateNode } from '../lib/workspaceideas';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'view');
@@ -44,6 +46,10 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
   if (!isRecord(b) || typeof b.id !== 'string' || !UUID_RE.test(b.id)) return fail(400, 'Which node?');
+  if (b.was !== undefined) {
+    const cur = await getNode(env, g.workspace.id, b.id);
+    if (cur && changedUnder({ label: cur.label, note: cur.note, color: cur.color }, b.was, ['label', 'note', 'color'].filter((k) => b[k] !== undefined))) return failCode(409, 'changed', CONFLICT_TEXT);
+  }
   const r = await updateNode(env, g.workspace.id, b.id, b);
   return r === true ? json({ ok: true }) : typeof r === 'string' ? fail(400, r) : fail(404, 'Not found.');
 };
@@ -53,6 +59,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!g.ok) return g.response;
   const u = new URL(request.url), id = u.searchParams.get('id'), edgeId = u.searchParams.get('edgeId');
   if (edgeId !== null) return edgeId && UUID_RE.test(edgeId) && (await deleteEdge(env, g.workspace.id, edgeId)) ? json({ ok: true }) : fail(404, 'Not found.');
+  if (id && UUID_RE.test(id) && !(await mayRemove(env, 'workspace_map_nodes', g.workspace.id, id, g.userId, g.role))) return fail(403, NOT_YOURS);
   return id && UUID_RE.test(id) && (await deleteNode(env, g.workspace.id, id)) ? json({ ok: true }) : fail(404, 'Not found.');
 };
 

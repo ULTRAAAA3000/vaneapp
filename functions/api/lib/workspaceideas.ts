@@ -13,6 +13,8 @@ export const IDEAS_MAX = 300, NODES_MAX = 400, EDGES_MAX = 800, TITLE_MAX = 120,
 export type Color = (typeof COLORS)[number];
 export type Status = (typeof STATUSES)[number];
 
+/** Stickies live on a 3200 x 2200 board; the mind map is a free canvas and may go negative. */
+const clampBoard = (v: unknown, d: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : d);
 const clampXY = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-COORD_MAX, Math.min(COORD_MAX, Math.round(v))) : d);
 export const colorOf = (v: unknown, d: Color = 'yellow'): Color => ((COLORS as readonly string[]).includes(v as string) ? (v as Color) : d);
 
@@ -37,7 +39,7 @@ export async function getIdea(env: Env, workspaceId: string, id: string, me: str
   return r ? toIdea(r) : null;
 }
 export async function ideaComments(env: Env, id: string): Promise<IdeaComment[]> {
-  const { results } = await env.DB.prepare('SELECT c.id, u.email, c.body, c.created_at FROM workspace_idea_comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.idea_id = ?1 ORDER BY c.created_at, c.rowid LIMIT 200').bind(id).all<{ id: string; email: string | null; body: string; created_at: number }>();
+  const { results } = await env.DB.prepare('SELECT id, email, body, created_at FROM (SELECT c.id, u.email, c.body, c.created_at, c.rowid AS rid FROM workspace_idea_comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.idea_id = ?1 ORDER BY c.created_at DESC, c.rowid DESC LIMIT 300) ORDER BY created_at, rid').bind(id).all<{ id: string; email: string | null; body: string; created_at: number }>();
   return results.map((r) => ({ id: r.id, authorEmail: r.email, body: r.body, createdAt: r.created_at }));
 }
 
@@ -48,15 +50,14 @@ export function readFields(b: Record<string, unknown>, base?: Idea): Fields | st
   if (!title) return 'Give the idea a short title.';
   if (title.length > TITLE_MAX) return `The title can be at most ${TITLE_MAX} characters.`;
   if (body.length > BODY_MAX) return `The text can be at most ${BODY_MAX} characters.`;
-  return { title, body, color: colorOf(b.color, base?.color ?? 'yellow'), x: clampXY(b.x, base?.x ?? 0), y: clampXY(b.y, base?.y ?? 0) };
+  return { title, body, color: colorOf(b.color, base?.color ?? 'yellow'), x: clampBoard(b.x, base?.x ?? 0, 2980), y: clampBoard(b.y, base?.y ?? 0, 2100) };
 }
 
 export async function createIdea(env: Env, workspaceId: string, authorId: string, f: Fields): Promise<string | null> {
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_ideas WHERE workspace_id = ?1').bind(workspaceId).first<{ n: number }>();
-  if ((n?.n ?? 0) >= IDEAS_MAX) return null;
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO workspace_ideas (id, workspace_id, author_id, title, body, color, x, y) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(id, workspaceId, authorId, f.title, f.body, f.color, f.x, f.y).run();
-  return id;
+  const r = await env.DB.prepare('INSERT INTO workspace_ideas (id, workspace_id, author_id, title, body, color, x, y) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE (SELECT COUNT(*) FROM workspace_ideas WHERE workspace_id = ?2) < ?9')
+    .bind(id, workspaceId, authorId, f.title, f.body, f.color, f.x, f.y, IDEAS_MAX).run();
+  return r.meta.changes ? id : null;
 }
 
 /** Text and colour: the author or the owner. Position and status: any editor (a board is shared). */
@@ -74,7 +75,7 @@ export async function updateIdea(env: Env, workspaceId: string, id: string, p: {
   if (!sets.length) return true;
   return (await env.DB.prepare(`UPDATE workspace_ideas SET ${sets.join(', ')}, updated_at = unixepoch() WHERE id = ?1 AND workspace_id = ?2`).bind(id, workspaceId, ...vals).run()).meta.changes > 0;
 }
-export const moveOf = (b: Record<string, unknown>): { x?: number; y?: number } => ({ ...(typeof b.x === 'number' ? { x: clampXY(b.x, 0) } : {}), ...(typeof b.y === 'number' ? { y: clampXY(b.y, 0) } : {}) });
+export const moveOf = (b: Record<string, unknown>): { x?: number; y?: number } => ({ ...(typeof b.x === 'number' ? { x: clampBoard(b.x, 0, 2980) } : {}), ...(typeof b.y === 'number' ? { y: clampBoard(b.y, 0, 2100) } : {}) });
 
 export async function deleteIdea(env: Env, workspaceId: string, id: string): Promise<boolean> {
   return (await env.DB.prepare('DELETE FROM workspace_ideas WHERE id = ?1 AND workspace_id = ?2').bind(id, workspaceId).run()).meta.changes > 0;
@@ -101,7 +102,13 @@ export async function ideaToDraft(env: Env, workspaceId: string, userId: string,
   const text = (idea.body ? `${idea.title}\n\n${idea.body}` : idea.title).slice(0, 5000);
   const itemId = await createItem(env, workspaceId, userId, { content: text, channelIds: [], mediaUrl: null, scheduledAt: null });
   if (!itemId) return { ok: false, error: 'The workspace keeps up to 200 posts. Delete some first.' };
-  await env.DB.prepare("UPDATE workspace_ideas SET item_id = ?3, status = 'used', updated_at = unixepoch() WHERE id = ?1 AND workspace_id = ?2").bind(idea.id, workspaceId, itemId).run();
+  // claim the idea for this draft: if a second click got there first, ours is dropped and the first draft is returned (never two drafts)
+  const claim = await env.DB.prepare("UPDATE workspace_ideas SET item_id = ?3, status = 'used', updated_at = unixepoch() WHERE id = ?1 AND workspace_id = ?2 AND (item_id IS NULL OR item_id NOT IN (SELECT id FROM workspace_items WHERE workspace_id = ?2))").bind(idea.id, workspaceId, itemId).run();
+  if (!claim.meta.changes) {
+    await env.DB.prepare('DELETE FROM workspace_items WHERE id = ?1 AND workspace_id = ?2').bind(itemId, workspaceId).run();
+    const cur = await env.DB.prepare('SELECT item_id FROM workspace_ideas WHERE id = ?1 AND workspace_id = ?2').bind(idea.id, workspaceId).first<{ item_id: string | null }>();
+    return cur?.item_id ? { ok: true, itemId: cur.item_id } : { ok: false, error: 'This idea is gone.' };
+  }
   return { ok: true, itemId };
 }
 
@@ -115,9 +122,10 @@ export async function loadMap(env: Env, workspaceId: string): Promise<{ nodes: N
   return { nodes: n.results.map((r) => ({ id: r.id, label: r.label, note: r.note, color: r.color, x: r.x, y: r.y, ideaId: r.idea_id })), edges: e.results.map((r) => ({ id: r.id, from: r.from_id, to: r.to_id })) };
 }
 
+export async function getNode(env: Env, workspaceId: string, id: string): Promise<{ label: string; note: string; color: string } | null> {
+  return env.DB.prepare('SELECT label, note, color FROM workspace_map_nodes WHERE id = ?1 AND workspace_id = ?2').bind(id, workspaceId).first<{ label: string; note: string; color: string }>();
+}
 export async function addNode(env: Env, workspaceId: string, by: string, b: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_map_nodes WHERE workspace_id = ?1').bind(workspaceId).first<{ n: number }>();
-  if ((n?.n ?? 0) >= NODES_MAX) return { ok: false, error: `The map keeps up to ${NODES_MAX} nodes.` };
   let label = typeof b.label === 'string' ? b.label.trim() : '', note = typeof b.note === 'string' ? b.note.trim().slice(0, 600) : '', ideaId: string | null = null;
   if (typeof b.ideaId === 'string') {
     const idea = await env.DB.prepare('SELECT id, title FROM workspace_ideas WHERE id = ?1 AND workspace_id = ?2').bind(b.ideaId, workspaceId).first<{ id: string; title: string }>();
@@ -127,7 +135,9 @@ export async function addNode(env: Env, workspaceId: string, by: string, b: Reco
   if (!label) return { ok: false, error: 'Give the node a name.' };
   if (label.length > 80) return { ok: false, error: 'A node name can be at most 80 characters.' };
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO workspace_map_nodes (id, workspace_id, label, note, color, x, y, idea_id, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(id, workspaceId, label, note, colorOf(b.color, 'violet'), clampXY(b.x, 0), clampXY(b.y, 0), ideaId, by).run();
+  const ins = await env.DB.prepare('INSERT INTO workspace_map_nodes (id, workspace_id, label, note, color, x, y, idea_id, created_by) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE (SELECT COUNT(*) FROM workspace_map_nodes WHERE workspace_id = ?2) < ?10')
+    .bind(id, workspaceId, label, note, colorOf(b.color, 'violet'), clampXY(b.x, 0), clampXY(b.y, 0), ideaId, by, NODES_MAX).run();
+  if (!ins.meta.changes) return { ok: false, error: `The map keeps up to ${NODES_MAX} nodes.` };
   if (typeof b.parentId === 'string') await addEdge(env, workspaceId, b.parentId, id);
   return { ok: true, id };
 }
@@ -156,8 +166,8 @@ export async function addEdge(env: Env, workspaceId: string, from: string, to: s
   const e = await env.DB.prepare('SELECT COUNT(*) AS n, SUM((from_id = ?2 AND to_id = ?3) OR (from_id = ?3 AND to_id = ?2)) AS dup FROM workspace_map_edges WHERE workspace_id = ?1').bind(workspaceId, from, to).first<{ n: number; dup: number | null }>();
   if (e?.dup) return 'exists';
   if ((e?.n ?? 0) >= EDGES_MAX) return 'full';
-  await env.DB.prepare('INSERT INTO workspace_map_edges (id, workspace_id, from_id, to_id) VALUES (?1, ?2, ?3, ?4)').bind(crypto.randomUUID(), workspaceId, from, to).run();
-  return 'ok';
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO workspace_map_edges (id, workspace_id, from_id, to_id) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM workspace_map_edges WHERE workspace_id = ?2) < ?5').bind(crypto.randomUUID(), workspaceId, from, to, EDGES_MAX).run();
+  return ins.meta.changes ? 'ok' : 'exists';
 }
 export async function deleteEdge(env: Env, workspaceId: string, id: string): Promise<boolean> {
   return (await env.DB.prepare('DELETE FROM workspace_map_edges WHERE id = ?1 AND workspace_id = ?2').bind(id, workspaceId).run()).meta.changes > 0;

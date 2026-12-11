@@ -16,6 +16,7 @@ import { ownerOwnsMedia } from '../lib/library';
 import { getClient, itemBelongs } from '../lib/workspaceclients';
 import { allowedChannels, requireWorkspace, type Gate } from '../lib/workspace';
 import { notify, type Event } from '../lib/workspacenotify';
+import { CONFLICT_TEXT } from '../lib/workspaceconflict';
 import { ACTIONS, BODY_MAX, canSee, createItem, deleteItem, editItem, type Action, type Fields, getItem, listComments, listItems, listLog, mayTouch, move, ownerChannels, repairStuck } from '../lib/workspaceitems';
 
 /** Runs a side job after the answer when the platform allows it, else waits for it. It never throws. */
@@ -140,6 +141,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if (!mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can change it.');
   const f = fields(b);
   if (f instanceof Response) return f;
+  if (typeof b.ifUpdated === 'number' && b.ifUpdated !== item.updatedAt) return failCode(409, 'changed', CONFLICT_TEXT);
   const no = (await channelsRefused(env, g, f.channelIds)) ?? (await mediaRefused(env, g, request, f.mediaUrl));
   if (no) return no;
   return (await editItem(env, g.workspace.id, b.id, g.userId, f)) ? json({ ok: true }) : failCode(409, 'locked', 'A post that is in review, approved or scheduled cannot be edited. Withdraw it first.');

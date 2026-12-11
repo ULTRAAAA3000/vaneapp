@@ -2,14 +2,17 @@
 (function () {
   'use strict';
   var WS = window.WS, esc = WS.esc;
-  var peers = [], rev = null, pendingRev = null, ptr = { x: null, y: null }, last = 0, timer = null, sending = false, lastSig = '', moved = false;
-  var NAMES = { posts: 'Posts', ideas: 'Ideas', map: 'Mind map', tasks: 'Tasks', plan: 'Plan', home: 'Home', library: 'Library', clients: 'Clients', insights: 'What works', experiments: 'Experiments', team: 'Team' };
+  var peers = [], rev = null, pendingRev = null, ptr = { x: null, y: null }, last = 0, timer = null, sending = false, moved = false, okAt = 0, failures = 0, stopped = false;
+  var NAMES = Object.assign(Object.create(null), { posts: 'Posts', ideas: 'Ideas', map: 'Mind map', tasks: 'Tasks', plan: 'Plan', home: 'Home', library: 'Library', clients: 'Clients', insights: 'What works', experiments: 'Experiments', team: 'Team' });
   var sec = function () { return (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'home'; };
   var sub = function () { return (location.hash || '').replace(/^#\/?/, '').split('/')[1] || ''; };
   var short = function (p) { return String(p.label || '').replace(/@.*/, '') || 'someone'; };
   var surf = function () { var s = WS.live && WS.live.surface; return s && s.id === sec() && s.plane && s.plane() && document.body.contains(s.plane()) ? s : null; };
-  var typingNow = function () { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio' && a.type !== 'button'); };
-  var busy = function () { return !!(document.querySelector('#layer > *') || typingNow() || document.querySelector('.wm-node.drag,.wi-note.drag,.panning')); };
+  var fieldOn = function () { var a = document.activeElement; return a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio' && a.type !== 'button' ? a : null; };
+  // "editing" = a text of the team's work is open in a form (post, idea, task, node). A search box, a filter or a comment box is not editing anything.
+  var typingNow = function () { var a = fieldOn(); return !!(a && a.form && a.form.closest('#layer') && !a.closest('[data-live="off"]') && a.id !== 'comText' && a.id !== 'retText'); };
+  // the board is not reloaded under a form that is open or a gesture in progress; a search box does not stop it
+  var busy = function () { var a = fieldOn(); return !!(document.querySelector('#layer > *') || (a && a.form) || document.querySelector('.wm-node.drag,.wi-note.drag,.panning')); };
   var item = function () { var s = sub(); return /^[0-9a-f-]{36}$/.test(s) ? s : (WS.live.item || ''); };
 
   // ── the heartbeat
@@ -21,16 +24,27 @@
   }
   function tick() {
     clearTimeout(timer);
+    if (stopped) return;
     var sameView = peers.some(function (p) { return p.view === sec(); }), fast = peers.length && (sameView || moved);
-    timer = setTimeout(tick, document.hidden ? 8000 : fast ? 700 : peers.length ? 2000 : 4000);
+    // gentle on purpose: every open tab of a team sharing one network counts against the same request budget
+    var wait = document.hidden ? 15000 : fast ? 1200 : peers.length ? 3000 : 8000;
+    if (failures) wait = Math.min(60000, wait * Math.pow(2, failures));
+    timer = setTimeout(tick, wait);
     if (document.hidden || sending || !WS.S || !WS.S.ready) return;
     sending = true; moved = false;
     WS.api('POST', '/api/cowork/presence', payload()).then(function (r) {
-      sending = false; if (!r.ok || !r.data) return;
+      sending = false;
+      if (r.status === 404 || r.status === 401 || r.status === 403) { stopped = true; clearTimeout(timer); peers = []; paintAll(); return; }   // no workspace (any more) or signed out: nothing to be present in
+      if (!r.ok || !r.data) { failures = Math.min(failures + 1, 5); return; }   // 429, a gateway hiccup: back off
+      failures = 0; okAt = Date.now();
       peers = r.data.peers || [];
-      if (rev === null) rev = r.data.rev; else if (r.data.rev && r.data.rev !== rev) { pendingRev = r.data.rev; }
+      if (rev === null) rev = r.data.rev;
+      else if (r.data.rev && r.data.rev !== rev) {
+        if (Date.now() - (WS.live.mine || 0) < 4000) rev = r.data.rev;   // that change is mine: my own screen is already up to date
+        else pendingRev = r.data.rev;
+      }
       paintAll(); syncContent();
-    }, function () { sending = false; });
+    }, function () { sending = false; failures = Math.min(failures + 1, 5); });
   }
   // Reload the board when somebody else changed something, but never under the hands of someone who is working.
   function syncContent() {
@@ -103,16 +117,14 @@
       var r = s.plane().getBoundingClientRect(), st = s.plane().parentNode.getBoundingClientRect();
       if (e.clientX < st.left || e.clientX > st.right || e.clientY < st.top || e.clientY > st.bottom) { ptr.x = null; return; }
       var b = s.toBoard(e.clientX, e.clientY); ptr.x = Math.round(b.x); ptr.y = Math.round(b.y); moved = true;
-      if (peers.length && Date.now() - last > 600) { last = Date.now(); clearTimeout(timer); tick(); }
+      if (peers.length && Date.now() - last > 1000) { last = Date.now(); clearTimeout(timer); tick(); }
     });
   }, { passive: true });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { clearTimeout(timer); tick(); } });
   document.addEventListener('focusin', function () { if (peers.length) { clearTimeout(timer); tick(); } });
   window.addEventListener('hashchange', function () { ptr.x = null; WS.live.item = ''; setTimeout(paintAll, 60); });
-  window.addEventListener('pagehide', function () { try { if (navigator.sendBeacon) navigator.sendBeacon('/api/cowork/presence?leave=1', new Blob(['{}'], { type: 'application/json' })); } catch (e) { /* gone anyway after 12 s */ } });
   // sections repaint their DOM; put the marks back
   try { new MutationObserver(function () { clearTimeout(WS._pm); WS._pm = setTimeout(function () { if (peers.length) { paintCursors(); paintMarks(); } }, 80); }).observe(document.getElementById('wsMain') || document.body, { childList: true, subtree: true }); } catch (e) { /* decoration only */ }
 
-  WS.presence = { start: function () { if (!timer) tick(); }, peers: function () { return peers; } };
-  var iv = setInterval(function () { if (WS.S && WS.S.ready) { clearInterval(iv); WS.presence.start(); } }, 400);
+  WS.presence = { start: function () { stopped = false; if (!timer) tick(); }, peers: function () { return peers; }, fresh: function () { return Date.now() - okAt < 15000; } };
 })();

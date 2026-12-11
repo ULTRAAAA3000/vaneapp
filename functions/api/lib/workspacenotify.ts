@@ -128,8 +128,10 @@ export async function sendReport(env: Env, workspaceId: string, ownerId: string,
 
 // ── the digest for each member: what is waiting for THEM (not a report about the team)
 export interface Digest { returned: number; open: number; late: number; dueSoon: number }
-export async function memberDigest(env: Env, workspaceId: string, userId: string, now: number): Promise<Digest> {
-  const today = new Date(now * 1000).toISOString().slice(0, 10), soon = new Date((now + 3 * 86400) * 1000).toISOString().slice(0, 10);
+/** The calendar day (yyyy-mm-dd) of a moment in a time zone: a task due "today" is judged by the owner's clock, not by UTC. */
+const dayIn = (now: number, tz: string): string => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now * 1000)); } catch { return new Date(now * 1000).toISOString().slice(0, 10); } };
+export async function memberDigest(env: Env, workspaceId: string, userId: string, now: number, tz = 'UTC'): Promise<Digest> {
+  const today = dayIn(now, tz), soon = dayIn(now + 3 * 86400, tz);
   const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM workspace_items WHERE workspace_id = ?1 AND author_id = ?2 AND status = 'returned'").bind(workspaceId, userId).first<{ n: number }>();
   let open = 0, late = 0, dueSoon = 0;
   try {
@@ -146,11 +148,11 @@ export const digestText = (d: Digest, name: string): string | null => {
   return lines.join('\n');
 };
 /** Editors and viewers get their own short list on Monday, only when something waits for them. */
-export async function sendMemberDigests(env: Env, workspaceId: string, ownerId: string, name: string, now: number): Promise<number> {
+export async function sendMemberDigests(env: Env, workspaceId: string, ownerId: string, name: string, now: number, tz = 'UTC'): Promise<number> {
   const { results } = await env.DB.prepare('SELECT user_id FROM workspace_members WHERE workspace_id = ?1 AND user_id != ?2 LIMIT 50').bind(workspaceId, ownerId).all<{ user_id: string }>();
   let sent = 0;
   for (const m of results) {
-    const text = digestText(await memberDigest(env, workspaceId, m.user_id, now), name);
+    const text = digestText(await memberDigest(env, workspaceId, m.user_id, now, tz), name);
     if (!text) continue;
     const [r] = await recipientsFor(env, workspaceId, ownerId, m.user_id, null, 'approved');   // only that person, with what they chose
     if (!r) continue;
@@ -173,7 +175,7 @@ export async function runCoworkReports(env: Env, now: number, limit = 200): Prom
       const claim = await env.DB.prepare('UPDATE workspaces SET report_sent_at = ?2 WHERE id = ?1 AND (report_sent_at IS NULL OR report_sent_at < ?3)').bind(w.id, now, now - 6 * 86400).run();
       if (!claim.meta.changes) continue;
       if (await isFrozen(env, w.owner_id)) continue;
-      await sendMemberDigests(env, w.id, w.owner_id, w.name, now).catch(() => 0);
+      await sendMemberDigests(env, w.id, w.owner_id, w.name, now, w.timezone || 'UTC').catch(() => 0);
       if (!hasActivity(await buildReport(env, w.id, 7, now))) continue;
       await sendReport(env, w.id, w.owner_id, w.name, 7, now);
       sent++;

@@ -86,7 +86,7 @@ console.log('\nExperiments');
   check('a post cannot sit in two experiments (409)', (async () => true)() && (await (async () => { const e2 = await exp('u2', { name: 'Other', aLabel: 'x', bLabel: 'y' }); return (await add('u2', ids[0], 'a', e2.body.id)).status; })()) === 409);
   check('someone else\'s post cannot be added by another editor (403)', (await add('u4', ids[1], 'a')).status === 403);
   check('the owner can', (await add('u1', ids[1], 'b')).status === 200);
-  const view = () => call(expApi.onRequestGet, 'u3', '/api/cowork/experiments');
+  const view = () => call(expApi.onRequestGet, 'u1', '/api/cowork/experiments');
   let x = (await view()).body.experiments.find((q) => q.id === e.body.id);
   check('without results it waits, and says how much is missing', x.verdict.state === 'waiting' && /0 of 3/.test(x.verdict.text) && x.a.posts === 1 && x.b.posts === 1);
   // results: make the items sent with metrics
@@ -103,7 +103,7 @@ console.log('\nExperiments');
   check('a small gap is "no clear difference"', (await view()).body.experiments.find((q) => q.id === t.body.id).verdict.state === 'no_difference');
   check('the judge itself: too few on one side is always waiting', xlib.judge({ label: 'A', posts: 9, measured: 9, median: 50 }, { label: 'B', posts: 2, measured: 2, median: 1 }).state === 'waiting');
   check('a post can be taken out', (await exp('u1', { action: 'remove', itemId: more[0] })).status === 200 && (await exp('u1', { action: 'remove', itemId: more[0] })).status === 404);
-  check('posts stay when an experiment is deleted', (await call(expApi.onRequestDelete, 'u2', `/api/cowork/experiments?id=${t.body.id}`, 'DELETE')).status === 200 && db.prepare('SELECT COUNT(*) n FROM workspace_items WHERE id = ?').get(more[1]).n === 1);
+  check('posts stay when an experiment is deleted', (await call(expApi.onRequestDelete, 'u1', `/api/cowork/experiments?id=${t.body.id}`, 'DELETE')).status === 200 && db.prepare('SELECT COUNT(*) n FROM workspace_items WHERE id = ?').get(more[1]).n === 1);
   check('deleting a post leaves the experiment', (db.prepare('DELETE FROM workspace_items WHERE id = ?').run(ids[0]), (await view()).body.experiments.find((q) => q.id === e.body.id).a.posts === 3));
   check('nothing was scheduled by any of this', db.prepare("SELECT COUNT(*) n FROM posts WHERE status = 'scheduled'").get().n === 0);
   check('a stranger has no workspace (404)', (await call(expApi.onRequestGet, 'u5', '/api/cowork/experiments')).status === 404);

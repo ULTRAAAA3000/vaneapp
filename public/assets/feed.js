@@ -1334,7 +1334,12 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         go.disabled = true;
-        Vane.api('POST', '/api/auth/delete', { confirm: inp.value.trim() }, { noRedirect: true }).then(function (r) {
+        var send = function (teamOk) { return Vane.api('POST', '/api/auth/delete', { confirm: inp.value.trim(), teamOk: teamOk }, { noRedirect: true }); };
+        send(false).then(function (r) {
+          // an owner whose team works in a workspace is asked once more: it goes with the account
+          if (!r.ok && r.data && r.data.code === 'workspace_has_members') return window.confirm(r.data.error) ? send(true) : { ok: false, data: { error: 'Nothing was deleted.' } };
+          return r;
+        }).then(function (r) {
           if (!r.ok) { go.disabled = false; toast('err', (r.data && r.data.error) || 'Could not delete the account.'); return; }
           dlg.close();
           toast('ok', 'Your account was deleted.');

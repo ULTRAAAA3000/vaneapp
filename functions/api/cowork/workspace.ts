@@ -18,12 +18,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const w = await workspaceOf(env, auth.userId);
   if (!w) return json({ ok: true, workspace: null, canCreate: await canOwn(env, auth.userId) });
   const members = await listMembers(env, w.workspace.id);
-  const invites = can(w.role, 'manage') ? await listInvites(env, w.workspace.id) : [];
+  const all = await listInvites(env, w.workspace.id);   // everybody sees how many seats are taken; only a manager sees who was invited
+  const invites = can(w.role, 'manage') ? all : [];
   const { id, name, extraSeats } = w.workspace;
   const owner = w.role === 'owner';
   const sub = owner ? await loadSubscription(env, auth.userId) : null;
   const plan = owner ? { active: await hasCoworkPlan(env, auth.userId), endsAt: sub?.currentPeriodEnd ?? null } : null;
-  return json({ ok: true, workspace: { id, name }, frozen: await isFrozen(env, w.workspace.ownerId), plan, role: w.role, meId: auth.userId, analytics: await mayOpenAnalytics(env, w.workspace.id, w.role), seats: { used: members.length + invites.length, limit: seatLimit(extraSeats) }, members, invites });
+  return json({ ok: true, workspace: { id, name }, frozen: await isFrozen(env, w.workspace.ownerId), plan, role: w.role, meId: auth.userId, analytics: await mayOpenAnalytics(env, w.workspace.id, w.role), seats: { used: members.length + all.length, limit: seatLimit(extraSeats) }, members: can(w.role, 'manage') ? members : members.map((m) => (m.userId === auth.userId ? m : { ...m, channelIds: null })), invites });
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {

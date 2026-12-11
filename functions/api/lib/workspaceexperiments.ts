@@ -9,7 +9,7 @@ import { median, COMPARE_STAGE } from './perfcore';
 export const EXPERIMENTS_MAX = 30, MIN_PER_SIDE = 3, CLEAR_GAP = 0.25, NAME_MAX = 80, LABEL_MAX = 40, QUESTION_MAX = 200;
 
 export interface Side { label: string; posts: number; measured: number; median: number | null }
-export interface Verdict { state: 'waiting' | 'no_difference' | 'leans'; winner: 'a' | 'b' | null; gap: number | null; text: string }
+export interface Verdict { state: 'waiting' | 'no_difference' | 'leans' | 'hidden'; winner: 'a' | 'b' | null; gap: number | null; text: string }
 export interface Experiment { id: string; name: string; question: string; a: Side; b: Side; items: { id: string; variant: 'a' | 'b'; status: string; text: string; measured: boolean }[]; verdict: Verdict; createdAt: number }
 
 export function judge(a: Side, b: Side): Verdict {

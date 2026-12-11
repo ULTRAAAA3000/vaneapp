@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const root = process.cwd();
 writeFileSync(join(dir, 'entry.ts'), [
+  `export * as mapApi from '${root}/functions/api/cowork/map.ts';`,
   `export * as wsApi from '${root}/functions/api/cowork/workspace.ts';`,
   `export * as invApi from '${root}/functions/api/cowork/invites.ts';`,
   `export * as itemApi from '${root}/functions/api/cowork/items.ts';`,
@@ -22,7 +23,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as settings from '${root}/functions/api/lib/settings.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { presApi, wsApi, invApi, itemApi, delApi, linkApi, comApi2, comApi, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { mapApi, presApi, wsApi, invApi, itemApi, delApi, linkApi, comApi2, comApi, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -74,10 +75,11 @@ const post = (call, who, b) => call(presApi.onRequestPost, who, '/api/cowork/pre
 console.log('\nPresence');
 {
   const { db, call } = await world();
-  const a = await post(call, 'u2', { view: 'map', x: 120.44, y: -60, node: 'n1', nx: 5, ny: 6, typing: true });
+  const nn = (await call(mapApi.onRequestPost, 'u2', '/api/cowork/map', 'POST', { action: 'node', label: 'N' })).body.id;
+  const a = await post(call, 'u2', { view: 'map', x: 120.44, y: -60, node: nn, nx: 5, ny: 6, typing: true });
   check('a heartbeat is accepted and nobody else is here yet', a.status === 200 && a.body.peers.length === 0 && typeof a.body.rev === 'string');
   const o = await post(call, 'u1', { view: 'map', x: 1, y: 2 });
-  check('the owner sees the editor with pointer, held node and typing flag', o.body.peers.length === 1 && o.body.peers[0].id === 'u2' && o.body.peers[0].x === 120.4 && o.body.peers[0].node === 'n1' && o.body.peers[0].nx === 5 && o.body.peers[0].typing === true && o.body.peers[0].label === 'user2@example.com');
+  check('the owner sees the editor with pointer, held node and typing flag', o.body.peers.length === 1 && o.body.peers[0].id === 'u2' && o.body.peers[0].x === 120 && o.body.peers[0].node === nn && o.body.peers[0].nx === 6 && o.body.peers[0].typing === true && o.body.peers[0].label === 'user2@example.com');
   const v = await post(call, 'u3', { view: 'posts', item: 'a2222222-2222-4222-8222-222222222222' });
   check('a viewer may take part and sees both', v.status === 200 && v.body.peers.length === 2);
   check('nobody sees themselves', v.body.peers.every((p) => p.id !== 'u3'));

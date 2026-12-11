@@ -166,7 +166,7 @@
       e.preventDefault();
       var ch = [].map.call(pane.querySelectorAll('input[name="ch"]:checked'), function (x) { return x.value; }), t = $('itTime').value;
       var body = { content: ta.value, channelIds: ch, mediaUrl: sel.value || null, scheduledAt: t ? Math.floor(new Date(t).getTime() / 1000) : null };
-      var req = it ? WS.api('PATCH', '/api/cowork/items', Object.assign({ id: it.id }, body)) : WS.api('POST', '/api/cowork/items', body);
+      var req = it ? WS.api('PATCH', '/api/cowork/items', Object.assign({ id: it.id, ifUpdated: it.updatedAt }, body)) : WS.api('POST', '/api/cowork/items', body);
       req.then(function (r) { if (!r.ok) return WS.toast(r.error || 'Could not save.', true); WS.toast('Saved.'); var id = it ? it.id : r.data.id; refreshAll().then(function () { openPost(id); }); });
     });
   }

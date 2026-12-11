@@ -39,6 +39,8 @@ import { getSettings } from './settings';
 export const BURST_WINDOW_MS = 10_000;
 export const BURST_LIMIT = 100;                 // requests per window per address
 export const BURST_LIMIT_API_CLIENT = 300;      // for callers that send a Vane API key (their keys have their own per-minute limit)
+export const BURST_LIMIT_LIVE = 400;            // the team presence heartbeat (/api/cowork/presence), per address
+const LIVE_PATH = '/api/cowork/presence';
 export const STRIKE_WINDOW_MS = 60_000;
 export const STRIKES_COOLDOWN = 15;
 export const STRIKES_BAN = 30;
@@ -154,8 +156,11 @@ export async function shieldBefore(env: Env, request: Request, path: string, cli
   }
 
   if (!startsWithAny(path, UPLOADS) && !path.startsWith(PUBLIC_MEDIA)) {
-    const limit = API_KEY_HEADER.test(request.headers.get('authorization') ?? '') ? BURST_LIMIT_API_CLIENT : BURST_LIMIT;
-    if (!withinBurst(ip, limit, now)) {
+    // The live-presence heartbeat of a team is a steady trickle from every open tab. It has a budget of its own, so a whole office behind one
+    // address can neither be locked out by it nor lock itself out of the rest of the API with it.
+    const live = path === LIVE_PATH;
+    const limit = live ? BURST_LIMIT_LIVE : API_KEY_HEADER.test(request.headers.get('authorization') ?? '') ? BURST_LIMIT_API_CLIENT : BURST_LIMIT;
+    if (!withinBurst(live ? `${ip}#live` : ip, limit, now)) {
       const wait = Math.ceil(BURST_WINDOW_MS / 1000);
       return fail(429, 'Too many requests. Slow down and try again shortly.', { 'Retry-After': String(wait) });
     }

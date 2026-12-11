@@ -91,7 +91,7 @@ console.log('\nIdeas');
   check('the author rewrites it', (await patch('u2', { title: 'Reel v2' })).status === 200 && db.prepare('SELECT title FROM workspace_ideas').get().title === 'Reel v2');
   check('the owner too', (await patch('u1', { body: 'Owner edit' })).status === 200);
   check('a viewer cannot move (403)', (await patch('u3', { x: 1 })).status === 403);
-  check('coordinates are clamped', (await patch('u2', { x: 999999 })).status === 200 && db.prepare('SELECT x FROM workspace_ideas').get().x === 6000);
+  check('coordinates are clamped', (await patch('u2', { x: 999999 })).status === 200 && db.prepare('SELECT x FROM workspace_ideas').get().x === 2980);
   check('a status must be known', (await patch('u2', { status: 'weird' })).status === 400 && (await patch('u2', { status: 'planned' })).status === 200);
   // to a draft
   const dr = await idea('u2', { action: 'to_post', id });

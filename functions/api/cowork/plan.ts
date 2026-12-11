@@ -10,6 +10,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, isRecord, json, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
+import { mayRemove, NOT_YOURS } from '../lib/workspacerights';
 import { deletePlanRow, loadPlan, saveCampaign, saveGoal } from '../lib/workspaceplan';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -39,5 +40,6 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!g.ok) return g.response;
   const u = new URL(request.url), kind = u.searchParams.get('kind'), id = u.searchParams.get('id');
   if ((kind !== 'campaign' && kind !== 'goal') || !id || !UUID_RE.test(id)) return fail(400, 'Which one?');
+  if (!(await mayRemove(env, kind === 'campaign' ? 'workspace_campaigns' : 'workspace_goals', g.workspace.id, id, g.userId, g.role))) return fail(403, NOT_YOURS);
   return (await deletePlanRow(env, g.workspace.id, kind, id)) ? json({ ok: true }) : fail(404, 'Not found.');
 };

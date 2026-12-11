@@ -7,7 +7,10 @@
   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   WS.esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); };
   var esc = WS.esc;
-  WS.api = function (m, p, b) { return Vane.api(m, p, b, { noRedirect: true }); };
+  WS.api = function (m, p, b) {
+    var write = m !== 'GET' && p.indexOf('/api/cowork/presence') !== 0;
+    return Vane.api(m, p, b, { noRedirect: true }).then(function (r) { if (write && r.ok && WS.live) WS.live.mine = Date.now(); return r; });   // the presence layer must not "reload" for a change I just made myself
+  };
   WS.toast = function (t, bad) { if (window.Vane && Vane.toast) Vane.toast(bad ? 'err' : 'ok', t); };
   WS.root = /^workspace\.vaneapp\.dev$/i.test(location.hostname) ? 'https://vaneapp.dev' : '';
   WS.productUrl = function (p) { return Vane.productUrl(p); };
@@ -20,7 +23,7 @@
   // ── small helpers
   var COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#ef4444'];
   WS.colorOf = function (label) { var s = String(label || '?'), h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; };
-  WS.live = { surface: null, node: '', nx: null, ny: null };   // sections tell the presence layer what board is on screen and what is being held
+  WS.live = { surface: null, node: '', nx: null, ny: null, mine: 0, item: '' };   // sections tell the presence layer what board is on screen and what is being held
   WS.avatar = function (label, size) { var s = String(label || '?'), h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; var ini = s.replace(/@.*/, '').slice(0, 2).toUpperCase() || '?'; return '<span class="ws-av" style="background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size / 2.5) + 'px' : '') + '" title="' + esc(s) + '">' + esc(ini) + '</span>'; };
   WS.when = function (sec) { return sec ? new Date(sec * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'no time set'; };
   WS.ago = function (sec) { var d = Math.max(0, Math.floor(Date.now() / 1000) - sec); if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; return Math.floor(d / 86400) + ' d ago'; };
@@ -168,7 +171,8 @@
     if (!/^#\//.test(location.hash)) history.replaceState(null, '', location.pathname + '#/home');
     route();
     if (WS.poll) clearInterval(WS.poll);
-    WS.poll = setInterval(function () { if (!document.hidden && !layer.firstChild) WS.refresh(true); }, 30000);   // the board stays fresh without a reload
+    WS.poll = setInterval(function () { if (!document.hidden && !layer.firstChild && !(WS.presence && WS.presence.fresh())) WS.refresh(true); }, 30000);   // the safety net: not needed while the live layer is answering
+    if (WS.presence) WS.presence.start();
   }
   WS.boot = boot;
   WS.frozenHtml = function () {

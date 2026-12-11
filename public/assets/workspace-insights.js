@@ -15,13 +15,14 @@
   }
   function playbook() {
     var pb = D.playbook || [];
+    if (D.playbookHidden) return '<h2 class="ws-h2 mt-8">Team playbook</h2><p class="text-sm text-white/45">The playbook is built from the owner\u2019s Analytics. It is shown to people who may open Analytics and see every channel.</p>';
     return '<h2 class="ws-h2 mt-8">Team playbook</h2>' + (pb.length ? '<div class="grid gap-3 md:grid-cols-2">' + pb.map(function (p) { return '<div class="wp-card"><div class="flex items-start justify-between gap-2"><b class="text-sm leading-snug">' + esc(p.claim) + '</b>' + (canAct() ? '<button class="text-xs text-white/40 hover:text-rose-300" data-drop="' + esc(p.id) + '" aria-label="Remove">✕</button>' : '') + '</div><p class="mt-1 text-sm text-white/55">' + esc(p.advice) + '</p><p class="mt-2 text-xs text-white/35">' + p.n + ' posts · ' + esc(p.confidence) + ' confidence' + (p.savedByEmail ? ' · kept by ' + esc(p.savedByEmail.split('@')[0]) : '') + '</p></div>'; }).join('') + '</div>'
       : '<p class="text-sm text-white/45">What the team has learned and agreed to keep doing will collect here, so nobody has to rediscover it.</p>');
   }
   function paint() {
     var box = $('fBody'); if (!box) return;
     var head;
-    if (!D.canSee) head = '<p class="text-sm text-white/55">Findings are for owners and editors. The playbook below is for everybody.</p>';
+    if (!D.canSee) head = '<p class="text-sm text-white/55">Findings are for owners and editors. The playbook below is for people who may open Analytics.</p>';
     else if (D.pro === false) head = WS.emptyState('spark', 'Findings need Analytics Pro', 'Findings compare your posts honestly, and they run on the owner’s Analytics Pro plan.', WS.S.role === 'owner' ? '<a class="btn btn-white btn-sm mt-4" href="' + WS.productUrl('analytics') + '?from=workspace#plans">See the plans</a>' : '');
     else if (!D.findings || !D.findings.enough || !D.findings.insights.length) head = '<div class="wp-card"><b>Not enough yet</b><p class="mt-1 text-sm text-white/55">' + esc(D.findings ? D.findings.note || 'Nothing stands out clearly yet. That is an honest answer: a pattern is only shown when it is clear and rests on enough posts.' : 'No results to read yet.') + '</p>' + (D.findings ? '<div class="wp-meter"><i style="width:' + Math.min(100, Math.round(D.findings.measured / D.findings.need * 100)) + '%"></i></div><p class="mt-1 text-xs text-white/35">' + D.findings.measured + ' of about ' + D.findings.need + ' posts with results</p>' : '') + '</div>';
     else head = '<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">' + D.findings.insights.map(card).join('') + '</div><p class="mt-3 text-xs text-white/35">' + D.findings.checked + ' comparisons were checked to find these, so a pattern that is only luck is unlikely to make the list. It is a signal, not a promise.</p>';

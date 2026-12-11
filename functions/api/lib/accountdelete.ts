@@ -9,13 +9,14 @@
  *   - the account is banned right now (a lifted or expired ban does not count): a ban is kept by user id, so deleting the account would wipe it.
  */
 import type { Env } from '../../../types';
+import { emailConfigured, sendMail } from './mail';
 
-export type DeleteRefusal = 'not_found' | 'wrong_email' | 'subscription_active' | 'banned';
+export type DeleteRefusal = 'not_found' | 'wrong_email' | 'subscription_active' | 'banned' | 'workspace_has_members';
 
 const R2_BATCH = 1000;   // one R2 delete call takes up to 1000 keys
 
 /** Why this account cannot be deleted right now, or null. `confirm` is what the person typed (their e-mail). */
-export async function deleteRefusal(env: Env, userId: string, confirm: string): Promise<DeleteRefusal | null> {
+export async function deleteRefusal(env: Env, userId: string, confirm: string, teamOk = false): Promise<DeleteRefusal | null> {
   const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(userId).first<{ email: string }>();
   if (!user) return 'not_found';
   if (confirm.trim().toLowerCase() !== user.email.toLowerCase()) return 'wrong_email';
@@ -29,12 +30,23 @@ export async function deleteRefusal(env: Env, userId: string, confirm: string): 
     .bind(userId, now)
     .first();
   if (sub) return 'subscription_active';
+  if (!teamOk && (await ownedTeam(env, userId))) return 'workspace_has_members';   // their team would lose the workspace and everything in it
   try {
     if (await env.DB.prepare('SELECT 1 AS x FROM account_bans WHERE user_id = ?1 AND (until_at IS NULL OR until_at > ?2)').bind(userId, now).first()) return 'banned';
   } catch (err) {
     if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) throw err;   // a database from before bans has none
   }
   return null;
+}
+
+/** The owner's workspace, when other people work in it. */
+export async function ownedTeam(env: Env, userId: string): Promise<{ id: string; name: string; others: string[] } | null> {
+  try {
+    const w = await env.DB.prepare('SELECT id, name FROM workspaces WHERE owner_id = ?1').bind(userId).first<{ id: string; name: string }>();
+    if (!w) return null;
+    const { results } = await env.DB.prepare('SELECT u.email FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ?1 AND m.user_id != ?2').bind(w.id, userId).all<{ email: string }>();
+    return results.length ? { id: w.id, name: w.name, others: results.map((r) => r.email) } : null;
+  } catch { return null; }   // the workspace tables are not there yet
 }
 
 /** Remove every uploaded file of the person from R2, then the account itself. Returns how many files were removed. */
@@ -50,7 +62,9 @@ export async function deleteAccount(env: Env, userId: string): Promise<number> {
     files = keys.length;
   }
   await handOverWorkspaceWork(env, userId);
+  const team = await ownedTeam(env, userId);
   await env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(userId).run();
+  if (team) await tellTeam(env, team);
   return files;
 }
 
@@ -69,4 +83,11 @@ export async function handOverWorkspaceWork(env: Env, userId: string): Promise<v
   } catch (err) {
     console.error('vane: handing over workspace work failed:', err instanceof Error ? err.message : 'unknown');
   }
+}
+
+/** The team of a workspace that went away with its owner's account is told, so nobody finds an empty screen without knowing why. Best effort. */
+async function tellTeam(env: Env, team: { name: string; others: string[] }): Promise<void> {
+  if (!emailConfigured(env)) return;
+  const text = `The workspace “${team.name}” was closed: its owner deleted their Vane account, and a workspace goes with the account that owns it.\n\nYour own Vane account is not affected. Ask the owner if you need a new workspace.`;
+  for (const to of team.others.slice(0, 20)) await sendMail(env, { to, subject: `The workspace “${team.name}” was closed`, text, html: `<p style="font-family:Arial,sans-serif">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n\n/g, '</p><p style="font-family:Arial,sans-serif">')}</p>`, optional: true }).catch(() => undefined);
 }

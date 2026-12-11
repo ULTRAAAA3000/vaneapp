@@ -11,6 +11,8 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { allowedChannels, requireWorkspace } from '../lib/workspace';
+import { mayOpenAnalytics } from '../lib/workspaceanalytics';
+import { mayRemove, NOT_YOURS } from '../lib/workspacerights';
 import { canSee, getItem, mayTouch } from '../lib/workspaceitems';
 import { createExperiment, deleteExperiment, linkItem, listExperiments, unlinkItem } from '../lib/workspaceexperiments';
 
@@ -22,7 +24,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const all = await listExperiments(env, g.workspace.id);
     // a member limited to some channels never sees the text of a post on others
     const visible = allowed === null ? null : new Set((await Promise.all(all.flatMap((e) => e.items).map(async (it) => ((await getItem(env, g.workspace.id, it.id).then((x) => x && canSee(x, g.userId, allowed))) ? it.id : null)))).filter((x): x is string => !!x));
-    return json({ ok: true, experiments: all.map((e) => (visible ? { ...e, items: e.items.filter((i) => visible.has(i.id)) } : e)) }, 200, { 'Cache-Control': 'no-store' });
+    // The reactions are the owner's numbers (Analytics). They are shown only to a role that may open Analytics, and (for a member limited to some channels)
+    // only where every post of the experiment is one they may see: a median must never be made of posts the person is not allowed to know about.
+    const numbers = await mayOpenAnalytics(env, g.workspace.id, g.role);
+    const shown = all.map((e) => {
+      const mine = visible ? { ...e, items: e.items.filter((i) => visible.has(i.id)) } : e;
+      const whole = !visible || e.items.every((i) => visible.has(i.id));
+      if (numbers && whole) return mine;
+      const hide = (s: typeof e.a) => ({ label: s.label, posts: s.posts, measured: 0, median: null });
+      return { ...mine, a: hide(e.a), b: hide(e.b), items: mine.items.map((i) => ({ ...i, measured: false })), verdict: { state: 'hidden' as const, winner: null, gap: null, text: 'The results of an experiment come from Analytics, which is not open to your role or covers posts you cannot see. Ask the owner.' } };
+    });
+    return json({ ok: true, experiments: shown }, 200, { 'Cache-Control': 'no-store' });
   } catch { return fail(503, 'Experiments are not set up yet: run npm run db:migrate:workspace-experiments once.'); }
 };
 
@@ -54,6 +66,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!g.ok) return g.response;
   const id = new URL(request.url).searchParams.get('id');
   if (!id || !UUID_RE.test(id)) return fail(400, 'Which experiment?');
+  if (!(await mayRemove(env, 'workspace_experiments', g.workspace.id, id, g.userId, g.role))) return fail(403, NOT_YOURS);
   return (await deleteExperiment(env, g.workspace.id, id)) ? json({ ok: true }) : fail(404, 'Not found.');
 };
 

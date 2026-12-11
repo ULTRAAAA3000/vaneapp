@@ -79,7 +79,8 @@ export async function getItem(env: Env, workspaceId: string, id: string): Promis
 }
 
 export async function listComments(env: Env, itemId: string): Promise<Comment[]> {
-  const { results } = await env.DB.prepare('SELECT c.id, c.author_id, u.email, c.client_label, c.body, c.created_at FROM workspace_comments c JOIN users u ON u.id = c.author_id WHERE c.item_id = ?1 ORDER BY c.created_at, c.rowid').bind(itemId)
+  // the latest 300 (the thread is capped at that anyway), oldest first
+  const { results } = await env.DB.prepare('SELECT * FROM (SELECT c.id, c.author_id, u.email, c.client_label, c.body, c.created_at, c.rowid AS rid FROM workspace_comments c JOIN users u ON u.id = c.author_id WHERE c.item_id = ?1 ORDER BY c.created_at DESC, c.rowid DESC LIMIT 300) ORDER BY created_at, rid').bind(itemId)
     .all<{ id: string; author_id: string; email: string; client_label: string | null; body: string; created_at: number }>();
   return results.map((r) => ({ id: r.id, authorId: r.author_id, authorEmail: r.client_label ?? r.email, fromClient: r.client_label !== null, body: r.body, createdAt: r.created_at }));
 }
@@ -93,11 +94,11 @@ export async function listLog(env: Env, workspaceId: string, limit = 30): Promis
 export interface Fields { content: string; channelIds: string[]; mediaUrl: string | null; scheduledAt: number | null }
 
 export async function createItem(env: Env, workspaceId: string, authorId: string, f: Fields): Promise<string | null> {
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM workspace_items WHERE workspace_id = ?1').bind(workspaceId).first<{ n: number }>();
-  if ((n?.n ?? 0) >= ITEMS_MAX) return null;
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO workspace_items (id, workspace_id, author_id, content, channel_ids, media_url, scheduled_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-    .bind(id, workspaceId, authorId, f.content, JSON.stringify(f.channelIds), f.mediaUrl, f.scheduledAt).run();
+  // the limit is checked in the very statement that inserts, so two requests at once cannot both slip under it
+  const r = await env.DB.prepare('INSERT INTO workspace_items (id, workspace_id, author_id, content, channel_ids, media_url, scheduled_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM workspace_items WHERE workspace_id = ?2) < ?8')
+    .bind(id, workspaceId, authorId, f.content, JSON.stringify(f.channelIds), f.mediaUrl, f.scheduledAt, ITEMS_MAX).run();
+  if (!r.meta.changes) return null;
   await logAction(env, workspaceId, id, authorId, 'created');
   return id;
 }

@@ -20,7 +20,7 @@
   var SURF = {
     id: 'ideas', plane: function () { return $('iPlane'); }, scale: function () { return I.zoom; },
     toBoard: function (cx, cy) { var r = $('iPlane').getBoundingClientRect(); return { x: (cx - r.left) / I.zoom, y: (cy - r.top) / I.zoom }; },
-    move: function (id, x, y) { if (drag && drag.idea.id === id) return; var el = $('iPlane') && $('iPlane').querySelector('.wi-note[data-id="' + id + '"]'); if (el) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transition = 'left .35s linear, top .35s linear'; } },
+    move: function (id, x, y) { if (drag && drag.idea.id === id) return; var el = $('iPlane') && $('iPlane').querySelector('.wi-note[data-id="' + id + '"]'); if (el) { el.style.transition = 'left .35s linear, top .35s linear'; el.style.left = x + 'px'; el.style.top = y + 'px'; clearTimeout(el._gl); el._gl = setTimeout(function () { el.style.transition = ''; }, 450); } },
     nodeSel: function (id) { return '.wi-note[data-id="' + id + '"]'; }
   };
   function paintBoard() {
@@ -75,7 +75,7 @@
       var color = i.color, sw = pane.querySelector('#eSw');
       if (sw) sw.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; color = b.getAttribute('data-c'); [].forEach.call(sw.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); });
       var ef = pane.querySelector('#iEdit');
-      if (ef) ef.addEventListener('submit', function (e) { e.preventDefault(); WS.api('PATCH', '/api/cowork/ideas', { id: i.id, title: $('eTitle').value, body: $('eBody').value, color: color }).then(function (x) { if (!x.ok) return WS.toast(x.error || 'Could not save.', true); WS.toast('Saved.'); load().then(function () { paintBoard(); openIdea(i.id); }); }); });
+      if (ef) ef.addEventListener('submit', function (e) { e.preventDefault(); WS.api('PATCH', '/api/cowork/ideas', { id: i.id, title: $('eTitle').value, body: $('eBody').value, color: color, was: { title: i.title, body: i.body, color: i.color } }).then(function (x) { if (!x.ok) return WS.toast(x.error || 'Could not save.', true); WS.toast('Saved.'); load().then(function () { paintBoard(); openIdea(i.id); }); }); });
       var st = pane.querySelector('#eStatus');
       if (st) st.addEventListener('change', function () { WS.api('PATCH', '/api/cowork/ideas', { id: i.id, status: st.value }).then(function (x) { if (!x.ok) return WS.toast(x.error || 'Could not change.', true); load().then(paintBoard); }); });
       pane.querySelector('#iCom').addEventListener('submit', function (e) { e.preventDefault(); var v = $('cText').value.trim(); if (!v) return; WS.api('POST', '/api/cowork/ideas', { action: 'comment', id: i.id, body: v }).then(function (x) { if (!x.ok) return WS.toast(x.error || 'Could not comment.', true); load().then(paintBoard); openIdea(i.id); }); });
@@ -120,7 +120,7 @@
       var dx = (e.clientX - drag.sx) / I.zoom, dy = (e.clientY - drag.sy) / I.zoom;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
       if (!drag.may) return;
-      drag.moved = true; drag.n.classList.add('drag');
+      drag.moved = true; drag.n.classList.add('drag'); drag.n.style.transition = 'none';
       drag.idea.x = Math.max(0, Math.round(drag.ox + dx)); drag.idea.y = Math.max(0, Math.round(drag.oy + dy));
       drag.n.style.left = drag.idea.x + 'px'; drag.n.style.top = drag.idea.y + 'px'; drag.n.style.transform = 'rotate(0deg) scale(1.04)'; WS.live.node = drag.idea.id; WS.live.nx = drag.idea.x; WS.live.ny = drag.idea.y;
     });

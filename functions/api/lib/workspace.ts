@@ -59,12 +59,14 @@ export async function createWorkspace(env: Env, ownerId: string, name: string): 
   return { ok: true, workspace: toWorkspace(w!) };
 }
 
+/** Channel limits as stored; damaged text counts as an empty list (no channel), never as no limit. */
+const parseIds = (t: string | null): string[] | null => { if (!t) return null; try { const a = JSON.parse(t) as unknown; return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 export async function listMembers(env: Env, workspaceId: string): Promise<Member[]> {
   const { results } = await env.DB
     .prepare("SELECT m.user_id, u.email, u.name, m.role, m.added_at, m.channel_ids FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ?1 ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, m.added_at, u.email")
     .bind(workspaceId)
     .all<{ user_id: string; email: string; name: string | null; role: Role; added_at: number; channel_ids: string | null }>();
-  return results.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, addedAt: r.added_at, channelIds: r.channel_ids ? (JSON.parse(r.channel_ids) as string[]) : null }));
+  return results.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, addedAt: r.added_at, channelIds: parseIds(r.channel_ids) }));
 }
 
 export async function listInvites(env: Env, workspaceId: string): Promise<Invite[]> {
@@ -195,7 +197,8 @@ export async function setChannels(env: Env, workspaceId: string, userId: string,
 export async function allowedChannels(env: Env, workspaceId: string, userId: string, role: Role): Promise<string[] | null> {
   if (role === 'owner') return null;
   const m = await env.DB.prepare('SELECT channel_ids FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2').bind(workspaceId, userId).first<{ channel_ids: string | null }>();
-  return m?.channel_ids ? (JSON.parse(m.channel_ids) as string[]) : null;
+  if (!m?.channel_ids) return null;
+  try { const a = JSON.parse(m.channel_ids) as unknown; return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }   // damaged data means "no channel", never "every channel"
 }
 
 /** The owner removes anybody but themselves; any other member may leave. */

@@ -132,6 +132,16 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
  * a sentence the page can show, instead of the platform's own HTML error page ("Request failed (502)" in the dashboard). The real
  * reason goes to the log (Cloudflare → Pages → Functions → Real-time logs). Pages (non-API) keep their normal behaviour.
  */
+/** Pages of the workspace, the analytics, the client approval and the client report run no inline script, so the browser is told to run none: a missed escape can then never become a stolen session. */
+const STRICT_PATHS = ['/workspace', '/approve', '/client-report', '/analytics'];
+function strictPages(res: Response, site: string, path: string): Response {
+  const page = ((site === 'workspace' || site === 'analytics') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
+  if (!page || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
+  const out = new Response(res.body, res);
+  out.headers.append('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  return out;
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const url = new URL(context.request.url);
   const isApi = url.pathname.startsWith('/api/');
@@ -158,7 +168,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       }
     }
     const res = await route(context);
-    if (!isApi) return res;
+    if (!isApi) return strictPages(res, siteOf(url.hostname), url.pathname);
     // probes leave errors behind: count them (after the answer is on its way)
     context.waitUntil(shieldAfter(context.env, context.request, url.pathname, res.status, client));
     return withApiHeaders(res);

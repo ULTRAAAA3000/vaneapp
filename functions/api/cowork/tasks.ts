@@ -10,6 +10,8 @@ import type { Env } from '../../../types';
 import { fail, failCode, isRecord, json, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
 import { isFrozen } from '../lib/coworkaccess';
+import { mayRemove, NOT_YOURS } from '../lib/workspacerights';
+import { changedUnder, CONFLICT_TEXT } from '../lib/workspaceconflict';
 import { createTask, deleteTask, getTask, listTasks, updateTask } from '../lib/workspaceplan';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -45,6 +47,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     if (Object.keys(b).some((k) => k !== 'id' && k !== 'status')) return fail(403, 'You can only change the status of your own task.');
   }
   if (await isFrozen(env, g.workspace.ownerId)) return failCode(402, 'workspace_frozen', 'This workspace is paused: its owner’s Cowork plan has ended.');
+  if (changedUnder({ title: task.title, notes: task.notes, assigneeId: task.assigneeId, due: task.due, status: task.status, campaignId: task.campaignId, itemId: task.itemId }, b.was, Object.keys(b).filter((k) => k !== 'id' && k !== 'was'))) return failCode(409, 'changed', CONFLICT_TEXT);
   const r = await updateTask(env, g.workspace.id, task.id, b);
   return r === true ? json({ ok: true }) : typeof r === 'string' ? fail(400, r) : fail(404, 'Not found.');
 };
@@ -54,5 +57,6 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!g.ok) return g.response;
   const id = new URL(request.url).searchParams.get('id');
   if (!id || !UUID_RE.test(id)) return fail(400, 'Which task?');
+  if (!(await mayRemove(env, 'workspace_tasks', g.workspace.id, id, g.userId, g.role))) return fail(403, NOT_YOURS);
   return (await deleteTask(env, g.workspace.id, id)) ? json({ ok: true }) : fail(404, 'Not found.');
 };

@@ -11,6 +11,8 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
+import { commentWait, threadFull } from '../lib/workspacelimits';
+import { changedUnder, CONFLICT_TEXT } from '../lib/workspaceconflict';
 import { addIdeaComment, colorOf, COMMENT_MAX, createIdea, deleteIdea, getIdea, IDEAS_MAX, ideaComments, ideaToDraft, listIdeas, mayWrite, moveOf, readFields, STATUSES, toggleVote, updateIdea, type Status } from '../lib/workspaceideas';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -48,6 +50,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (action === 'comment') {
     const body = typeof b.body === 'string' ? b.body.trim() : '';
     if (!body || body.length > COMMENT_MAX) return fail(400, `A comment is 1 to ${COMMENT_MAX} characters.`);
+    if (await threadFull(env, 'workspace_idea_comments', 'idea_id', idea.id)) return failCode(409, 'thread_full', 'This idea has a lot of comments already.');
+    const wait = await commentWait(env, g.userId);
+    if (wait) return fail(429, 'You are commenting very fast. Please wait a little.', { 'Retry-After': String(wait) });
     await addIdeaComment(env, idea.id, g.userId, body);
     return json({ ok: true }, 201);
   }
@@ -74,6 +79,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     if (!mayWrite(idea, g.userId, g.role)) return fail(403, 'Only the author or the owner can change the text of an idea.');
     const f = readFields(b, idea);
     if (typeof f === 'string') return failCode(400, 'idea_invalid', f);
+    if (changedUnder({ title: idea.title, body: idea.body, color: idea.color }, b.was, ['title', 'body', 'color'].filter((k) => b[k] !== undefined))) return failCode(409, 'changed', CONFLICT_TEXT);
     patch.title = f.title; patch.body = f.body; patch.color = colorOf(b.color, idea.color);
   }
   return (await updateIdea(env, g.workspace.id, idea.id, patch)) ? json({ ok: true }) : fail(404, 'Not found.');
