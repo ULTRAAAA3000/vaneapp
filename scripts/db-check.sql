@@ -44,6 +44,7 @@ WITH expected(name, fix) AS (VALUES
   ('workspace_playbook', 'migrations/0034-workspace-playbook.sql'),
   ('workspace_brand', 'migrations/0036-workspace-brand.sql'),
   ('workspace_notion', 'migrations/0039-workspace-notion.sql'),
+  ('lab_pass', 'migrations/0041-pro-lab.sql'),
   ('workspace_notion_pages', 'migrations/0039-workspace-notion.sql'),
   ('workspace_presence', 'migrations/0037-workspace-presence.sql'),
   ('workspace_experiments', 'migrations/0035-workspace-experiments.sql'),

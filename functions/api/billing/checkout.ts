@@ -78,6 +78,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (method === 'crypto' && plan.currency !== 'USD') return fail(409, 'Crypto payment is available for plans priced in USD only. Pay by card.');
   const now = Math.floor(Date.now() / 1000);
   if (plan.id === 'api-addon' && !(await addonAllowed(env, auth.userId, now))) return fail(409, 'The API add-on goes on top of an active Pro plan. Get Pro first.');
+  if (plan.id === 'lab' && !(await addonAllowed(env, auth.userId, now))) return fail(409, 'Pro Lab goes on top of an active Pro plan. Get Pro first, or take Pro + Lab in one payment.');
 
   const key = `checkout:${auth.userId}`;
   const wait = await retryAfter(env, key, 12);

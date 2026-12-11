@@ -389,6 +389,10 @@
         '<form id="passForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.aiPass && d.aiPass.active ? tag('active', 'ok') + ' ' + num(d.usage.ai.pass.used) + ' of ' + num(d.usage.ai.pass.credits) + ' credits used this month · ' + (d.aiPass.endsAt ? 'until ' + esc(when(d.aiPass.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
           field('pDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
           '<div class="flex items-end justify-end gap-2">' + (d.aiPass && d.aiPass.active ? '<button class="btn btn-danger btn-sm" type="button" id="passOff">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="submit">' + (d.aiPass && d.aiPass.active ? 'Renew' : 'Switch on') + '</button></div></form>' +
+        '<h3 class="mt-7 text-sm font-semibold">Pro Lab <span class="text-xs font-normal text-white/40">(closed: the solo workspace)</span></h3>' +
+        '<form id="labForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.lab && d.lab.active ? tag('active', 'ok') + ' ' + (d.lab.endsAt ? 'until ' + esc(when(d.lab.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
+          field('lDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
+          '<div class="flex items-end justify-end gap-2">' + (d.lab && d.lab.active ? '<button class="btn btn-danger btn-sm" type="button" id="labOff">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="submit">' + (d.lab && d.lab.active ? 'Renew' : 'Switch on') + '</button></div></form>' +
         '<h3 class="mt-7 text-sm font-semibold">AI credits</h3>' +
         '<form id="aiForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-xs text-white/55">' + (d.usage ? 'Plan: ' + (d.usage.ai.limit !== null ? num(d.usage.ai.used) + ' of ' + num(d.usage.ai.limit) + ' used' : num(d.usage.ai.used) + ' used') + ' · extra credits you gave: <b class="text-white">' + num(d.usage.ai.bonus) + '</b>' : '') + '</p>' +
           field('aCredits', 'Add credits', '', { ph: 'e.g. 100 (negative takes away)', type: 'number', attrs: 'step="1"' }) + field('aNote', 'Note (kept in Activity)', '', { ph: 'e.g. testing' }) +
@@ -431,6 +435,14 @@
           if (g.ok) { Vane.toast('ok', enabled ? 'AI Pass is on.' : 'AI Pass is off.'); openUser(id); } else Vane.toast('err', g.error);
         });
       }
+      function lab(enabled) {
+        var days = $('lDays').value.trim();
+        call('POST', '/api/admin/users', { action: 'lab', userId: id, enabled: enabled, days: days ? Number(days) : null }).then(function (g) {
+          if (g.ok) { Vane.toast('ok', enabled ? 'Pro Lab is on.' : 'Pro Lab is off.'); openUser(id); } else Vane.toast('err', g.error);
+        });
+      }
+      $('labForm').addEventListener('submit', function (e) { e.preventDefault(); lab(true); });
+      if ($('labOff')) $('labOff').addEventListener('click', function () { lab(false); });
       $('passForm').addEventListener('submit', function (e) { e.preventDefault(); pass(true); });
       if ($('passOff')) $('passOff').addEventListener('click', function () { pass(false); });
       $('apiXForm').addEventListener('submit', function (e) {

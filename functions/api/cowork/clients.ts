@@ -9,6 +9,7 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
+import { teamOnly } from '../lib/coworkaccess';
 import { fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
 import { ownerChannels } from '../lib/workspaceitems';
@@ -23,6 +24,8 @@ const fieldsOf = (b: Record<string, unknown>) => ({
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   try {
     return json({ ok: true, clients: await listClients(env, g.workspace.id), links: await listReportLinks(env, g.workspace.id), channels: await ownerChannels(env, g.workspace.ownerId) });
   } catch {
@@ -33,6 +36,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
@@ -50,6 +55,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
@@ -61,6 +68,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const u = new URL(request.url);
   const linkId = u.searchParams.get('linkId'), id = u.searchParams.get('id');
   if (linkId !== null) return linkId && UUID_RE.test(linkId) && (await revokeReportLink(env, g.workspace.id, linkId)) ? json({ ok: true }) : fail(404, 'Not found.');

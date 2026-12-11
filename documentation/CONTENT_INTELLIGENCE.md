@@ -228,3 +228,10 @@ Ctrl/Cmd+K, "/" or the Search button in the sidebar opens a search over posts, i
 - A manager cannot approve their own post. The e-mail about a post only goes to people who may see its channels. The Notion page lists links only for posts the person may see. An unfinished send to Notion is let go after two minutes. Import looks through up to 200 pages (older ones arrive on later presses). The owner can disconnect Notion even while the plan is paused.
 - Names: no copies of somebody else's name or of "Owner", invisible characters are cut out; duties keep their lines.
 - Mind map: the busiest node is the heart (bigger, glowing), nodes nearer to it are larger, lines carry the colours of both ends and are heavier near the heart.
+
+### Pro Lab (closed)
+The solo part of the workspace, as an add-on to Pro. Nothing public mentions it.
+- **Access:** table `lab_pass` (like `ai_pass`). Switch on in /admin → user → Pro Lab (days or no end), or by a paid order. A Lab account may open `workspace.vaneapp.dev` even while the Cowork module is closed. `lib/labpass.ts`, `lib/coworkaccess.ts` (`canOwn`, `isSolo`, `teamOnly`).
+- **What it is:** a workspace of one person: Posts (draft → scheduled directly: the server walks submit and approve itself so the history stays whole), Ideas, Mind map, Plan, Tasks, Library, Notion, AI in the editor, search, What works, Experiments. No Team, no invitations, no Clients, no client links (409 `team_only`). Cowork plus Lab is a normal team workspace.
+- **Ending:** when the pass ends the workspace is paused (read-only), everything is kept.
+- **Buying (both rows are OFF until you switch them on in /admin → Plans, and the prices are placeholders to set there):** `lab` (add-on, $6.99, needs an active Pro) and `pro-lab` (Pro and Lab in one payment, $19.99; stores plan `pro` plus the Lab pass). Run `npm run db:migrate:lab` once.

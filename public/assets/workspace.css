@@ -300,3 +300,7 @@
 .ws-sr-hint { padding: 8px 4px 0; }
 @media (max-width: 700px) { .ws-sr-hint { display: none; } }
 .ws-sr-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Pro Lab: two columns */
+.ws-board.two { grid-template-columns: repeat(2, minmax(260px, 1fr)); }
+@media (max-width: 900px) { .ws-board.two { grid-template-columns: repeat(2, 82vw); } }

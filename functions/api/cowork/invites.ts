@@ -12,6 +12,7 @@ import { coworkInviteMail, emailConfigured, sendMail } from '../lib/mail';
 import { bump, retryAfter } from '../lib/throttle';
 import { EMAIL_RE, fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { siteOf, productUrl } from '../lib/hosts';
+import { teamOnly } from '../lib/coworkaccess';
 import { isInviteRole, acceptInvite, createInvite, INVITES_PER_DAY, requireWorkspace, revokeInvite } from '../lib/workspace';
 
 /** The invite opens the workspace on its own host (workspace.vaneapp.dev); local dev and previews keep their own origin. */
@@ -32,6 +33,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const email = typeof b.email === 'string' ? b.email.trim() : '';
   if (!EMAIL_RE.test(email) || email.length > 254) return failCode(400, 'email_invalid', 'Enter the e-mail of the person.');
   if (!isInviteRole(b.role)) return fail(400, 'The role is manager, editor, analyst or viewer.');

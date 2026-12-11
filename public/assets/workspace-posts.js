@@ -29,7 +29,8 @@
       '<footer>' + WS.avatar(i.authorEmail, 22) + '<span class="min-w-0 flex-1 truncate">' + esc(WS.who(i.authorEmail)) + '</span>' + (i.mediaUrl ? '<span title="Has a file">📎</span>' : '') + '<span title="' + esc(names(i.channelIds)) + '">' + i.channelIds.length + ' ch</span>' + (i.scheduledAt ? '<span>' + new Date(i.scheduledAt * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span>' : '') + '</footer></article>';
   }
   function board() {
-    return '<div class="ws-board">' + COLS.map(function (c) {
+    var cols = WS.S.solo ? COLS.filter(function (c) { return c[0] === 'draft' || c[0] === 'scheduled'; }) : COLS;   // Pro Lab: a draft or a scheduled post, nobody in between
+    return '<div class="ws-board' + (WS.S.solo ? ' two' : '') + '">' + cols.map(function (c) {
       var list = P.items.filter(function (i) { return colOf(i) === c[0]; });
       return '<section class="ws-col' + (P.pulse === c[0] ? ' over' : '') + '" data-col="' + c[0] + '"><h3>' + c[1] + '<span>' + list.length + '</span></h3>' + (list.length ? list.map(card).join('') : '<p class="px-2 py-6 text-center text-xs text-white/30">' + esc(c[2]) + '</p>') + '</section>';
     }).join('') + '</div>';
@@ -56,7 +57,7 @@
   }
   function shell() {
     var pick = P.clients.length ? '<select class="field !w-auto !py-2 text-sm" id="pClient" aria-label="Client"><option value="">All posts</option>' + P.clients.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === P.client ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' : '';
-    view.innerHTML = WS.frozenHtml() + '<div class="ws-head"><div><h1 class="ws-h1">Posts</h1><p class="ws-sub">Draft, review, approve, schedule. Drag a card to the next column, or open it for the details.</p></div><div class="flex flex-wrap items-center gap-2">' + pick +
+    view.innerHTML = WS.frozenHtml() + '<div class="ws-head"><div><h1 class="ws-h1">Posts</h1><p class="ws-sub">' + (WS.S.solo ? 'Write a draft, then schedule it. Drag a card to Scheduled, or open it for the ' : 'Draft, review, approve, schedule. Drag a card to the next column, or open it for the ') + 'details.</p></div><div class="flex flex-wrap items-center gap-2">' + pick +
       '<span class="ws-seg" role="group" aria-label="Layout"><button type="button" data-layout="board" aria-pressed="' + (P.layout === 'board') + '">Board</button><button type="button" data-layout="calendar" aria-pressed="' + (P.layout === 'calendar') + '">Calendar</button></span>' +
       (WS.can('edit') && !WS.S.frozen ? '<button class="btn btn-white btn-sm" data-new="1">' + WS.icon('plus', 'mr-1 inline h-4 w-4') + ' New post</button>' : '') + '</div></div><div id="pBody"></div>';
     paint();
@@ -73,6 +74,7 @@
   function dropAction(from, to, item) {
     if (from === to) return null;
     var owner = WS.S.role === 'owner', approver = owner || WS.S.role === 'manager';
+    if (WS.S.solo) return owner && from === 'draft' && to === 'scheduled' && (item.status === 'draft' || item.status === 'returned') ? 'schedule' : null;   // Pro Lab: draft straight to scheduled
     if (from === 'draft' && to === 'review') return item.status === 'draft' || item.status === 'returned' ? 'submit' : null;
     if ((from === 'review' || from === 'approved') && to === 'draft') return 'withdraw';
     if (from === 'review' && to === 'approved' && approver) return 'approve';
@@ -100,7 +102,7 @@
   }
   function drawPost(it, comments, log, mode) {
     var S = WS.S, owner = S.role === 'owner', st = it.status, touch = mayTouch(it) && !S.frozen, b = [];
-    if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(['submit', 'Send to review', 'white']); }
+    if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(S.solo && owner ? ['schedule', 'Schedule', 'white'] : ['submit', 'Send to review', 'white']); }   // Pro Lab: nobody to ask, so a draft goes straight to the schedule
     if (touch && (st === 'review' || st === 'approved')) b.push(['withdraw', 'Withdraw', 'ghost']);
     if ((owner || S.role === 'manager') && !S.frozen && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with a comment', 'ghost']); if (owner) b.push(['link', 'Link for a client', 'ghost']); }
     if (owner && !S.frozen && st === 'approved') b.push(['schedule', 'Schedule', 'white']);

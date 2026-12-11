@@ -16,6 +16,7 @@ import { requireUser } from './auth';
 import { EMAIL_RE } from './http';
 import { disabledModules } from './modules';
 import { isMissingTable } from './socials';
+import { hasLabPass } from './labpass';
 import { loadSubscription } from './usage';
 
 export interface ModuleException { userId: string; email: string; name: string | null; addedAt: number }
@@ -97,7 +98,7 @@ async function accountOf(env: Env, request: Request): Promise<string | null> {
 async function inCowork(env: Env, userId: string): Promise<boolean> {
   try {
     if (await env.DB.prepare('SELECT 1 AS x FROM workspace_members WHERE user_id = ?1').bind(userId).first()) return true;
-    return (await loadSubscription(env, userId)).plan === 'cowork';
+    return (await loadSubscription(env, userId)).plan === 'cowork' || (await hasLabPass(env, userId));
   } catch {
     return false;
   }

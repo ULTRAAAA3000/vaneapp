@@ -117,6 +117,18 @@ async function grantAiPass(env: Env, o: OrderRow, now: number): Promise<void> {
     .run();
 }
 
+async function grantLab(env: Env, o: OrderRow, now: number): Promise<void> {
+  const row = await env.DB.prepare('SELECT status, current_period_end FROM lab_pass WHERE user_id = ?1').bind(o.user_id).first<Row>();
+  const end = addInterval(startOf(row, now, true), o.interval);
+  await env.DB
+    .prepare(
+      `INSERT INTO lab_pass (user_id, status, current_period_end, provider, created_at, updated_at) VALUES (?1, 'active', ?2, ?3, ?4, ?4)
+       ON CONFLICT(user_id) DO UPDATE SET status = 'active', current_period_end = excluded.current_period_end, provider = excluded.provider, updated_at = excluded.updated_at`,
+    )
+    .bind(o.user_id, end, o.provider, now)
+    .run();
+}
+
 async function grantAnalytics(env: Env, o: OrderRow, now: number): Promise<void> {
   const row = await env.DB.prepare('SELECT status, current_period_end FROM analytics_subscriptions WHERE user_id = ?1').bind(o.user_id).first<Row>();
   const end = addInterval(startOf(row, now, true), o.interval);
@@ -129,12 +141,13 @@ async function grantAnalytics(env: Env, o: OrderRow, now: number): Promise<void>
     .run();
 }
 
-/** What a paid order switches on. 'video' = Vane Studio, 'ai-pass' = AI Pass, 'api-addon' = Pro's API add-on, 'suite' = Pro + Studio + Analytics Pro + AI Pass (its API posts come from the plan's own limits), anything else = that plan. */
+/** What a paid order switches on. 'video' = Vane Studio, 'ai-pass' = AI Pass, 'api-addon' = Pro's API add-on, 'lab' = Pro Lab, 'pro-lab' = Pro + Pro Lab in one payment, 'suite' = Pro + Studio + Analytics Pro + AI Pass (its API posts come from the plan's own limits), anything else = that plan. */
 export async function activate(env: Env, o: OrderRow, now: number): Promise<void> {
   // A top-up switches no plan on: it puts money on the balance, once per order (see creditTopUp).
   if (o.plan_id === BALANCE_PLAN_ID) { await creditTopUp(env, o.user_id, o.id, o.amount_cents, now); return; }
   if (o.plan_id === 'video') return grantVideo(env, o, now);
   if (o.plan_id === 'ai-pass') return grantAiPass(env, o, now);
+  if (o.plan_id === 'lab') return grantLab(env, o, now);   // Pro Lab on top of a Pro that is already there
   if (o.plan_id === 'analytics') return grantAnalytics(env, o, now);
   if (o.plan_id === 'api-addon') {
     await env.DB.prepare(`UPDATE subscriptions SET api_addon = 1, updated_at = ?2 WHERE user_id = ?1`).bind(o.user_id, now).run();
@@ -142,12 +155,13 @@ export async function activate(env: Env, o: OrderRow, now: number): Promise<void
   }
   const credit = o.plan_id === 'cowork' ? await upgradeCredit(env, o, now) : null;   // read BEFORE the old plan is replaced
   const before = await env.DB.prepare('SELECT plan FROM subscriptions WHERE user_id = ?1').bind(o.user_id).first<{ plan: string }>();
-  await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : o.plan_id, now);
+  await grantPost(env, o, o.plan_id === 'suite' ? 'suite' : o.plan_id === 'pro-lab' ? 'pro' : o.plan_id, now);   // 'pro-lab' is Pro plus the Lab pass in one payment
   await retirePaypal(env, o, before?.plan ?? null);
   if (credit) {
     await env.DB.prepare('UPDATE subscriptions SET current_period_end = current_period_end + ?2 WHERE user_id = ?1').bind(o.user_id, credit.days * 86400).run();
     await env.DB.prepare("UPDATE orders SET note = COALESCE(note || ' · ', '') || ?2 WHERE id = ?1").bind(o.id, `upgrade credit: +${credit.days} days for the rest of ${credit.from}`).run();
   }
+  if (o.plan_id === 'pro-lab') await grantLab(env, o, now);
   if (o.plan_id === 'suite') {
     await grantVideo(env, o, now);
     await grantAnalytics(env, o, now);
@@ -230,7 +244,7 @@ const escHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&am
 
 /** When access really ends after this order (a renewal starts from the old end, so it is not simply now + one period). */
 async function periodEnd(env: Env, o: OrderRow, now: number): Promise<number> {
-  const table = o.plan_id === 'video' ? 'video_subscriptions' : o.plan_id === 'ai-pass' ? 'ai_pass' : o.plan_id === 'analytics' ? 'analytics_subscriptions' : 'subscriptions';
+  const table = o.plan_id === 'video' ? 'video_subscriptions' : o.plan_id === 'ai-pass' ? 'ai_pass' : o.plan_id === 'lab' ? 'lab_pass' : o.plan_id === 'analytics' ? 'analytics_subscriptions' : 'subscriptions';
   try {
     const row = await env.DB.prepare(`SELECT current_period_end FROM ${table} WHERE user_id = ?1`).bind(o.user_id).first<{ current_period_end: number | null }>();
     if (row?.current_period_end) return row.current_period_end;

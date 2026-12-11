@@ -6,6 +6,7 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
+import { teamOnly } from '../lib/coworkaccess';
 import { createLink, LABEL_MAX, LINK_DAYS, listLinks, revokeLink } from '../lib/clientlinks';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { requireWorkspace } from '../lib/workspace';
@@ -13,12 +14,16 @@ import { requireWorkspace } from '../lib/workspace';
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   return json({ ok: true, links: await listLinks(env, g.workspace.id) });
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const parsed = await readJson(request, 4096);
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
@@ -33,6 +38,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const g = await requireWorkspace(request, env, 'manage');
   if (!g.ok) return g.response;
+  const solo = await teamOnly(env, g.workspace.ownerId);
+  if (solo) return solo;
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!UUID_RE.test(id)) return fail(400, 'Which link?');
   return (await revokeLink(env, g.workspace.id, id, g.userId)) ? json({ ok: true }) : fail(404, 'Not found.');

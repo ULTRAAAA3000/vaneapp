@@ -93,14 +93,14 @@
     window.scrollTo(0, 0);
   }
   WS.go = function (id, sub) { var t = '#/' + id + (sub ? '/' + sub : ''); if (location.hash === t) route(); else location.hash = t; };
-  var visible = function (s) { return !s.roles || s.roles.indexOf(WS.S.role) !== -1; };
+  var visible = function (s) { if (WS.S.solo && (s.id === 'team' || s.id === 'clients')) return false; return !s.roles || s.roles.indexOf(WS.S.role) !== -1; };   // Pro Lab: a workspace of one person has no team and no clients
   WS.refresh = function (quiet) { return loadState().then(function () { if (!WS.S.ready) return; drawSide(); if (curSec && curSec.update && quiet) curSec.update($('view'), (location.hash || '').replace(/^#\/?/, '').split('/').slice(1)); }); };
 
   var GROUP = { posts: 'Create', ideas: 'Create', map: 'Create', tasks: 'Organize', plan: 'Organize', clients: 'Organize', library: 'Organize', insights: 'Grow', experiments: 'Grow', team: 'People' };
   function drawSide() {
     var S = WS.S, side = $('wsSide'), items = WS.sections.filter(visible), lastGroup = '';
     var link = function (s) { return '<button type="button" class="ws-link" data-go="' + s.id + '"' + (current === s.id ? ' aria-current="page"' : '') + '>' + WS.icon(s.icon) + '<span>' + esc(s.label) + '</span>' + (s.badge ? (function () { var n = s.badge(); return n ? '<span class="ws-badge">' + n + '</span>' : ''; })() : '') + '</button>'; };
-    side.innerHTML = '<div class="ws-brand"><b>vane</b><span>Workspace</span></div>' +
+    side.innerHTML = '<div class="ws-brand"><b>vane</b><span>' + (S.solo ? 'Pro Lab' : 'Workspace') + '</span></div>' +
       '<div class="ws-wsname"><p>' + esc(S.ws.name) + '</p><p class="mt-0.5 text-xs text-white/45">' + esc(WS.roleName(S.role)) + (S.frozen ? ' · paused' : '') + '</p></div>' +
       '<nav class="ws-nav"><button type="button" class="ws-link ws-search" data-search="1">' + WS.icon('search') + '<span>Search</span><kbd>Ctrl K</kbd></button>' + items.map(function (s2) { var g = GROUP[s2.id] || '', out = g && g !== lastGroup ? '<p class="ws-group">' + g + '</p>' : ''; lastGroup = g || lastGroup; return out + link(s2); }).join('') + '<div class="ws-sep"></div>' +
       (S.analytics ? '<a class="ws-link" href="' + WS.productUrl('analytics') + '?from=workspace' + (S.role === 'owner' ? '' : '&team=1') + '#overview" data-ext="analytics">' + WS.icon('analytics') + '<span>Analytics</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' : '') +
@@ -119,7 +119,7 @@
       if (!w.ok) return w;
       var d = w.data, S = WS.S;
       if (!d.workspace) { S.ready = false; return w; }
-      S.ws = d.workspace; S.role = d.role; S.meId = d.meId; S.frozen = d.frozen; S.analytics = d.analytics !== false; S.plan = d.plan; S.members = d.members; S.invites = d.invites || []; S.seats = d.seats;
+      S.ws = d.workspace; S.role = d.role; S.meId = d.meId; S.frozen = d.frozen; S.solo = d.solo === true; S.analytics = d.analytics !== false; S.plan = d.plan; S.members = d.members; S.invites = d.invites || []; S.seats = d.seats;
       var me = d.members.filter(function (m) { return m.userId === d.meId; })[0]; S.me = me ? me.email : '';
       if (it.ok) { S.items = it.data.items; S.channels = it.data.channels; S.log = it.data.log; }
       S.ready = true;
@@ -149,7 +149,7 @@
     var inbox = WS.S.inbox || [];
     var invites = inbox.length ? '<div class="mb-6 space-y-2">' + inbox.map(function (i) { return '<div class="ws-role"><div class="min-w-0 flex-1"><b>' + esc(i.workspaceName) + '</b>Invited by ' + esc(i.invitedBy) + ' as ' + esc(i.role) + '</div><button class="btn btn-white btn-sm" data-acc="' + esc(i.id) + '">Accept</button><button class="btn btn-ghost btn-sm" data-dec="' + esc(i.id) + '">Decline</button></div>'; }).join('') + '</div>' : '';
     var create = d.canCreate
-      ? '<h1 class="ws-h1">Create your workspace</h1><p class="ws-sub">One place where your team proposes posts and ideas, you approve and schedule, and clients see their results.</p><ol class="ws-steps"><li>Name it (your agency, brand or project).</li><li>Invite people and give each a role.</li><li>Pick the channels they may write for, and start.</li></ol><form id="wsCreate" class="flex flex-col gap-2 sm:flex-row" autocomplete="off"><input class="field min-w-0 flex-1" id="wsName" maxlength="60" placeholder="Workspace name" aria-label="Workspace name" /><button class="btn btn-white" type="submit">Create</button></form>'
+      ? (d.soloOnly ? '<h1 class="ws-h1">Create your Pro Lab workspace</h1><p class="ws-sub">Your own place to think and plan: an ideas board, a mind map, a content plan, a library, Notion and AI in the editor, next to your posts.</p><ol class="ws-steps"><li><span class="min-w-0">Name it (your brand or project).</span></li><li><span class="min-w-0">Write ideas and drafts, plan them on the calendar.</span></li><li><span class="min-w-0">Schedule a draft straight to your channels.</span></li></ol>' : '<h1 class="ws-h1">Create your workspace</h1><p class="ws-sub">One place where your team proposes posts and ideas, you approve and schedule, and clients see their results.</p><ol class="ws-steps"><li>Name it (your agency, brand or project).</li><li>Invite people and give each a role.</li><li>Pick the channels they may write for, and start.</li></ol>') + '<form id="wsCreate" class="flex flex-col gap-2 sm:flex-row" autocomplete="off"><input class="field min-w-0 flex-1" id="wsName" maxlength="60" placeholder="Workspace name" aria-label="Workspace name" /><button class="btn btn-white" type="submit">Create</button></form>'
       : '<h1 class="ws-h1">Workspace needs a Cowork plan</h1><p class="ws-sub">Your team works in a shared workspace: an ideas board, a mind map, a post board with approvals, tasks, a plan, client reports and more. The owner subscribes; everybody they invite works for free (5 seats included).</p><div class="mt-5 flex flex-wrap gap-2"><a class="btn btn-white" href="' + plan + '">Get Cowork</a></div><p class="mt-4 text-xs text-white/45">Were you invited? Open the link from the e-mail, or accept the invitation here when it appears.</p>';
     gate(logoRow + invites + create + '<p id="wsGErr" class="mt-3 text-sm text-rose-300"></p>');
     var f = $('wsCreate');
@@ -185,6 +185,6 @@
   WS.boot = boot;
   WS.frozenHtml = function () {
     var S = WS.S; if (!S.frozen) return '';
-    return '<div class="ws-banner"><b>This workspace is paused.</b><span class="text-white/65">' + (S.role === 'owner' ? 'Your Cowork plan has ended. Everything is kept; renew to edit again.' : 'The owner’s Cowork plan has ended. You can still read and comment.') + '</span>' + (S.role === 'owner' ? '<a class="btn btn-white btn-sm" href="' + WS.root + '/checkout?plan=cowork">Renew</a>' : '') + '</div>';
+    return '<div class="ws-banner"><b>This workspace is paused.</b><span class="text-white/65">' + (S.role === 'owner' ? 'Your ' + (S.solo ? 'Pro Lab' : 'Cowork') + ' plan has ended. Everything is kept; renew to edit again.' : 'The owner’s Cowork plan has ended. You can still read and comment.') + '</span>' + (S.role === 'owner' ? '<a class="btn btn-white btn-sm" href="' + WS.root + '/checkout?plan=cowork">Renew</a>' : '') + '</div>';
   };
 })();

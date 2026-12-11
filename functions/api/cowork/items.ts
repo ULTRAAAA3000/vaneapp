@@ -9,6 +9,7 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
+import { isSolo } from '../lib/coworkaccess';
 import { failCode, fail, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { isValidMediaUrl } from '../channels/telegram';
 import { parseScheduledAt } from '../posts/create';
@@ -122,6 +123,15 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   if (action === 'submit' && item.mediaUrl) { const no = await mediaRefused(env, g, request, item.mediaUrl, false); if (no) return no; }   // an old proposal with a file from elsewhere cannot go to review
   if (action === 'submit' && g.role !== 'owner') { const no = await channelsRefused(env, g, item.channelIds); if (no) return no; }
   const comment = typeof b.comment === 'string' ? b.comment.trim().slice(0, 1000) : '';
+  // Pro Lab (a workspace of one person) has nobody to ask: scheduling a draft goes through the same steps on its own, so the history stays whole
+  if (action === 'schedule' && g.role === 'owner' && (item.status === 'draft' || item.status === 'returned') && (await isSolo(env, g.workspace.ownerId))) {
+    if (item.scheduledAt === null) return failCode(400, 'cannot_move', 'Choose the time of the post first.');
+    const s1 = await move(env, g.workspace, item, 'submit', g.userId, '');
+    if (!s1.ok) return failCode(s1.status, 'cannot_move', s1.error);
+    const s2 = await move(env, g.workspace, { ...item, status: 'review' }, 'approve', g.userId, '');
+    if (!s2.ok) return failCode(s2.status, 'cannot_move', s2.error);
+    item.status = 'approved';
+  }
   const r = await move(env, g.workspace, item, action, g.userId, comment);
   if (r.ok) {
     const event: Event | null = { submit: 'submitted', approve: 'approved', return: 'returned', schedule: 'scheduled', withdraw: null }[action] as Event | null;

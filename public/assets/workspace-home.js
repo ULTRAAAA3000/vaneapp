@@ -27,10 +27,10 @@
   function steps(clientsCount) {
     var S = WS.S, list = [
       ['Connect a channel in Vane Post', S.channels.length > 0, WS.productUrl('post'), 'Open Vane Post'],
-      ['Invite a teammate', S.members.length > 1 || S.invites.length > 0, '#/team', 'Invite'],
-      ['Propose the first post', S.items.length > 0, '#/posts/new', 'Write'],
-      ['Send a post through review', S.items.some(function (i) { return i.status !== 'draft'; }), '#/posts', 'Open board']
+      ['Propose the first post', S.items.length > 0, '#/posts/new', 'Write']
     ];
+    if (!S.solo) { list.splice(1, 0, ['Invite a teammate', S.members.length > 1 || S.invites.length > 0, '#/team', 'Invite']); list.push(['Send a post through review', S.items.some(function (i) { return i.status !== 'draft'; }), '#/posts', 'Open board']); }
+    else list.push(['Schedule your first post', S.items.some(function (i) { return i.status === 'scheduled'; }), '#/posts', 'Open board']);
     if (WS.sections.some(function (s) { return s.id === 'clients'; })) list.push(['Add your first client', clientsCount > 0, '#/clients', 'Add']);
     return list;
   }
@@ -51,8 +51,8 @@
       '<section class="ws-card"><h2 class="ws-h2">Latest activity</h2>' + (S.log.length ? '<ul class="ws-feed">' + S.log.slice(0, 7).map(function (l) {
         return '<li>' + WS.avatar(l.email || 'client', 24) + '<span class="min-w-0 flex-1"><b class="font-medium text-white/85">' + esc(l.email ? WS.who(l.email) : 'The client') + '</b> ' + esc(WS.logText(l)) + '</span><span class="shrink-0 text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-white/45">Nothing has happened yet.</p>') + '</section>' +
       (owner ? '<section class="ws-card" id="hSteps"></section>' : '') +
-      '<section class="ws-card"><h2 class="ws-h2">Team</h2><div class="flex flex-wrap gap-2">' + S.members.map(function (m) { return '<span class="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-3 text-xs">' + WS.avatar(m.email, 24) + esc(m.displayName || m.name || m.email.split('@')[0]) + '<span class="text-white/40" title="' + esc(m.duties || '') + '">' + esc(m.title || WS.roleName(m.role)) + '</span></span>'; }).join('') + '</div>' +
-      '<p class="mt-3 text-xs text-white/40">' + S.members.length + ' of ' + (S.seats ? S.seats.limit : 5) + ' seats' + (S.invites.length ? ' · ' + S.invites.length + ' invited' : '') + '</p>' + (owner ? '<a class="btn btn-ghost btn-sm mt-3" href="#/team">Manage team</a>' : '') + '</section></div>';
+      (S.solo ? '' : '<section class="ws-card"><h2 class="ws-h2">Team</h2><div class="flex flex-wrap gap-2">' + S.members.map(function (m) { return '<span class="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-3 text-xs">' + WS.avatar(m.email, 24) + esc(m.displayName || m.name || m.email.split('@')[0]) + '<span class="text-white/40" title="' + esc(m.duties || '') + '">' + esc(m.title || WS.roleName(m.role)) + '</span></span>'; }).join('') + '</div>' +
+      '<p class="mt-3 text-xs text-white/40">' + S.members.length + ' of ' + (S.seats ? S.seats.limit : 5) + ' seats' + (S.invites.length ? ' · ' + S.invites.length + ' invited' : '') + '</p>' + (owner ? '<a class="btn btn-ghost btn-sm mt-3" href="#/team">Manage team</a>' : '') + '</section>') + '</div>';
     view.innerHTML = html;
     taskNeeds();
     WS.countUp(view);
