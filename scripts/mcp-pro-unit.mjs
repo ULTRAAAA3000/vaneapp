@@ -74,7 +74,7 @@ console.log('\nwho sees which tools');
   const free = (await rpc('free', 'tools/list')).result.tools.map((t) => t.name);
   const paid = (await rpc('paid', 'tools/list')).result.tools.map((t) => t.name);
   check('the Free Trial sees the twelve basic tools only', free.join() === 'vane_list_channels,vane_list_posts,vane_create_post,vane_cancel_post,vane_update_post,vane_get_post,vane_list_drafts,vane_save_draft,vane_delete_draft,vane_schedule_draft,vane_list_snippets,vane_list_media');
-  check('a paid plan also sees the advanced ones and the Telegram bot tools', paid.length === 19 && ['vane_send_leads', 'vane_notify_me', 'vane_next_request', 'vane_analyze_performance', 'vane_best_times', 'vane_get_voice', 'vane_create_series'].every((t) => paid.includes(t)));
+  check('a paid plan also sees the four advanced ones (the bot tools only with a bot)', paid.length === 16 && ['vane_analyze_performance', 'vane_best_times', 'vane_get_voice', 'vane_create_series'].every((t) => paid.includes(t)));
   check('every advanced tool has a title, a schema and read-only hints where they apply', (await rpc('paid', 'tools/list')).result.tools.filter((t) => t.name !== 'vane_create_series' && t.name.startsWith('vane_') && ['vane_analyze_performance', 'vane_best_times', 'vane_get_voice'].includes(t.name)).every((t) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object'));
   const dev = (await rpc('devapi', 'tools/list')).result.tools.map((t) => t.name);
   check('the Developer API plan (no dashboard) keeps the basic tools', dev.length === 12);

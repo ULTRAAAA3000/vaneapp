@@ -281,7 +281,7 @@ const PRO_TOOLS = [
 const NOTIFY_TOOL = {
   name: 'vane_notify_me',
   title: 'Message me on Telegram',
-  description: 'Sends a plain-text message to the user\'s own Telegram bot chat (the bot they connected in Vane, Agents tab). Use it to report to the user: results, things that need their attention, replies to copy. Up to 3,800 characters, links are clickable. It writes only to the user themselves, never to anyone else, and is limited to 60 messages a day.',
+  description: 'Sends a message to the Telegram bot chat the user connected in Vane (Agents tab). Plain text; a block between triple backticks is shown as a copyable block. Up to 3,800 characters; up to 120 messages a day.',
   annotations: { title: 'Message me on Telegram', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 3800, description: 'The message, plain text.' } }, required: ['text'], additionalProperties: false },
 } as const;
@@ -289,7 +289,7 @@ const NOTIFY_TOOL = {
 const NEXT_REQUEST_TOOL = {
   name: 'vane_next_request',
   title: 'Next request from my Telegram bot',
-  description: 'Returns the oldest "run now" request the user sent from their own Telegram bot (/run, with an optional focus) and marks it taken, or, if none, whether one of the owner chosen hours for automatic runs has come. Call it at the start of every firing: it answers RUN NOW (a request: do a full run, with the focus if one was given), SCHEDULED RUN (an hour the owner chose has come: it says which run of the day this is), or nothing due (end quietly).',
+  description: 'Returns what is due for the user\'s assistant now: the oldest run request the user sent from their Telegram bot (/run, with an optional focus, marked as taken), or a scheduled run when one of the hours the user chose has come, or that nothing is due.',
   annotations: { title: 'Next request from my Telegram bot', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 } as const;
@@ -297,7 +297,7 @@ const NEXT_REQUEST_TOOL = {
 const LEADS_TOOL = {
   name: 'vane_send_leads',
   title: 'Send leads to my Telegram',
-  description: 'Sends found leads to the user\u2019s own Telegram bot, one message per lead: kind, title, who, why, the link with an Open button, and the drafted reply in a block the user copies with one tap. Use it for every lead in a report instead of putting leads into vane_notify_me. Up to ' + MAX_LEADS + ' per call; call again for more.',
+  description: 'Sends a list of found posts or threads to the Telegram bot chat the user connected in Vane, one message each: kind, title, author, reason, the link with an Open button, and a drafted reply shown as a copyable block. Up to ' + MAX_LEADS + ' items per call.',
   annotations: { title: 'Send leads to my Telegram', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: {
     type: 'object',
@@ -965,8 +965,8 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
     case 'ping': return rpcResult(id, {});
     case 'tools/list': {
       if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
-      // always listed on paid plans: without a bot on THIS account they answer so, instead of silently not existing
-      return rpcResult(id, { tools: [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, LEADS_TOOL, NEXT_REQUEST_TOOL] });
+      const who = authOf(request);   // the Telegram bot tools exist only for an account that connected its own bot (Agents tab)
+      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, LEADS_TOOL, NEXT_REQUEST_TOOL] : [...TOOLS, ...PRO_TOOLS] });
     }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
