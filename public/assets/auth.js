@@ -11,10 +11,12 @@
   var PARAMS = new URLSearchParams(location.search);
   var mode = 'login';
   var product = 'post';   // 'post' | 'studio': where the visitor is signing in to
+  var isGuest = false;    // the visitor is already a guest (they are here to make a real account)
 
   // Already signed in? Skip the form.
   Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) {
     // a guest who asks for the sign-up form stays on it: they are making the account that keeps what they made
+    if (r.ok && r.data.guest) { isGuest = true; $('guestBtn').classList.add('hidden'); }
     if (r.ok && !(r.data.guest && new URLSearchParams(location.search).get('mode') === 'register')) Vane.go(Vane.home());
   });
 
@@ -98,7 +100,7 @@
     $('nameRow').classList.toggle('hidden', !reg);
     $('meter').classList.toggle('hidden', !reg);
     $('birthRow').classList.toggle('hidden', !reg);
-    $('guestBtn').classList.toggle('hidden', reg || studio);   // guest mode is for trying Vane Post, not signing in to Studio
+    $('guestBtn').classList.toggle('hidden', studio || isGuest);   // guest mode is for trying Vane Post, not signing in to Studio; a guest is already one
     password.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
     label.textContent = reg ? 'Create account' : 'Sign in';
     syncForgot();
@@ -304,6 +306,7 @@
 
   // ── "Continue as a guest": no email, no password, straight into a tiny time-limited account
   var guestBtn = $('guestBtn'), guestBusy = false;
+  if (PARAMS.get('guest') === '1') setTimeout(function () { if (!isGuest && !guestBtn.classList.contains('hidden')) guestBtn.click(); }, 400);   // the home page's “Try it as a guest”: one click and you are in
   guestBtn.addEventListener('click', async function () {
     if (guestBusy) return;
     if (ts.key && !ts.token) return showError('Please complete the human check.');

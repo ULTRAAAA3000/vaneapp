@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
 
   <link rel="preload" as="image" href="/assets/hero-poster-v2.jpg" fetchpriority="high" />
-  <link rel="stylesheet" href="/assets/site.css?v=15a76276e6" />
+  <link rel="stylesheet" href="/assets/site.css?v=cb4009f7ad" />
 
   <style>
     body {
@@ -262,7 +262,7 @@
   </aside>
 
   <!-- ═══════════════════════════ HERO ═══════════════════════════ -->
-  <section class="relative h-screen w-full overflow-hidden bg-[#dfe3e8] lg:bg-[#0a0a0a]">
+  <section class="relative min-h-screen w-full overflow-hidden bg-[#dfe3e8] lg:bg-[#0a0a0a]">
     <!-- The file is the pull-back followed by the same shot reversed (the push-in), so the plain loop never cuts.
          Made by scripts/make-hero-boomerang.sh. If it fails to load, the browser falls back to the original clip. -->
     <video id="heroVideo" class="absolute inset-0 h-full w-full object-cover" poster="/assets/hero-poster-v2.jpg" autoplay loop muted playsinline preload="auto"></video>
@@ -277,9 +277,9 @@
       })();
     </script>
 
-    <div class="relative z-10 flex h-full flex-col">
+    <div class="relative z-10 flex min-h-screen flex-col">
       <!-- MAIN -->
-      <main class="mt-auto flex flex-col gap-6 px-5 pb-8 sm:gap-8 sm:px-8 sm:pb-12 lg:flex-row lg:items-end lg:justify-between lg:px-12 lg:pb-16">
+      <main class="mt-auto flex flex-col gap-6 px-5 pb-8 pt-24 sm:gap-8 sm:px-8 sm:pb-12 lg:flex-row lg:items-end lg:justify-between lg:px-12 lg:pb-16">
         <div>
           <h1 class="max-w-xl text-3xl font-semibold leading-[1.1] tracking-tight text-[#010101] sm:text-4xl lg:text-[3.5rem] lg:text-white">
             Публикуйте везде. Планируйте что угодно.
@@ -290,8 +290,8 @@
 
           <div class="mt-6 flex flex-col items-start gap-3 sm:mt-8 sm:flex-row sm:items-center sm:gap-4">
             <a href="/login?mode=register" data-register-link class="btn-grad inline-flex w-full items-center justify-center rounded-full px-7 py-3.5 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:w-auto sm:text-base">Начать</a>
-            <a href="/feed" class="inline-flex w-full items-center justify-center rounded-full border border-[#010101]/20 bg-white/10 px-7 py-3.5 text-sm font-medium text-[#010101] backdrop-blur-lg transition-colors hover:bg-white/20 sm:w-auto sm:text-base lg:border-white/25 lg:text-white">Открыть ленту</a>
-            <p data-register-note class="text-sm text-[#010101]/60 lg:text-white/60">Бесплатно, без карты.</p>
+            <a href="/login?guest=1" data-guest-link class="inline-flex w-full items-center justify-center rounded-full border border-[#010101]/20 bg-white/10 px-7 py-3.5 text-sm font-medium text-[#010101] backdrop-blur-lg transition-colors hover:bg-white/20 sm:w-auto sm:text-base lg:border-white/25 lg:text-white">Попробовать как гость</a>
+            <p data-register-note class="text-sm text-[#010101]/60 lg:text-white/60">Без карты. Сначала можно попробовать без регистрации.</p>
           </div>
         </div>
 
@@ -1422,7 +1422,7 @@ vane_list_media
     <!-- footer:end -->
   </div>
 
-  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=d9f82d7f09" data-dict-uk="/assets/lang-uk.js?v=4039fa1877" defer></script>
+  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=62a6dd2acb" data-dict-uk="/assets/lang-uk.js?v=a6da2f277e" defer></script>
 
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script>
