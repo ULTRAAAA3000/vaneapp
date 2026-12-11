@@ -108,6 +108,7 @@ check('the feed host serves /api/auth/ (sign-in, log out, delete)', /FEED_API = 
 check('the feed has an Account button, shown only to a signed-in person', /id="acctBtn"[^>]*hidden/.test(html) && /if \(ME\) \{ \$\('acctBtn'\)\.hidden = false/.test(js));
 check('the dialog offers log out and delete, and delete asks to type the e-mail', /\/api\/auth\/logout/.test(js) && /Type your e-mail/.test(js) && /'POST', '\/api\/auth\/delete', \{ confirm:/.test(js));
 check('the delete button stays off until the typed e-mail matches', /go\.disabled = inp\.value\.trim\(\)\.toLowerCase\(\) !== email\.toLowerCase\(\)/.test(js));
+check('the public page /data-deletion (the link for Google Play) explains the in-feed deletion without the app, and the e-mail way stays', /Delete account…/.test(read('public/data-deletion.html')) && /feed\.vaneapp\.dev/.test(read('public/data-deletion.html')) && /Delete my account/.test(read('public/data-deletion.html')));
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }
