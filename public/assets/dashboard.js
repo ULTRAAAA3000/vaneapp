@@ -371,7 +371,7 @@
     var box = $('channels');
     if (!S.channels.length) {
       box.innerHTML =
-        '<div class="rounded-2xl border border-dashed border-white/10 px-5 py-8 text-center">' +
+        '<div class="rounded-2xl border border-dashed border-white/10 px-5 py-8 text-center sm:col-span-2">' +
           '<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl ' + netTile('other') + '">' + netIcon('other', 'h-5 w-5') + '</div>' +
           '<p class="mt-4 text-sm font-medium">No channels yet</p>' +
           '<p class="mx-auto mt-1 max-w-[16rem] text-xs leading-relaxed text-white/45">Connect a social network to start scheduling posts.</p>' +
@@ -380,10 +380,10 @@
       return;
     }
     box.innerHTML = groupChannels(S.channels).map(function (g, i) {
-      return '<div>' + groupHead(g) + '<div class="flex flex-wrap gap-2.5">' + g.items.map(function (c) {
+      return '<div class="min-w-0">' + groupHead(g) + '<div class="grid gap-2.5">' + g.items.map(function (c) {
         var armed = !!S.armed['del:' + c.id];
         var exp = expiryNote(c);
-        return '<div class="flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/5 sm:w-auto sm:min-w-[17rem]">' +
+        return '<div class="flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/5">' +
           '<div class="net-tile ' + netTile(c.platform) + '">' + netIcon(c.platform, 'h-5 w-5') + '</div>' +
           '<div class="min-w-0 flex-1">' +
             '<div class="truncate text-sm font-medium">' + esc(c.name) + '</div>' +
