@@ -11,7 +11,12 @@
     studio: 'M4 6h12v12H4zM16 10l5-3v10l-5-3',
     feed: 'M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16',
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3',
-    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'
+    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
+    create: 'M12 5v14M5 12h14', library: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5', snippets: 'M8 6L3 12l5 6M16 6l5 6-5 6', drafts: 'M6 3h9l4 4v14H6zM14 3v5h5',
+    ai: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z', claude: 'M5 19l7-15 7 15M8 13h8',
+    wordpress: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM4.5 8l5 13M9 8h6M13 8l4 11 3-9', automation: 'M13 3L4 14h7l-1 7 9-11h-7z', notion: 'M5 4h14v16H5zM9 8v8M9 8l6 8M15 8v8',
+    obsidian: 'M12 2l7 5-2 12-5 3-5-3-2-12z', feeds: 'M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16', shortcuts: 'M4 7h16M4 12h10M4 17h6',
+    agents: 'M5 7h14v10H5zM9 11h.01M15 11h.01M12 3v4M9 17v3M15 17v3'
   };
   var svg = function (n) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[n] + '"/></svg>'; };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -42,5 +47,50 @@
       (me ? '<span class="vb-me" title="' + esc(me) + '">' + esc(me.charAt(0).toUpperCase()) + '</span>' : '') + '</div>';
   }
 
-  window.VaneShell = { mount: mount, bar: bar };
+  /** Vane Post's dashboard: the rail, and "Vane Post / <tab>" in its own header, kept in step with the tab that is open */
+  function post() {
+    mount('post');
+    var head = document.getElementById('vpCrumbs'), tabs = document.getElementById('dashTabs');
+    if (!head) return;
+    var sync = function () { var t = tabs && tabs.querySelector('.dtab[aria-current="page"]'); head.innerHTML = '<span class="vb-up">Vane Post</span><span class="vb-sep">/</span><span class="vb-here">' + esc(t ? t.textContent.trim() : 'Dashboard') + '</span>'; };
+    sync();
+    if (tabs) try { new MutationObserver(sync).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-current'] }); } catch (e) { /* the crumbs are decoration */ }
+    window.addEventListener('hashchange', function () { setTimeout(sync, 0); });
+    side(tabs);
+  }
+
+  // The dashboard's sections as a sidebar, like Workspace's: the horizontal tabs stay the source (modules switch them on and off,
+  // library.js marks the open one); this list mirrors them and clicks through to them. Phones keep the tab row.
+  var GROUPS = [['Write', ['create', 'drafts', 'snippets', 'library', 'ai']], ['Connect', ['claude', 'wordpress', 'automation', 'notion', 'obsidian', 'feeds', 'shortcuts']], ['Assistant', ['agents']]];
+  function side(tabs) {
+    if (!tabs) return;
+    var aside = document.createElement('aside');
+    aside.id = 'vpSide'; aside.className = 'vp-side'; aside.setAttribute('aria-label', 'Vane Post sections');
+    document.body.appendChild(aside);
+    var paint = function () {
+      var cur = tabs.querySelector('.dtab[aria-current="page"]');
+      document.body.classList.toggle('vp-sub', !!cur && cur.getAttribute('data-tab') !== 'create');   // a section other than Create is its own page: the overview steps aside
+      var byTab = {};
+      [].forEach.call(tabs.querySelectorAll('.dtab[data-tab]'), function (a) { byTab[a.getAttribute('data-tab')] = a; });
+      var known = {}; GROUPS.forEach(function (g) { g[1].forEach(function (id) { known[id] = 1; }); });
+      var extra = Object.keys(byTab).filter(function (id) { return !known[id]; });
+      var groups = GROUPS.concat(extra.length ? [['More', extra]] : []);
+      aside.innerHTML = '<div class="vs-head"><span class="vs-tile">P</span><span class="min-w-0"><b>Vane Post</b><small>Schedule and publish</small></span></div>' +
+        groups.map(function (g) {
+          var items = g[1].map(function (id) { var a = byTab[id]; return a && !a.hidden ? '<a class="vs-link" href="' + esc(a.getAttribute('href')) + '"' + (a.getAttribute('aria-current') === 'page' ? ' aria-current="page"' : '') + '>' + svg(ICON[id] ? id : 'create') + '<span>' + esc(a.textContent.trim()) + '</span></a>' : ''; }).join('');
+          return items ? '<p class="vs-group">' + g[0] + '</p>' + items : '';
+        }).join('');
+    };
+    paint();
+    try { new MutationObserver(paint).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'hidden'] }); } catch (e) { /* stays as first drawn */ }
+    aside.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('.vs-link') : null;
+      if (!a) return;
+      setTimeout(function () { window.scrollTo({ top: 0, behavior: 'smooth' }); }, 30);   // every section starts at the top, like a page
+    });
+    document.body.classList.add('vp-has-side');
+  }
+
+  window.VaneShell = { mount: mount, bar: bar, post: post };
+  if (document.body && document.body.classList.contains('vp-body')) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', post); else post(); }
 })();
