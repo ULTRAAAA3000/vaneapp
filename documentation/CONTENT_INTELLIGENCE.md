@@ -250,3 +250,7 @@ Media Kit, Deals and the Weekly Coach for people who earn from their audience. N
 - Engagement counts only posts that report views. Highlights are checked against the person's own sent posts, not a top-12. The public kit is cached for a minute (a save clears it) and loads only the numbers switched on.
 - Weekly Coach never pushes out an old draft (it says when the 5 drafts are full) and passes the AI's Retry-After on. Brand link works at once (sharing saves immediately). `/creator` lives on vaneapp.dev only.
 - Admin: Revoke ends a Lab/Creator pass that came with the plan (hand-given ones stay); "Take it offline" for a public media kit.
+
+### Entry points and install
+- The dashboard shows big cards next to Studio and Analytics: **Workspace** (or Pro Lab) for accounts that have a workspace or may create one, **Creator** for accounts with a pass. Others see nothing.
+- Admin → user card → **Install Lab and Creator** creates the Lab and Creator tables and the four plan rows (the same as the two `db:migrate` commands; safe to press twice). `lib/addonsetup.ts` is kept equal to the migration files by `scripts/creator-unit.mjs`.

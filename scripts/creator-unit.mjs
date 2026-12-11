@@ -11,6 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const root = process.cwd();
 writeFileSync(join(dir, 'entry.ts'), [
   `export * as billing from '${root}/functions/api/lib/billing.ts';`,
+  `export * as setup from '${root}/functions/api/lib/addonsetup.ts';`,
   `export * as lib from '${root}/functions/api/lib/creator.ts';`,
   `export * as pass from '${root}/functions/api/lib/creatorpass.ts';`,
   `export * as pages from '${root}/functions/api/lib/creatorpages.ts';`,
@@ -24,7 +25,7 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as settings from '${root}/functions/api/lib/settings.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { billing, lib, pass, pages, home, kitApi, dealsApi, coachApi, exc, modules, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { billing, setup, lib, pass, pages, home, kitApi, dealsApi, coachApi, exc, modules, session, settings } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -80,6 +81,19 @@ console.log('\nThe catalog: closed');
   const rows = db.prepare("SELECT id, kind, is_public, is_active FROM plans WHERE id IN ('creator', 'pro-creator') ORDER BY id").all();
   check('both rows exist, neither is public, neither is on sale', rows.length === 2 && rows.every((r) => r.is_public === 0 && r.is_active === 0));
   check('Creator is an add-on, Pro + Creator is a plan', rows.find((r) => r.id === 'creator').kind === 'addon' && rows.find((r) => r.id === 'pro-creator').kind === 'plan');
+}
+
+console.log('\nInstalling from the admin');
+{
+  const norm = (sql) => sql.split('\n').map((l) => l.replace(/--.*$/, '')).join('\n').split(';\n').map((x) => x.replace(/\s+/g, ' ').trim().replace(/;$/, '').trim()).filter(Boolean);
+  const files = ['migrations/0041-pro-lab.sql', 'migrations/0042-creator.sql'].flatMap((f) => norm(readFileSync(f, 'utf8')));
+  check('the install list is exactly the two migration files', JSON.stringify(files) === JSON.stringify(setup.ADDON_SETUP));
+  const { db } = await world();
+  for (const t of ['lab_pass', 'creator_pass', 'creator_kits', 'creator_deals', 'creator_weeks']) db.exec(`DROP TABLE ${t}`);
+  db.prepare("DELETE FROM plans WHERE id IN ('lab', 'pro-lab', 'creator', 'pro-creator')").run();
+  for (const sql of setup.ADDON_SETUP) db.prepare(sql).run();
+  for (const sql of setup.ADDON_SETUP) db.prepare(sql).run();
+  check('on an old database it creates the tables and the four plan rows, and pressing twice is harmless', db.prepare("SELECT COUNT(*) n FROM plans WHERE id IN ('lab', 'pro-lab', 'creator', 'pro-creator') AND is_public = 0 AND is_active = 0").get().n === 4 && db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('lab_pass', 'creator_pass', 'creator_kits', 'creator_deals', 'creator_weeks')").get().n === 5);
 }
 
 console.log('\nBuying it');

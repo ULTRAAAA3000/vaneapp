@@ -13,9 +13,17 @@
     '.wsp-card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.22)}.wsp-stat{display:flex;flex-direction:column;min-width:78px}.wsp-stat b{font-size:1.5rem;line-height:1.1;font-weight:600}' +
     '@media (prefers-reduced-motion:reduce){.wsp-card{transition:none}}';
   document.head.appendChild(style);
+  // The big cards next to Studio and Analytics: only for accounts that have the thing (a workspace or the right to make one; a Creator pass).
+  var hoWs = document.getElementById('hoWs'), hoCr = document.getElementById('hoCr');
+  if (hoWs) hoWs.setAttribute('href', WS);
+  if (hoCr) {
+    hoCr.setAttribute('href', host ? 'https://vaneapp.dev/creator' : '/creator');
+    Vane.api('GET', '/api/creator', undefined, { noRedirect: true }).then(function (r) { if (r.ok) hoCr.hidden = false; });
+  }
   Vane.api('GET', '/api/cowork/workspace', undefined, { noRedirect: true }).then(function (r) {
     if (!r.ok) return;
     var d = r.data;
+    if (hoWs && (d.workspace || d.canCreate)) { hoWs.hidden = false; var nm = document.getElementById('hoWsName'); if (nm && d.solo) nm.textContent = 'Vane Pro Lab'; }
     if (!d.workspace) {
       if (!d.canCreate) return;
       box.hidden = false;

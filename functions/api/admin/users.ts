@@ -6,6 +6,7 @@
  *                                                   days empty = no end date (the Beta plan: the length set in /admin → Beta), addon = Pro + API add-on; never counted as revenue
  *        ai_credits { userId, credits, note? }        add (or, negative, take away) AI credits for one account; they are spent after the plan's own credits
  *        balance { userId, amountUsd, note? }       put money on the prepaid balance by hand (a gift, a refund paid outside the card), or take it away (negative); never below 0
+ *        setup_addons {}                             create the Pro Lab and Creator tables and catalog rows (the same as db:migrate:lab and db:migrate:creator)
  *        creator_kit_off { userId }                  take a person's public media kit offline (the page answers 404 until they publish again)
  *        creator { userId, enabled, days?, note? }   switch Creator (media kit, deals, weekly coach, on top of Pro) on or off for one account
  *        lab { userId, enabled, days?, note? }       switch Pro Lab (the solo workspace, on top of Pro) on or off for one account
@@ -38,6 +39,7 @@ import { loadAiPass } from '../lib/aipass';
 import { loadLabPass } from '../lib/labpass';
 import { loadCreatorPass } from '../lib/creatorpass';
 import { KIT_CACHE } from '../lib/creator';
+import { ADDON_SETUP } from '../lib/addonsetup';
 import { getInterests, resetInterests, topicLabel } from '../lib/interests';
 import { libraryUsage, userStorageMb } from '../lib/library';
 import { adjustBalance, centsToMicro, getBalanceMicro } from '../lib/balance';
@@ -308,11 +310,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         await env.DB.prepare(`UPDATE lab_pass SET status = 'canceled', updated_at = ?2 WHERE user_id = ?1`).bind(b.userId, now).run();
       }
     } catch (err) {
-      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(409, 'The database does not have the Pro Lab table yet. Run npm run db:migrate:lab, then try once more.');
+      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(409, 'The database does not have the Pro Lab table yet. Press “Install Lab and Creator” in this card (or run npm run db:migrate:lab), then try once more.');
       throw err;
     }
     await audit(env, request, b.enabled ? 'user.lab_on' : 'user.lab_off', user.email, { days, note: typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null });
     return json({ ok: true });
+  }
+
+  if (b.action === 'setup_addons') {
+    for (const sql of ADDON_SETUP) await env.DB.prepare(sql).run();
+    await audit(env, request, 'admin.setup_addons', 'system');
+    return json({ ok: true, statements: ADDON_SETUP.length });
   }
 
   if (b.action === 'creator_kit_off') {
@@ -345,7 +353,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         await env.DB.prepare(`UPDATE creator_pass SET status = 'canceled', updated_at = ?2 WHERE user_id = ?1`).bind(b.userId, now).run();
       }
     } catch (err) {
-      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(409, 'The database does not have the Creator table yet. Run npm run db:migrate:creator, then try once more.');
+      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(409, 'The database does not have the Creator table yet. Press “Install Lab and Creator” in this card (or run npm run db:migrate:creator), then try once more.');
       throw err;
     }
     await audit(env, request, b.enabled ? 'user.creator_on' : 'user.creator_off', user.email, { days, note: typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null });

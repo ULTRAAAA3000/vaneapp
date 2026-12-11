@@ -398,6 +398,7 @@
           field('cDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
           (d.creatorKit && d.creatorKit.published ? '<p class="col-span-2 text-xs text-white/55">Media kit is public at /kit/' + esc(d.creatorKit.slug) + ' <button class="btn btn-ghost btn-sm ml-2" type="button" id="kitOff">Take it offline</button></p>' : '') +
           '<div class="flex items-end justify-end gap-2">' + (d.creator && d.creator.active ? '<button class="btn btn-danger btn-sm" type="button" id="creatorOff">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="submit">' + (d.creator && d.creator.active ? 'Renew' : 'Switch on') + '</button></div></form>' +
+        '<p class="mt-3 text-xs text-white/45">Lab or Creator do nothing, or their plans are missing? <button class="btn btn-ghost btn-sm ml-1" type="button" id="addonSetup">Install Lab and Creator</button> creates their tables and plan rows (safe to press twice).</p>' +
         '<h3 class="mt-7 text-sm font-semibold">AI credits</h3>' +
         '<form id="aiForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-xs text-white/55">' + (d.usage ? 'Plan: ' + (d.usage.ai.limit !== null ? num(d.usage.ai.used) + ' of ' + num(d.usage.ai.limit) + ' used' : num(d.usage.ai.used) + ' used') + ' · extra credits you gave: <b class="text-white">' + num(d.usage.ai.bonus) + '</b>' : '') + '</p>' +
           field('aCredits', 'Add credits', '', { ph: 'e.g. 100 (negative takes away)', type: 'number', attrs: 'step="1"' }) + field('aNote', 'Note (kept in Activity)', '', { ph: 'e.g. testing' }) +
@@ -446,6 +447,7 @@
           if (g.ok) { Vane.toast('ok', enabled ? 'Pro Lab is on.' : 'Pro Lab is off.'); openUser(id); } else Vane.toast('err', g.error);
         });
       }
+      $('addonSetup').addEventListener('click', function () { call('POST', '/api/admin/users', { action: 'setup_addons' }).then(function (g) { if (g.ok) { Vane.toast('ok', 'Done. Pro Lab and Creator are installed; their plans are in Plans.'); openUser(id); } else Vane.toast('err', g.error); }); });
       function creator(enabled) {
         var days = $('cDays').value.trim();
         call('POST', '/api/admin/users', { action: 'creator', userId: id, enabled: enabled, days: days ? Number(days) : null }).then(function (g) {
