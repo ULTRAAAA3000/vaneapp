@@ -18,7 +18,7 @@
  * directly (the public API has no such routes); a test key keeps its promise there too: editing a scheduled post is only checked, never
  * done. Drafts and snippets are private notes that publish nothing, so they work with a test key as well.
  */
-import { getNotifier, notify } from '../lib/notifier';
+import { getNotifier, notify, takeRequest } from '../lib/notifier';
 import { forcedKeyOf, forceKeyId, requireApiKey, type ApiKeyContext } from '../lib/apikeys';
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -284,6 +284,14 @@ const NOTIFY_TOOL = {
   description: 'Sends a plain-text message to the user\'s own Telegram bot chat (the bot they connected in Vane, Agents tab). Use it to report to the user: results, things that need their attention, replies to copy. Up to 3,800 characters, links are clickable. It writes only to the user themselves, never to anyone else, and is limited to 60 messages a day.',
   annotations: { title: 'Message me on Telegram', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 3800, description: 'The message, plain text.' } }, required: ['text'], additionalProperties: false },
+} as const;
+/** Listed together with vane_notify_me: the "run now" requests the owner sent from their Telegram bot (/run). */
+const NEXT_REQUEST_TOOL = {
+  name: 'vane_next_request',
+  title: 'Next request from my Telegram bot',
+  description: 'Returns the oldest "run now" request the user sent from their own Telegram bot (/run, with an optional focus) and marks it taken, or says there is none. Call it at the start of every scheduled run: a request means do a full run now, with the focus if one was given.',
+  annotations: { title: 'Next request from my Telegram bot', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 } as const;
 const PRO_TOOL_NAMES = new Set(PRO_TOOLS.map((t) => t.name));
 
@@ -929,7 +937,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
     case 'tools/list': {
       if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
       const who = authOf(request);
-      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL] : [...TOOLS, ...PRO_TOOLS] });
+      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, NEXT_REQUEST_TOOL] : [...TOOLS, ...PRO_TOOLS] });
     }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
@@ -961,6 +969,14 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_notify_me') {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_notify_me', text(PAID_ONLY, true)); }
         return finish('vane_notify_me', await toolNotify(env, request, args));
+      }
+      if (p.name === 'vane_next_request') {
+        if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_next_request', text(PAID_ONLY, true)); }
+        const who = authOf(request);
+        if (!who) return finish('vane_next_request', text('Not signed in.', true));
+        const got = await takeRequest(env, who.userId);
+        note(request, '', true, got ? 'run-now request taken' : 'no request');
+        return finish('vane_next_request', text(got ? `RUN NOW requested by the owner from Telegram.${got.text ? ` Focus: ${got.text}` : ' No special focus.'}${got.waitingMore ? ` (${got.waitingMore} more waiting.)` : ''}` : 'No request waiting.'));
       }
       if (typeof p.name === 'string' && PRO_TOOL_NAMES.has(p.name)) {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish(p.name, text(PAID_ONLY, true)); }

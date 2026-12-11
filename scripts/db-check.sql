@@ -52,6 +52,7 @@ WITH expected(name, fix) AS (VALUES
   ('creator_notice', 'migrations/0043-creator-notice.sql'),
   ('link_clicks', 'migrations/0045-link-clicks.sql'),
   ('notifier_bots', 'migrations/0046-notifier.sql'),
+  ('agent_requests', 'migrations/0047-agent-requests.sql'),
   ('workspace_notion_pages', 'migrations/0039-workspace-notion.sql'),
   ('workspace_presence', 'migrations/0037-workspace-presence.sql'),
   ('workspace_experiments', 'migrations/0035-workspace-experiments.sql'),

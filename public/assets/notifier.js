@@ -11,7 +11,7 @@
   function paint(n) {
     if (n) {
       box.innerHTML = '<div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><h3 class="text-sm font-semibold">Messages from your assistant</h3>' +
-        '<p class="mt-1 text-xs text-white/55">Connected' + (n.botName ? ' to <b class="text-white/80">@' + esc(n.botName) + '</b>' : '') + '. Today ' + Number(n.sentToday) + ' of ' + Number(n.cap) + ' messages. Your assistant can now write to you in Telegram with the “vane_notify_me” tool.</p></div>' +
+        '<p class="mt-1 text-xs text-white/55">Connected' + (n.botName ? ' to <b class="text-white/80">@' + esc(n.botName) + '</b>' : '') + '. Today ' + Number(n.sentToday) + ' of ' + Number(n.cap) + ' messages. Your assistant can now write to you in Telegram with the “vane_notify_me” tool. Send /run to the bot to ask for a search right now (/run <focus> to steer it); the assistant picks it up on its next hourly check.</p></div>' +
         '<div class="flex shrink-0 gap-2"><button id="ntTest" type="button" class="btn btn-ghost btn-sm">Send a test</button><button id="ntOff" type="button" class="btn btn-ghost btn-sm">Disconnect</button></div></div><p id="ntMsg" class="mt-3 text-xs"></p>';
       document.getElementById('ntTest').addEventListener('click', function () {
         var b = this; b.disabled = true;

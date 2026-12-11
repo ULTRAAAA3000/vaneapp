@@ -81,6 +81,33 @@ check('at the cap nothing is sent', (await n.notify(env, 'u1', 'one more')) === 
 db.prepare("UPDATE notifier_bots SET day = '2020-01-01' WHERE user_id = 'u1'").run();
 check('a new day starts from zero', (await n.notify(env, 'u1', 'new day')) === 'ok' && (await n.getNotifier(env, 'u1')).sentToday === 1);
 
+console.log('\nRun now from the bot');
+calls = [];
+const again = await n.connectNotifier(env, 'u1', TOKEN, 'https://post.example.dev');
+check('connecting with an address sets a webhook with a secret in the path', again.ok === true && calls.some((c) => c.method === 'setWebhook' && /^https:\/\/post\.example\.dev\/api\/notifier\/hook\/[0-9a-f]{32}$/.test(c.body.url)));
+const secret = db.prepare('SELECT hook_secret FROM notifier_bots WHERE user_id = ?').get('u1').hook_secret;
+const say = (chat, text) => n.handleHook(env, secret, { message: { text, chat: { id: chat } } });
+calls = [];
+await say(555, '/run only Reddit');
+check('/run from the connected chat queues a request with its focus', db.prepare("SELECT text FROM agent_requests WHERE user_id = 'u1' AND taken_at IS NULL").get()?.text === 'only Reddit' && calls.some((c) => c.method === 'sendMessage' && /Queued/.test(c.body.text)));
+calls = [];
+await say(999, '/run');
+check('a message from any other chat is ignored', db.prepare("SELECT COUNT(*) AS n FROM agent_requests WHERE user_id = 'u1'").get().n === 1 && calls.length === 0);
+await n.handleHook(env, '0'.repeat(32), { message: { text: '/run', chat: { id: 555 } } });
+check('a wrong secret does nothing', db.prepare('SELECT COUNT(*) AS n FROM agent_requests').get().n === 1);
+calls = [];
+await say(555, '/status');
+check('/status says what is waiting', calls.some((c) => /Waiting: 1/.test(c.body.text)));
+await say(555, '/run'); await say(555, '/run');
+calls = [];
+await say(555, '/run');
+check('at most three requests wait at once', db.prepare("SELECT COUNT(*) AS n FROM agent_requests WHERE taken_at IS NULL").get().n === 3 && calls.some((c) => /already waiting/.test(c.body.text)));
+const t1 = await n.takeRequest(env, 'u1');
+check('the assistant takes the oldest request once', t1 && t1.text === 'only Reddit' && t1.waitingMore === 2);
+check('nothing for another account', (await n.takeRequest(env, 'u2')) === null);
+await n.takeRequest(env, 'u1'); await n.takeRequest(env, 'u1');
+check('when all are taken there is none', (await n.takeRequest(env, 'u1')) === null);
+
 console.log('\nDisconnecting');
 check('removing it leaves nothing to send to', (await n.removeNotifier(env, 'u1')) && (await n.notify(env, 'u1', 'hi')) === 'not_set' && (await n.getNotifier(env, 'u1')) === null);
 check('a database without the table does not break the page', (await n.getNotifier({ DB: { prepare: () => { throw new Error('no such table'); } } }, 'u1')) === null);

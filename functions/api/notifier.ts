@@ -26,7 +26,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const body = await readJson(request, 2048);
   if (!body.ok) return body.response;
   if (!isRecord(body.data)) return fail(400, 'Invalid request.');
-  const r = await connectNotifier(env, a.userId, body.data.token);
+  const r = await connectNotifier(env, a.userId, body.data.token, new URL(request.url).origin);
   if (!r.ok) return failCode(r.status, 'notifier_failed', r.error);
   return json({ ok: true, notifier: { botName: r.botName, sentToday: 0, cap: DAILY_CAP } }, 200, NO_STORE);
 };
