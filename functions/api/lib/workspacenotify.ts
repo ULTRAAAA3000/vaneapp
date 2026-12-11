@@ -1,6 +1,6 @@
 /**
  * Cowork notifications and the weekly report (closed preview, documentation/COWORK_IMPLEMENTATION.md).
- * Who is told: a post sent to review → the owner; approved, returned or scheduled by the owner → the post's author; the client approved,
+ * Who is told: a post sent to review → the owner and the managers; approved, returned or scheduled by the owner → the post's author; the client approved,
  * returned or commented → the owner and the author; a team comment → the owner and the author. Never the person who did it.
  * Each member chooses e-mail and Telegram (the Analytics bot, once linked) in the Team tab. Telling is best effort: it never fails or slows the step.
  */
@@ -24,9 +24,14 @@ const cut = (s: string, n: number): string => { const x = s.replace(/\s+/g, ' ')
 /** Who gets told about this event, with what they chose: sendEmail = e-mail is on for them, chatId = Telegram is on AND linked. */
 export async function recipientsFor(env: Env, workspaceId: string, ownerId: string, authorId: string | null, actorId: string | null, event: Event): Promise<Recipient[]> {
   const ids = new Set<string>();
-  if (event === 'submitted') ids.add(ownerId);
+  // managers decide on posts together with the owner, so they hear about what waits for a decision and what a client answered
+  const managers = async (): Promise<void> => {
+    const { results } = await env.DB.prepare("SELECT user_id FROM workspace_members WHERE workspace_id = ?1 AND role = 'editor' AND team_role = 'manager' LIMIT 20").bind(workspaceId).all<{ user_id: string }>();
+    for (const r of results) ids.add(r.user_id);
+  };
+  if (event === 'submitted') { ids.add(ownerId); await managers(); }
   else if (event === 'approved' || event === 'returned' || event === 'scheduled') { if (authorId) ids.add(authorId); }
-  else { ids.add(ownerId); if (authorId) ids.add(authorId); }
+  else { ids.add(ownerId); if (authorId) ids.add(authorId); if (event === 'client_approved' || event === 'client_returned') await managers(); }
   if (actorId) ids.delete(actorId);
   const out: Recipient[] = [];
   for (const id of ids) {

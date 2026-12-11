@@ -122,6 +122,18 @@ console.log('\nRoles: manager and analyst');
   check('who accepts becomes a manager with the title', m5.role === 'manager' && m5.members.find((m) => m.userId === 'u5').title === 'Content lead');
 }
 
+console.log('\nManagers are told what waits for them');
+{
+  const { db, env, call } = await world();
+  await patch(call, 'u1', { userId: 'u4', role: 'manager' });
+  const wid = db.prepare('SELECT id FROM workspaces').get().id;
+  const ids = async (ev, author, actor) => (await noteLib.recipientsFor(env, wid, 'u1', author, actor, ev)).map((r) => r.userId).sort().join();
+  check('a post sent to review: the owner and the manager, not the editor who sent it, not a viewer', (await ids('submitted', 'u2', 'u2')) === 'u1,u4');
+  check('a manager who sent it is not told about it', (await ids('submitted', 'u4', 'u4')) === 'u1');
+  check('a client’s answer: the owner, the author and the manager', (await ids('client_approved', 'u2', null)) === 'u1,u2,u4');
+  check('approved or returned: still only the author', (await ids('approved', 'u2', 'u1')) === 'u2');
+}
+
 console.log('\nNames and duties');
 {
   const { call } = await world();

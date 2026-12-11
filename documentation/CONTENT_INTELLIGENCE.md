@@ -217,3 +217,6 @@ Chat follow-up, 2026-12-11: messages are numbered inside their chat (`chat_messa
 - Roles: owner · manager (editor + approve/return, never schedules) · editor · analyst (viewer + Analytics) · viewer. Stored as the old `role` plus `team_role` (migration 0040, `npm run db:migrate:workspace-roles`); each member has `display_name` (own), `title` and `duties` (owner).
 - AI: `/api/cowork/ai` forwards to `/api/ai` for people who may edit, tools clean, hashtags, tone, hook, cta, reformat, generate, review, translate, repurpose, plan; spends the person's own credits; the team's brand rules are added to generate/hook/cta/plan.
 - Notion: owner-only connection of one database (`/api/cowork/notion`, migration 0039, `npm run db:migrate:workspace-notion`); secret stored encrypted; editors import pages as drafts and send posts. Tests: `scripts/cowork-extras-unit.mjs`.
+
+### Managers are told too
+A post sent to review now reaches the owner and every manager (not the sender); a client's approval or return reaches the owner, the author and the managers. Approved, returned and scheduled still go to the author only.
