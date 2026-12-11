@@ -7,7 +7,7 @@
  */
 import { build } from 'esbuild';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -316,11 +316,8 @@ console.log('\nThe pages');
   check('/messages loads the helpers and its own script', /vane\.js/.test(page) && /messages\.js/.test(page));
   check('/messages is not indexed', /noindex/.test(page));
   check('/messages is not cached', /\/messages\n(\s+[^\n]+\n)*\s+Cache-Control: no-store/.test(read('public/_headers')));
-  const fab = read('public/assets/messages-fab.js');
-  check('the chat button sits bottom-left and links to /messages', /fixed bottom-4 left-4/.test(fab) && /\/messages/.test(fab));
-  check('the chat button hides itself when the chat is off or you are signed out', /noRedirect/.test(fab) && /remove\(\)/.test(fab));
   const dash = read('public/app.html');
-  check('the dashboard loads the chat button', /messages-fab\.js/.test(dash));
+  check('the floating chat button is gone: the dashboard and /profile no longer load it (the chat stays in the sidebar)', !/messages-fab\.js/.test(dash) && !/messages-fab\.js/.test(read('public/profile.html')) && !existsSync('public/assets/messages-fab.js'));
   const fb = read('public/assets/feedback.js');
   check('feedback is no longer a floating button or dialog: a collapsible block at the end of the page', !/fixed bottom-4 left-4/.test(fb) && !/showModal/.test(fb) && /aria-expanded/.test(fb));
 }

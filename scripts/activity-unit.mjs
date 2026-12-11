@@ -387,7 +387,7 @@ console.log('\nThe migration');
 
 console.log('\nThe page and the scripts');
 {
-  const html = read('public/messages.html'), js = read('public/assets/messages.js'), fol = read('public/assets/follow.js'), fab = read('public/assets/messages-fab.js');
+  const html = read('public/messages.html'), js = read('public/assets/messages.js'), fol = read('public/assets/follow.js');
   check('Activity is the card at the top of the list, above the requests and the chats', /function pinned\(/.test(js) && /var top = searching \? '' : pinned\(\)/.test(js) && /var html = top;/.test(js) && js.indexOf('var html = top;') < js.indexOf('Requests<span>'));
   check('it has the four filters of TikTok\'s tab', ['all', 'visits', 'follows', 'likes'].every((f) => js.includes(`data-filter="${f}"`) || html.includes(`data-filter="${f}"`)));
   check('the right-hand screen exists, with its own back button for a phone', /id="msAct"/.test(html) && /id="msActBack"/.test(html));
@@ -396,7 +396,6 @@ console.log('\nThe page and the scripts');
   check('opening it tells the server it was seen', /\/api\/activity\/seen/.test(js));
   check('what comes from the server goes into the page escaped', /esc\(shownName/.test(js) || /esc\(shown\(/.test(js));
   check('the public page tells the server it was opened (only when you are signed in and not on your own page)', /\/api\/activity\/visit/.test(fol) && /self/.test(fol));
-  check('the chat button needs no change: its number is the total, which now includes Activity', /r\.data\.total/.test(fab));
 }
 
 console.log('\nThe left column of the chat');
