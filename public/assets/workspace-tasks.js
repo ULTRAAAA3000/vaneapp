@@ -15,7 +15,7 @@
   function card(t, k) {
     return '<div class="wt-task ' + t.status + '" draggable="' + mayMove(t) + '" data-id="' + esc(t.id) + '" style="animation-delay:' + Math.min(k * 35, 280) + 'ms" tabindex="0">' +
       '<div class="flex items-start gap-2">' + (mayMove(t) ? '<button type="button" class="wt-tick' + (t.status === 'done' ? ' on' : '') + '" data-tick="' + esc(t.id) + '" aria-label="' + (t.status === 'done' ? 'Mark as not done' : 'Mark as done') + '">' + WS.icon('check') + '</button>' : '') + '<b class="min-w-0 flex-1 break-words font-medium">' + esc(t.title) + '</b></div>' +
-      '<footer>' + (t.assigneeEmail ? WS.avatar(t.assigneeEmail, 20) + '<span class="truncate">' + esc(t.assigneeEmail.split('@')[0]) + '</span>' : '<span>Unassigned</span>') + '<span class="ml-auto"></span>' + dueHtml(t) + '</footer></div>';
+      '<footer>' + (t.assigneeEmail ? WS.avatar(t.assigneeEmail, 20) + '<span class="truncate">' + esc(WS.who(t.assigneeEmail)) + '</span>' : '<span>Unassigned</span>') + '<span class="ml-auto"></span>' + dueHtml(t) + '</footer></div>';
   }
   function paint() {
     var box = $('tBody'); if (!box) return;

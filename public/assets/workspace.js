@@ -37,8 +37,16 @@
       (function tick(t) { var k = Math.min(1, (t - t0) / 700); n.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(tick); })(t0);
     });
   };
-  WS.can = function (a) { var r = WS.S.role; if (r === 'owner') return true; if (r === 'editor') return a === 'view' || a === 'edit' || a === 'review'; return a === 'view'; };
-  WS.roleName = function (r) { return r === 'owner' ? 'Owner' : r === 'editor' ? 'Editor' : 'Viewer'; };
+  // Roles: owner · manager (an editor who also approves or returns posts) · editor · analyst (reads everything, Analytics included) · viewer. Only the owner schedules and manages.
+  WS.can = function (a) { var r = WS.S.role; if (r === 'owner') return true; if (r === 'manager') return a === 'view' || a === 'edit' || a === 'review' || a === 'approve'; if (r === 'editor') return a === 'view' || a === 'edit' || a === 'review'; return a === 'view'; };
+  WS.roleName = function (r) { return { owner: 'Owner', manager: 'Manager', editor: 'Editor', analyst: 'Analyst', viewer: 'Viewer' }[r] || 'Viewer'; };
+  /** Writes posts, ideas and tasks (owner, manager, editor). */
+  WS.isEditor = function (r) { r = r || WS.S.role; return r === 'owner' || r === 'manager' || r === 'editor'; };
+  /** How a person is called inside the team: their own name for it, else the account name, else the start of the e-mail. */
+  WS.who = function (email) {
+    var m = (WS.S.members || []).filter(function (x) { return x.email === email; })[0];
+    return m ? (m.displayName || m.name || m.email.split('@')[0]) : String(email || '').split('@')[0];
+  };
   WS.chanName = function (id) { var c = WS.S.channels.filter(function (x) { return x.id === id; })[0]; return c ? c.name : 'removed channel'; };
 
   // ── drawers and modals (focus is kept inside, Escape closes)

@@ -33,7 +33,7 @@ export async function addEntry(env: Env, workspaceId: string, by: string, kind: 
   return r.meta.changes ? id : null;
 }
 
-export const mayChange = (e: Entry, userId: string, role: Role): boolean => role === 'owner' || (role === 'editor' && e.createdBy === userId);
+export const mayChange = (e: Entry, userId: string, role: Role): boolean => role === 'owner' || ((role === 'editor' || role === 'manager') && e.createdBy === userId);
 
 export async function changeEntry(env: Env, workspaceId: string, id: string, title: string, body: string): Promise<boolean> {
   const r = await env.DB.prepare('UPDATE workspace_snippets SET title = ?3, body = ?4, updated_at = unixepoch() WHERE id = ?1 AND workspace_id = ?2').bind(id, workspaceId, title, body).run();

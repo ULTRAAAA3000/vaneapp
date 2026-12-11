@@ -23,7 +23,7 @@ export async function setAnalyticsViewers(env: Env, workspaceId: string, on: boo
 }
 /** May this member open Analytics from the workspace? */
 export async function mayOpenAnalytics(env: Env, workspaceId: string, role: string): Promise<boolean> {
-  return role === 'owner' || role === 'editor' || (await analyticsViewersOn(env, workspaceId));
+  return role === 'owner' || role === 'manager' || role === 'editor' || role === 'analyst' || (await analyticsViewersOn(env, workspaceId));
 }
 
 /** The same rule for code that already knows the member: the owner's numbers, narrowed to the member's channels. */

@@ -266,3 +266,14 @@
 .ws-side { overflow-y: auto; scrollbar-width: none; } .ws-side::-webkit-scrollbar { display: none; }
 .ws-peers { flex: none; }
 .ws-editing:not(.wm-node):not(.wi-note)::after { top: auto; bottom: -9px; left: auto; right: 12px; }
+
+/* AI in the post editor */
+.ws-ai { margin-top: 12px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--ws-line); background: var(--ws-card); }
+.ws-ai.busy { opacity: .7; pointer-events: none; }
+.ws-ai-head { display: flex; align-items: center; justify-content: space-between; font-size: .72rem; margin-bottom: 8px; color: #c4b5fd; }
+.ws-ai-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ws-ai-note { margin-top: 8px; font-size: .78rem; color: var(--ws-dim); }
+.ws-ai-note.warn { color: var(--ws-warn); }
+.ws-ai-opt { display: block; width: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ws-line); background: rgba(255,255,255,.04); color: inherit; text-align: left; font-size: .85rem; line-height: 1.45; cursor: pointer; transition: background .15s, border-color .15s; }
+.ws-ai-opt:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.25); }
+.ws-ai-tips { margin: 6px 0 8px 1.1rem; list-style: disc; font-size: .8rem; color: var(--ws-dim); }

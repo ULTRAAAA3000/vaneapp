@@ -8,7 +8,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { fail, failCode, isRecord, json, readJson, UUID_RE } from '../lib/http';
-import { requireWorkspace } from '../lib/workspace';
+import { isEditor, requireWorkspace } from '../lib/workspace';
 import { isFrozen } from '../lib/coworkaccess';
 import { mayRemove, NOT_YOURS } from '../lib/workspacerights';
 import { changedUnder, CONFLICT_TEXT } from '../lib/workspaceconflict';
@@ -41,7 +41,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if (!isRecord(b) || typeof b.id !== 'string' || !UUID_RE.test(b.id)) return fail(400, 'Which task?');
   const task = await getTask(env, g.workspace.id, b.id);
   if (!task) return fail(404, 'Not found.');
-  const fullEdit = g.role === 'owner' || g.role === 'editor';
+  const fullEdit = isEditor(g.role);
   if (!fullEdit) {
     if (task.assigneeId !== g.userId) return fail(403, 'You can only move tasks that are assigned to you.');
     if (Object.keys(b).some((k) => k !== 'id' && k !== 'status')) return fail(403, 'You can only change the status of your own task.');

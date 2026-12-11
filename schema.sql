@@ -413,6 +413,10 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   notify_email    INTEGER NOT NULL DEFAULT 1 CHECK (notify_email IN (0, 1)),      -- Cowork stage 6: tell me by e-mail
   notify_telegram INTEGER NOT NULL DEFAULT 1 CHECK (notify_telegram IN (0, 1)),   -- ...and in Telegram, when the Analytics bot is linked
   channel_ids     TEXT,                                                           -- NULL = may use every channel of the owner; else a JSON array of the allowed ones
+  team_role       TEXT    NOT NULL DEFAULT '',                                    -- '' | 'manager' (on an editor) | 'analyst' (on a viewer), migrations/0040-workspace-roles.sql
+  display_name    TEXT    NOT NULL DEFAULT '',                                    -- how the person is shown to the team
+  title           TEXT    NOT NULL DEFAULT '',                                    -- the owner's label: "Copywriter"
+  duties          TEXT    NOT NULL DEFAULT '',                                    -- what the person is responsible for
   PRIMARY KEY (workspace_id, user_id)
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_members_user ON workspace_members(user_id);   -- an account belongs to one workspace
@@ -424,7 +428,9 @@ CREATE TABLE IF NOT EXISTS workspace_invites (
   token_hash   TEXT    NOT NULL UNIQUE,
   expires_at   INTEGER NOT NULL,
   created_by   TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at   INTEGER NOT NULL DEFAULT (unixepoch())
+  created_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+  team_role    TEXT    NOT NULL DEFAULT '',                           -- '' | 'manager' | 'analyst' (see workspace_members)
+  title        TEXT    NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_invites_ws ON workspace_invites(workspace_id);
 
@@ -1902,3 +1908,27 @@ CREATE TABLE IF NOT EXISTS workspace_presence (
   PRIMARY KEY (workspace_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_presence_seen ON workspace_presence(workspace_id, updated_at);
+
+-- ───────────────────────── Cowork: Notion connection (migrations/0039-workspace-notion.sql) ─────────────────────────
+CREATE TABLE IF NOT EXISTS workspace_notion (
+  workspace_id    TEXT    PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  token_enc       TEXT    NOT NULL,
+  database_id     TEXT    NOT NULL,
+  database_title  TEXT    NOT NULL DEFAULT '',
+  title_prop      TEXT    NOT NULL,                 -- the name of the database's title property
+  text_prop       TEXT    NOT NULL DEFAULT '',      -- a text property to read the post from ('' = the page body)
+  connected_by    TEXT    NOT NULL REFERENCES users(id),
+  connected_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+  last_import_at  INTEGER
+);
+-- Which Notion pages became posts here (direction 'in') and which posts were sent to Notion ('out'). One row each, so nothing is imported or sent twice.
+CREATE TABLE IF NOT EXISTS workspace_notion_pages (
+  workspace_id    TEXT    NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  notion_page_id  TEXT    NOT NULL,                 -- 'pending:<item id>' while a send is under way
+  item_id         TEXT    NOT NULL REFERENCES workspace_items(id) ON DELETE CASCADE,
+  direction       TEXT    NOT NULL CHECK (direction IN ('in', 'out')),
+  url             TEXT    NOT NULL DEFAULT '',
+  created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (workspace_id, notion_page_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_wsnotion_item ON workspace_notion_pages(item_id);

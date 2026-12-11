@@ -12,12 +12,15 @@
     if (S.role === 'owner') {
       if (count('review')) out.push(['review', count('review') + ' post' + (count('review') === 1 ? '' : 's') + ' waiting for your decision', 'Review', 'posts/review']);
       if (count('approved')) out.push(['approved', count('approved') + ' approved, ready to schedule', 'Schedule', 'posts/approved']);
-    } else if (S.role === 'editor') {
+    } else if (S.role === 'manager' && count('review')) {
+      out.push(['review', count('review') + ' post' + (count('review') === 1 ? '' : 's') + ' waiting for approval', 'Review', 'posts/review']);
+    }
+    if (S.role === 'editor' || S.role === 'manager') {
       var back = mine.filter(function (i) { return i.status === 'returned'; }).length;
       if (back) out.push(['returned', back + ' of your posts came back with a comment', 'Fix them', 'posts/returned']);
       var dr = mine.filter(function (i) { return i.status === 'draft'; }).length;
       if (dr) out.push(['draft', dr + ' draft' + (dr === 1 ? '' : 's') + ' not sent to review yet', 'Open drafts', 'posts/draft']);
-    } else if (count('review')) out.push(['review', count('review') + ' post' + (count('review') === 1 ? ' is' : 's are') + ' in review. You can read and comment.', 'Read', 'posts/review']);
+    } else if (S.role !== 'owner' && count('review')) out.push(['review', count('review') + ' post' + (count('review') === 1 ? ' is' : 's are') + ' in review. You can read and comment.', 'Read', 'posts/review']);
     return out;
   }
 
@@ -38,7 +41,7 @@
     var n = needs();
     var html = WS.frozenHtml() +
       '<div class="ws-head"><div><h1 class="ws-h1">' + hello() + (nm ? ', ' + esc(nm) : '') + '</h1><p class="ws-sub">' +
-      (owner ? 'You approve and schedule. Here is what the team is waiting for.' : S.role === 'editor' ? 'You prepare posts and ideas; the owner approves and schedules.' : 'You can read what the team prepares and comment on it.') + '</p></div>' +
+      (owner ? 'You approve and schedule. Here is what the team is waiting for.' : S.role === 'manager' ? 'You prepare posts, and approve or return what the team sends; the owner schedules.' : S.role === 'editor' ? 'You prepare posts and ideas; the owner approves and schedules.' : S.role === 'analyst' ? 'You can read everything, Analytics included, and comment.' : 'You can read what the team prepares and comment on it.') + '</p></div>' +
       (WS.can('edit') && !S.frozen ? '<a class="btn btn-white" href="#/posts/new">' + WS.icon('plus', 'mr-1 inline h-4 w-4') + ' New post</a>' : '') + '</div>' +
       '<div class="ws-grid c4" id="hStats">' + [['Drafts', count('draft') + count('returned')], ['In review', count('review')], ['Approved', count('approved')], ['Scheduled', count('scheduled')]].map(function (x) {
         return '<div class="ws-card ws-stat hover"><b data-count="' + x[1] + '">0</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
@@ -46,9 +49,9 @@
       '<section class="ws-card" id="hNeeds"><h2 class="ws-h2">Needs you</h2>' + (n.length ? n.map(function (x) { return '<div class="ws-check"><span class="ws-chip acc">' + esc(x[0]) + '</span><span class="min-w-0 flex-1">' + esc(x[1]) + '</span><a class="btn btn-ghost btn-sm" href="#/' + x[3] + '">' + esc(x[2]) + '</a></div>'; }).join('') :
         '<div class="ws-check"><span class="ws-tick done">' + WS.icon('check') + '</span><span>Nothing is waiting for you. Nice.</span></div>') + '</section>' +
       '<section class="ws-card"><h2 class="ws-h2">Latest activity</h2>' + (S.log.length ? '<ul class="ws-feed">' + S.log.slice(0, 7).map(function (l) {
-        return '<li>' + WS.avatar(l.email || 'client', 24) + '<span class="min-w-0 flex-1"><b class="font-medium text-white/85">' + esc(l.email ? l.email.split('@')[0] : 'The client') + '</b> ' + esc(WS.logText(l)) + '</span><span class="shrink-0 text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-white/45">Nothing has happened yet.</p>') + '</section>' +
+        return '<li>' + WS.avatar(l.email || 'client', 24) + '<span class="min-w-0 flex-1"><b class="font-medium text-white/85">' + esc(l.email ? WS.who(l.email) : 'The client') + '</b> ' + esc(WS.logText(l)) + '</span><span class="shrink-0 text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-white/45">Nothing has happened yet.</p>') + '</section>' +
       (owner ? '<section class="ws-card" id="hSteps"></section>' : '') +
-      '<section class="ws-card"><h2 class="ws-h2">Team</h2><div class="flex flex-wrap gap-2">' + S.members.map(function (m) { return '<span class="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-3 text-xs">' + WS.avatar(m.email, 24) + esc(m.email.split('@')[0]) + '<span class="text-white/40">' + esc(WS.roleName(m.role)) + '</span></span>'; }).join('') + '</div>' +
+      '<section class="ws-card"><h2 class="ws-h2">Team</h2><div class="flex flex-wrap gap-2">' + S.members.map(function (m) { return '<span class="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-3 text-xs">' + WS.avatar(m.email, 24) + esc(m.displayName || m.name || m.email.split('@')[0]) + '<span class="text-white/40" title="' + esc(m.duties || '') + '">' + esc(m.title || WS.roleName(m.role)) + '</span></span>'; }).join('') + '</div>' +
       '<p class="mt-3 text-xs text-white/40">' + S.members.length + ' of ' + (S.seats ? S.seats.limit : 5) + ' seats' + (S.invites.length ? ' · ' + S.invites.length + ' invited' : '') + '</p>' + (owner ? '<a class="btn btn-ghost btn-sm mt-3" href="#/team">Manage team</a>' : '') + '</section></div>';
     view.innerHTML = html;
     taskNeeds();

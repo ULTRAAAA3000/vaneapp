@@ -211,3 +211,9 @@ Everyone in the workspace sees who is online, where their pointer is on the Idea
 Chat is HTTP polling (no WebSockets), cookie + exact-origin CSRF check. Fixed: atomic message insert (status, intro-once, follow, blocks checked in the same statement), atomic rate limits (`take`/`giveBack`), a pending request is hidden and cannot be accepted once the requester unfollows, three declines end requests for good, conditional restart after a decline, bidi overrides / zero-width / Zalgo refused, `Cache-Control: private, no-store` on all API answers, strict CSP on /messages, `?with=` lookup by pair. Tests: `scripts/chat-unit.mjs` (Audit section).
 
 Chat follow-up, 2026-12-11: messages are numbered inside their chat (`chat_messages.seq`, migration 0038, `npm run db:migrate:chat-seq`); the API shows only that number. New PUT `/api/messages/:id {action:'close'}` and PUT `/api/follows {handle, removeFollower:true}` (closes the chat with that follower at once).
+
+## Workspace: roles, AI, Notion (2026-12-11)
+
+- Roles: owner · manager (editor + approve/return, never schedules) · editor · analyst (viewer + Analytics) · viewer. Stored as the old `role` plus `team_role` (migration 0040, `npm run db:migrate:workspace-roles`); each member has `display_name` (own), `title` and `duties` (owner).
+- AI: `/api/cowork/ai` forwards to `/api/ai` for people who may edit, tools clean, hashtags, tone, hook, cta, reformat, generate, review, translate, repurpose, plan; spends the person's own credits; the team's brand rules are added to generate/hook/cta/plan.
+- Notion: owner-only connection of one database (`/api/cowork/notion`, migration 0039, `npm run db:migrate:workspace-notion`); secret stored encrypted; editors import pages as drafts and send posts. Tests: `scripts/cowork-extras-unit.mjs`.

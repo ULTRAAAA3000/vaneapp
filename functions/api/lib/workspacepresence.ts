@@ -16,7 +16,7 @@ export interface Beat { view: string; item: string; node: string; typing: boolea
 export function readBeat(b: Record<string, unknown>, role: string = 'editor'): Beat {
   const view = typeof b.view === 'string' && (VIEWS as readonly string[]).includes(b.view) ? b.view : '';
   const id = (v: unknown): string => (typeof v === 'string' && UUIDISH.test(v) ? v : '');
-  const can = role !== 'viewer';
+  const can = role !== 'viewer' && role !== 'analyst';
   const node = can ? id(b.node) : '';
   return { view, item: id(b.item), node, typing: can && b.typing === true, x: num(b.x), y: num(b.y), nx: node ? num(b.nx) : null, ny: node ? num(b.ny) : null };
 }
@@ -50,7 +50,7 @@ export async function peersOf(env: Env, workspaceId: string, me: string): Promis
   const since = Math.floor(Date.now() / 1000) - LIVE_SEC;
   const { results } = await env.DB
     .prepare(
-      `SELECT p.user_id, COALESCE(NULLIF(u.name, ''), u.email) AS label, m.role, p.view, p.item, p.node, p.typing, p.x, p.y, p.nx, p.ny
+      `SELECT p.user_id, COALESCE(NULLIF(m.display_name, ''), NULLIF(u.name, ''), u.email) AS label, CASE WHEN m.role = 'editor' AND m.team_role = 'manager' THEN 'manager' WHEN m.role = 'viewer' AND m.team_role = 'analyst' THEN 'analyst' ELSE m.role END AS role, p.view, p.item, p.node, p.typing, p.x, p.y, p.nx, p.ny
          FROM workspace_presence p JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.user_id JOIN users u ON u.id = p.user_id
         WHERE p.workspace_id = ?1 AND p.user_id != ?2 AND p.updated_at >= ?3 ORDER BY p.user_id LIMIT 30`,
     )

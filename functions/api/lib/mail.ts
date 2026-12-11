@@ -128,8 +128,8 @@ export function passwordChangedMail(to: string, origin: string): Mail {
 const escHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The Cowork invite: the owner's workspace name and the one-time link. Transactional, so no unsubscribe footer. */
-export function coworkInviteMail(to: string, workspaceName: string, role: 'editor' | 'viewer', link: string, days: number): Mail {
-  const what = role === 'editor' ? 'prepare posts and comment' : 'view and comment';
+export function coworkInviteMail(to: string, workspaceName: string, role: 'manager' | 'editor' | 'analyst' | 'viewer', link: string, days: number): Mail {
+  const what = role === 'manager' ? 'prepare posts, comment, and approve or return posts' : role === 'editor' ? 'prepare posts and comment' : role === 'analyst' ? 'view everything, Analytics included, and comment' : 'view and comment';
   const lead = `You were invited to the Vane Cowork workspace "${workspaceName}". You will be able to ${what}; the owner approves and schedules.`;
   const text = `${lead}\n\nOpen the invite: ${link}\n\nSign in (or create an account) with this e-mail address. The invite works for ${days} days.\nIf you did not expect it, just ignore this message.\n\n-- Vane`;
   const html =

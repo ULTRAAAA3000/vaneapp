@@ -9,7 +9,7 @@
   var P = { items: [], clients: [], client: '', layout: 'board', month: new Date(), pulse: '', media: null, lib: null }, view = null;
 
   var colOf = function (i) { return i.status === 'returned' ? 'draft' : i.status; };
-  var mayTouch = function (i) { return WS.S.role === 'owner' || (WS.S.role === 'editor' && i.authorId === WS.S.meId); };
+  var mayTouch = function (i) { return WS.S.role === 'owner' || ((WS.S.role === 'editor' || WS.S.role === 'manager') && i.authorId === WS.S.meId); };
   var names = function (ids) { return ids.length ? ids.map(WS.chanName).join(', ') : 'no channel'; };
 
   function load() {
@@ -26,7 +26,7 @@
     var returned = i.status === 'returned';
     return '<article class="ws-post" draggable="' + (WS.can('edit') && !WS.S.frozen ? 'true' : 'false') + '" data-open="' + esc(i.id) + '" data-status="' + esc(i.status) + '" tabindex="0" style="animation-delay:' + Math.min(k * 40, 320) + 'ms">' +
       (returned ? '<span class="ws-chip warn mb-2">Returned</span>' : '') + '<p>' + esc(i.content || 'Empty post') + '</p>' +
-      '<footer>' + WS.avatar(i.authorEmail, 22) + '<span class="min-w-0 flex-1 truncate">' + esc((i.authorEmail || '').split('@')[0]) + '</span>' + (i.mediaUrl ? '<span title="Has a file">📎</span>' : '') + '<span title="' + esc(names(i.channelIds)) + '">' + i.channelIds.length + ' ch</span>' + (i.scheduledAt ? '<span>' + new Date(i.scheduledAt * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span>' : '') + '</footer></article>';
+      '<footer>' + WS.avatar(i.authorEmail, 22) + '<span class="min-w-0 flex-1 truncate">' + esc(WS.who(i.authorEmail)) + '</span>' + (i.mediaUrl ? '<span title="Has a file">📎</span>' : '') + '<span title="' + esc(names(i.channelIds)) + '">' + i.channelIds.length + ' ch</span>' + (i.scheduledAt ? '<span>' + new Date(i.scheduledAt * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span>' : '') + '</footer></article>';
   }
   function board() {
     return '<div class="ws-board">' + COLS.map(function (c) {
@@ -72,10 +72,10 @@
   function refreshAll() { return Promise.all([WS.refresh(), load()]).then(paint); }
   function dropAction(from, to, item) {
     if (from === to) return null;
-    var owner = WS.S.role === 'owner';
+    var owner = WS.S.role === 'owner', approver = owner || WS.S.role === 'manager';
     if (from === 'draft' && to === 'review') return item.status === 'draft' || item.status === 'returned' ? 'submit' : null;
     if ((from === 'review' || from === 'approved') && to === 'draft') return 'withdraw';
-    if (from === 'review' && to === 'approved' && owner) return 'approve';
+    if (from === 'review' && to === 'approved' && approver) return 'approve';
     if (from === 'approved' && to === 'scheduled' && owner) return 'schedule';
     return null;
   }
@@ -102,9 +102,10 @@
     var S = WS.S, owner = S.role === 'owner', st = it.status, touch = mayTouch(it) && !S.frozen, b = [];
     if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(['submit', 'Send to review', 'white']); }
     if (touch && (st === 'review' || st === 'approved')) b.push(['withdraw', 'Withdraw', 'ghost']);
-    if (owner && !S.frozen && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with a comment', 'ghost']); b.push(['link', 'Link for a client', 'ghost']); }
+    if ((owner || S.role === 'manager') && !S.frozen && st === 'review') { b.push(['approve', 'Approve', 'white']); b.push(['return', 'Return with a comment', 'ghost']); if (owner) b.push(['link', 'Link for a client', 'ghost']); }
     if (owner && !S.frozen && st === 'approved') b.push(['schedule', 'Schedule', 'white']);
     if (touch && st !== 'scheduled') b.push(['delete', 'Delete', 'ghost']);
+    if (WS.notion && WS.notion.on && WS.can('edit') && !S.frozen && mode !== 'edit') b.push(['notion', WS.notion.sent[it.id] ? 'In Notion ↗' : 'Send to Notion', 'ghost']);
     var at = FLOW.indexOf(colOf(it));
     var html = '<div class="flex items-start justify-between gap-3"><div><span class="ws-chip ' + (st === 'returned' ? 'warn' : st === 'approved' || st === 'scheduled' ? 'ok' : 'acc') + '">' + esc(st) + '</span></div><button class="btn btn-ghost btn-sm" data-close="1" aria-label="Close">' + WS.icon('x', 'inline h-4 w-4') + '</button></div>' +
       '<div class="ws-flow" aria-hidden="true">' + FLOW.map(function (f, k) { return '<i class="' + (k <= at ? 'on' : '') + '"></i>'; }).join('') + '</div>';
@@ -112,12 +113,12 @@
     else {
       html += '<p class="whitespace-pre-wrap text-[.95rem] leading-relaxed">' + esc(it.content) + '</p><div id="pBrand"></div>' +
         (it.mediaUrl ? (/\.(jpe?g|png|webp|gif)$/i.test(it.mediaUrl) ? '<img class="mt-3 max-h-56 rounded-2xl border border-white/10" src="' + esc(it.mediaUrl) + '" alt="Attached picture" />' : '<p class="mt-3 text-sm"><a class="underline" href="' + esc(it.mediaUrl) + '" target="_blank" rel="noopener noreferrer">Attached file</a></p>') : '<p class="mt-3 text-xs text-white/35">No file attached.</p>') +
-        '<dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm"><dt class="text-white/45">Author</dt><dd class="flex items-center gap-2">' + WS.avatar(it.authorEmail, 20) + esc(it.authorEmail) + '</dd><dt class="text-white/45">Channels</dt><dd>' + esc(names(it.channelIds)) + '</dd><dt class="text-white/45">Wanted time</dt><dd>' + esc(WS.when(it.scheduledAt)) + '</dd></dl>' +
+        '<dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm"><dt class="text-white/45">Author</dt><dd class="flex items-center gap-2">' + WS.avatar(it.authorEmail, 20) + esc(WS.who(it.authorEmail)) + '</dd><dt class="text-white/45">Channels</dt><dd>' + esc(names(it.channelIds)) + '</dd><dt class="text-white/45">Wanted time</dt><dd>' + esc(WS.when(it.scheduledAt)) + '</dd></dl>' +
         '<div class="mt-4 flex flex-wrap gap-2">' + b.map(function (x) { return '<button type="button" class="btn btn-' + x[2] + ' btn-sm" data-do="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="pLink"></div>' +
         (mode === 'return' ? '<form id="retForm" class="mt-3"><textarea id="retText" class="field w-full" rows="3" maxlength="1000" placeholder="What should change?" aria-label="Comment" autofocus></textarea><button type="submit" class="btn btn-white btn-sm mt-2">Return</button></form>' : '') +
-        '<h3 class="ws-h2 mt-6">Comments</h3>' + (comments.length ? comments.map(function (c) { return '<div class="ws-comment"><b class="text-white/85">' + esc(c.authorEmail) + '</b> <span class="text-white/35">' + WS.ago(c.createdAt) + '</span><br>' + esc(c.body) + '</div>'; }).join('') : '<p class="text-sm text-white/40">No comments yet.</p>') +
+        '<h3 class="ws-h2 mt-6">Comments</h3>' + (comments.length ? comments.map(function (c) { return '<div class="ws-comment"><b class="text-white/85">' + esc(WS.who(c.authorEmail)) + '</b> <span class="text-white/35">' + WS.ago(c.createdAt) + '</span><br>' + esc(c.body) + '</div>'; }).join('') : '<p class="text-sm text-white/40">No comments yet.</p>') +
         '<form id="comForm" class="mt-3 flex gap-2"><input id="comText" class="field min-w-0 flex-1" maxlength="1000" placeholder="Write a comment" aria-label="Comment" /><button type="submit" class="btn btn-ghost btn-sm">Send</button></form>' +
-        '<h3 class="ws-h2 mt-6">History</h3><ul class="ws-feed">' + (log.length ? log.slice(0, 8).map(function (l) { return '<li>' + WS.avatar(l.email || 'client', 20) + '<span class="min-w-0 flex-1">' + esc(l.email ? l.email.split('@')[0] : 'The client') + ' ' + esc(WS.logText(l)) + '</span><span class="text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') : '<li>No history yet.</li>') + '</ul>';
+        '<h3 class="ws-h2 mt-6">History</h3><ul class="ws-feed">' + (log.length ? log.slice(0, 8).map(function (l) { return '<li>' + WS.avatar(l.email || 'client', 20) + '<span class="min-w-0 flex-1">' + esc(l.email ? WS.who(l.email) : 'The client') + ' ' + esc(WS.logText(l)) + '</span><span class="text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') : '<li>No history yet.</li>') + '</ul>';
     }
     var pane = WS.drawer(html, function () { openId = null; if (location.hash.split('/')[1] && /^#\/posts\/./.test(location.hash)) history.replaceState(null, '', '#/posts'); });
     if (mode !== 'edit') checkBrand(it.content, pane.querySelector('#pBrand'));
@@ -126,6 +127,7 @@
       if (!t) return;
       if (t.hasAttribute('data-cancel')) return drawPost(it, comments, log);
       var a = t.getAttribute('data-do');
+      if (a === 'notion') { if (WS.notion.sent[it.id]) { window.open(WS.notion.sent[it.id], '_blank', 'noopener,noreferrer'); return; } t.disabled = true; return WS.notion.send(it.id).then(function () { drawPost(it, comments, log); }); }
       if (a === 'edit') return drawPost(it, comments, log, 'edit');
       if (a === 'return') return drawPost(it, comments, log, 'return');
       if (a === 'delete') return WS.confirm('Delete this post?', 'It is removed for everyone. Comments go with it.', 'Delete').then(function (ok) { if (!ok) return; WS.api('DELETE', '/api/cowork/items?id=' + encodeURIComponent(it.id)).then(function (r) { if (!r.ok) return WS.toast(r.error || 'Could not delete.', true); WS.toast('Deleted.'); WS.close(); refreshAll(); }); });
@@ -154,6 +156,10 @@
     var ta = $('itText'), cnt = $('itCount'), upd = function () { cnt.textContent = ta.value.length + ' / 5000'; };
     var bx = document.createElement('div'); ta.parentNode.parentNode.insertBefore(bx, ta.parentNode.nextSibling); var bt = null;
     ta.addEventListener('input', function () { upd(); clearTimeout(bt); bt = setTimeout(function () { checkBrand(ta.value, bx); }, 450); }); upd(); checkBrand(ta.value, bx);
+    if (WS.ai && WS.can('edit') && !WS.S.frozen) WS.ai.attach(bx.nextSibling || bx, ta, function () {
+      var types = {}; [].forEach.call(pane.querySelectorAll('input[name="ch"]:checked'), function (x) { var c = WS.S.channels.filter(function (k) { return k.id === x.value; })[0]; if (c && c.type) types[c.type] = 1; });
+      return Object.keys(types);
+    }, function () { upd(); checkBrand(ta.value, bx); });
     var sel = $('itMedia'), cur = sel.getAttribute('data-current');
     var put = function (list) { if (cur && !list.some(function (a) { return a.url === cur; })) list = [{ url: cur, name: 'Attached file', kind: '' }].concat(list); sel.innerHTML = '<option value="">No file</option>' + list.map(function (a) { return '<option value="' + esc(a.url) + '"' + (a.url === cur ? ' selected' : '') + '>' + esc(a.name) + (a.kind ? ' (' + a.kind + ')' : '') + '</option>'; }).join(''); };
     if (P.media) put(P.media); else WS.api('GET', '/api/cowork/media').then(function (r) { P.media = r.ok ? r.data.assets : []; if (r.ok && r.data.restricted) P.restricted = true; put(P.media); });
@@ -200,7 +206,7 @@
 
   WS.register({
     id: 'posts', label: 'Posts', icon: 'posts', order: 10,
-    badge: function () { return WS.S.role === 'owner' ? WS.S.items.filter(function (i) { return i.status === 'review'; }).length : 0; },
+    badge: function () { return WS.S.role === 'owner' || WS.S.role === 'manager' ? WS.S.items.filter(function (i) { return i.status === 'review'; }).length : 0; },
     render: function (v, sub) {
       view = v; P.items = WS.S.items.slice(); P.pulse = FLOW.indexOf(sub[0]) !== -1 || sub[0] === 'returned' ? (sub[0] === 'returned' ? 'draft' : sub[0]) : '';
       shell(); wire();

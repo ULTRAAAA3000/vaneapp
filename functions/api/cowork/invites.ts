@@ -12,7 +12,7 @@ import { coworkInviteMail, emailConfigured, sendMail } from '../lib/mail';
 import { bump, retryAfter } from '../lib/throttle';
 import { EMAIL_RE, fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
 import { siteOf, productUrl } from '../lib/hosts';
-import { acceptInvite, createInvite, INVITES_PER_DAY, requireWorkspace, revokeInvite } from '../lib/workspace';
+import { isInviteRole, acceptInvite, createInvite, INVITES_PER_DAY, requireWorkspace, revokeInvite } from '../lib/workspace';
 
 /** The invite opens the workspace on its own host (workspace.vaneapp.dev); local dev and previews keep their own origin. */
 const workspaceOrigin = (request: Request): string => { const u = new URL(request.url); return siteOf(u.hostname) === 'other' ? u.origin : productUrl('workspace', '').replace(/\/$/, ''); };
@@ -34,12 +34,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!g.ok) return g.response;
   const email = typeof b.email === 'string' ? b.email.trim() : '';
   if (!EMAIL_RE.test(email) || email.length > 254) return failCode(400, 'email_invalid', 'Enter the e-mail of the person.');
-  if (b.role !== 'editor' && b.role !== 'viewer') return fail(400, 'The role is editor or viewer.');
+  if (!isInviteRole(b.role)) return fail(400, 'The role is manager, editor, analyst or viewer.');
+  const title = typeof b.title === 'string' ? b.title : '';
   // each workspace may send a limited number of invitation e-mails a day, whether or not they are revoked: it is not a way to mail strangers
   const key = `cowork:invite:${g.workspace.id}`;
   const wait = await retryAfter(env, key, INVITES_PER_DAY);
   if (wait) return failCode(429, 'invites_limit', `You sent many invitations today (${INVITES_PER_DAY} at most a day). Please try again tomorrow.`);
-  const r = await createInvite(env, g.workspace, g.userId, email, b.role);
+  const r = await createInvite(env, g.workspace, g.userId, email, b.role, title);
   if (!r.ok) return failCode(r.status, r.code, r.error);
   await bump(env, key, 86400);
   const link = `${workspaceOrigin(request)}/workspace#join/${r.token}`;

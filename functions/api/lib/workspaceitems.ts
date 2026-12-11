@@ -104,7 +104,7 @@ export async function createItem(env: Env, workspaceId: string, authorId: string
 }
 
 /** The author or the owner may change or remove an item. */
-export const mayTouch = (item: Item, userId: string, role: Role): boolean => role === 'owner' || (role === 'editor' && item.authorId === userId);
+export const mayTouch = (item: Item, userId: string, role: Role): boolean => role === 'owner' || ((role === 'editor' || role === 'manager') && item.authorId === userId);
 
 export async function editItem(env: Env, workspaceId: string, id: string, userId: string, f: Fields): Promise<boolean> {
   const r = await env.DB.prepare("UPDATE workspace_items SET content = ?3, channel_ids = ?4, media_url = ?5, scheduled_at = ?6, updated_at = unixepoch() WHERE id = ?1 AND workspace_id = ?2 AND status IN ('draft', 'returned')")

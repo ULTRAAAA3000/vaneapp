@@ -112,7 +112,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   if (typeof b.id !== 'string' || !UUID_RE.test(b.id)) return fail(400, 'Which post?');
   if (typeof b.action !== 'string' || !ACTIONS.includes(b.action as Action)) return fail(400, 'Unknown action.');
   const action = b.action as Action;
-  const need = action === 'submit' || action === 'withdraw' ? 'review' : 'approve';   // approve, return and schedule are the owner's alone
+  const need = action === 'submit' || action === 'withdraw' ? 'review' : action === 'schedule' ? 'schedule' : 'approve';   // the owner and managers approve and return; only the owner schedules
   const g = await requireWorkspace(request, env, need);
   if (!g.ok) return g.response;
   const item = await getItem(env, g.workspace.id, b.id);
