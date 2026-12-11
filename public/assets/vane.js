@@ -151,11 +151,11 @@
     });
   };
 
-  Vane.uploadFile = function (file, onProgress) {
+  Vane.uploadFile = function (file, onProgress, path) {
     var xhr = new XMLHttpRequest();
     var aborted = false;
     var promise = new Promise(function (resolve) {
-      xhr.open('POST', '/api/media/upload');
+      xhr.open('POST', path || '/api/media/upload');
       xhr.responseType = 'text';
       xhr.upload.onprogress = function (e) {
         if (onProgress && e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
