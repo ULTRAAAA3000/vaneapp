@@ -223,3 +223,8 @@ A post sent to review now reaches the owner and every manager (not the sender); 
 
 ### Search and mobile fixes
 Ctrl/Cmd+K, "/" or the Search button in the sidebar opens a search over posts, ideas, tasks and the library (client side, from what each person is already allowed to read). On phones the top bar no longer stretches to fill short pages, and the Notion steps wrap correctly.
+
+### Second audit (roles, Notion, notices) and the mind map
+- A manager cannot approve their own post. The e-mail about a post only goes to people who may see its channels. The Notion page lists links only for posts the person may see. An unfinished send to Notion is let go after two minutes. Import looks through up to 200 pages (older ones arrive on later presses). The owner can disconnect Notion even while the plan is paused.
+- Names: no copies of somebody else's name or of "Owner", invisible characters are cut out; duties keep their lines.
+- Mind map: the busiest node is the heart (bigger, glowing), nodes nearer to it are larger, lines carry the colours of both ends and are heavier near the heart.

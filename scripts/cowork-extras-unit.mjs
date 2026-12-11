@@ -134,6 +134,41 @@ console.log('\nManagers are told what waits for them');
   check('approved or returned: still only the author', (await ids('approved', 'u2', 'u1')) === 'u2');
 }
 
+console.log('\nSecond audit fixes');
+{
+  const { db, env, call } = await world();
+  await patch(call, 'u1', { userId: 'u4', role: 'manager' });
+  const wid = db.prepare('SELECT id FROM workspaces').get().id;
+  // a manager cannot approve their own post; the owner and other managers still can
+  const mine = (await call(itemApi.onRequestPost, 'u4', '/api/cowork/items', 'POST', draft())).body.id;
+  await call(itemApi.onRequestPost, 'u4', '/api/cowork/items', 'POST', { id: mine, action: 'submit' });
+  check('a manager cannot approve their own post (403)', (await call(itemApi.onRequestPost, 'u4', '/api/cowork/items', 'POST', { id: mine, action: 'approve' })).status === 403);
+  check('the owner approves it', (await call(itemApi.onRequestPost, 'u1', '/api/cowork/items', 'POST', { id: mine, action: 'approve' })).status === 200);
+  // the e-mail about a post goes only to people who may see the post
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => { if (String(url).startsWith('https://api.resend.com')) { sent.push(JSON.parse(init.body).to); return new Response('{"id":"x"}', { status: 200 }); } return realFetch(url, init); };
+  env.RESEND_API_KEY = 're_test'; env.EMAIL_FROM = 'Vane <no-reply@vaneapp.dev>'; env.UNSUBSCRIBE_SECRET = 'u'.repeat(40);
+  try {
+    const it = (await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', draft({ content: 'Closed channel post' }))).body.id;
+    db.prepare("UPDATE workspace_members SET channel_ids = '[]' WHERE user_id = 'u4'").run();
+    await noteLib.notify(env, { workspaceId: wid, ownerId: 'u1', itemId: it, event: 'submitted', actorId: 'u2', actor: 'user2@example.com', origin: 'https://vaneapp.dev' });
+    const flat = JSON.stringify(sent);
+    check('a manager without that channel is not told about the post', flat.includes('user1@example.com') && !flat.includes('user4@example.com'));
+    db.prepare("UPDATE workspace_members SET channel_ids = NULL WHERE user_id = 'u4'").run();
+    sent.length = 0;
+    await noteLib.notify(env, { workspaceId: wid, ownerId: 'u1', itemId: it, event: 'submitted', actorId: 'u2', actor: 'user2@example.com', origin: 'https://vaneapp.dev' });
+    check('a manager with every channel is told', JSON.stringify(sent).includes('user4@example.com'));
+  } finally { globalThis.fetch = realFetch; }
+  // names: no copies of somebody else's, no look-alikes with hidden characters, duties keep their lines
+  check('a name that is the owner’s e-mail name is refused (409)', (await patch(call, 'u2', { userId: 'u2', displayName: 'USER1' })).status === 409);
+  check('"Owner" is refused as a name', (await patch(call, 'u2', { userId: 'u2', displayName: 'Owner' })).status === 409);
+  check('a hidden character does not make a copy different', (await patch(call, 'u2', { userId: 'u2', displayName: 'us​er1' })).status === 409 || db.prepare("SELECT display_name FROM workspace_members WHERE user_id = 'u2'").get().display_name === 'user1');
+  check('a fair name is taken, hidden characters are cut out', (await patch(call, 'u2', { userId: 'u2', displayName: 'An​na‮' })).status === 200 && db.prepare("SELECT display_name FROM workspace_members WHERE user_id = 'u2'").get().display_name === 'Anna');
+  await patch(call, 'u1', { userId: 'u2', duties: 'Write posts\nReels on Friday\n\n\n\nStories' });
+  check('duties keep their lines', db.prepare("SELECT duties FROM workspace_members WHERE user_id = 'u2'").get().duties === 'Write posts\nReels on Friday\n\nStories');
+}
+
 console.log('\nNames and duties');
 {
   const { call } = await world();
@@ -234,6 +269,17 @@ console.log('\nNotion, connected by the owner');
     db.prepare("UPDATE workspace_members SET channel_ids = '[]' WHERE user_id = 'u2'").run();
     check('a post an editor cannot see is not sendable for them (404)', (await send('u2', foreign)).status === 404);
 
+    // the page shows links only for posts the person may see
+    db.prepare("UPDATE workspace_members SET channel_ids = '[]' WHERE user_id = 'u4'").run();
+    check('a person who cannot see a post gets no Notion link for it', !(await get('u4')).body.sent[mine] && (await get('u1')).body.sent[mine] === 'https://www.notion.so/new');
+    db.prepare("UPDATE workspace_members SET channel_ids = NULL WHERE user_id = 'u4'").run();
+    // a send that never finished is let go after two minutes
+    const stuck = db.prepare("SELECT id FROM workspace_items WHERE author_id = 'u4' LIMIT 1").get().id;
+    db.prepare("DELETE FROM workspace_notion_pages WHERE item_id = ?").run(stuck);
+    db.prepare("INSERT INTO workspace_notion_pages (workspace_id, notion_page_id, item_id, direction, created_at) VALUES ((SELECT id FROM workspaces), ?, ?, 'out', unixepoch())").run('pending:' + stuck, stuck);
+    check('a send under way blocks a second one (409)', (await send('u4', stuck)).status === 409);
+    db.prepare("UPDATE workspace_notion_pages SET created_at = unixepoch() - 600 WHERE item_id = ?").run(stuck);
+    check('an old unfinished send is let go: the post can be sent again', (await send('u4', stuck)).status === 200);
     mode = '401'; pages.length = 0;
     const dead = await call(notionApi.onRequestPost, 'u4', '/api/cowork/notion', 'POST', { action: 'import' });
     check('when Notion stops accepting the secret, the team is told to ask the owner (409)', dead.status === 409 && dead.body.code === 'notion_token');

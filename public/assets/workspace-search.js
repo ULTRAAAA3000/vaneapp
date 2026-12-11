@@ -1,7 +1,7 @@
 /* Workspace search: Ctrl/Cmd+K or "/" or the Search button. Looks through posts, ideas, tasks and the library, and opens the match. */
 (function () {
   'use strict';
-  var WS = window.WS, esc = WS.esc, pane = null, pool = [], loaded = false, sel = 0, shown = [];
+  var WS = window.WS, esc = WS.esc, pane = null, pool = [], sel = 0, shown = [];
   var KIND = { post: 'Post', idea: 'Idea', task: 'Task', snippet: 'Library' };
   function norm(s) { return String(s || '').toLowerCase(); }
   function gather() {
@@ -10,11 +10,10 @@
     return out;
   }
   function loadMore() {
-    if (loaded) return Promise.resolve();
-    loaded = true;
+    pool = [];
     var get = function (p) { return WS.api('GET', p).then(function (r) { return r.ok ? r.data : {}; }, function () { return {}; }); };
     return Promise.all([get('/api/cowork/ideas'), get('/api/cowork/tasks'), get('/api/cowork/library')]).then(function (r) {
-      (r[0].ideas || []).forEach(function (i) { pool.push({ kind: 'idea', title: i.title, text: i.title + ' ' + (i.body || ''), meta: i.status, go: ['ideas'] }); });
+      (r[0].ideas || []).forEach(function (i) { pool.push({ kind: 'idea', title: i.title, text: i.title + ' ' + (i.body || ''), meta: i.status, go: ['ideas', i.id] }); });
       (r[1].tasks || []).forEach(function (t) { pool.push({ kind: 'task', title: t.title, text: t.title + ' ' + (t.note || ''), meta: t.done ? 'done' : '', go: ['tasks'] }); });
       (r[2].entries || []).forEach(function (e) { pool.push({ kind: 'snippet', title: e.title, text: e.title + ' ' + (e.body || ''), meta: e.kind, go: ['library'] }); });
     });

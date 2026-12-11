@@ -21,16 +21,36 @@
   }
 
   function curve(a, b) { var dx = (b.x - a.x) * 0.5; return 'M' + a.x + ',' + a.y + ' C' + (a.x + dx) + ',' + a.y + ' ' + (b.x - dx) + ',' + b.y + ' ' + b.x + ',' + b.y; }
+  // how far each node is from the busiest one (the heart of the map): it sets the size of the node and the weight of the lines
+  function depths() {
+    var deg = {}, adj = {}, d = {}, hub = null, q = [], i;
+    M.nodes.forEach(function (n) { deg[n.id] = 0; adj[n.id] = []; });
+    M.edges.forEach(function (e) { if (adj[e.from] && adj[e.to]) { adj[e.from].push(e.to); adj[e.to].push(e.from); deg[e.from]++; deg[e.to]++; } });
+    M.nodes.forEach(function (n) { if (hub === null || deg[n.id] > deg[hub]) hub = n.id; });
+    M.nodes.forEach(function (n) { d[n.id] = 9; });
+    if (hub !== null) { d[hub] = 0; q.push(hub); }
+    for (i = 0; i < q.length; i++) adj[q[i]].forEach(function (t) { if (d[t] === 9) { d[t] = d[q[i]] + 1; q.push(t); } });
+    return d;
+  }
   function paintEdges() {
     var s = $('mEdges'); if (!s) return;
-    s.innerHTML = M.edges.map(function (e) { var a = byId(e.from), b = byId(e.to); if (!a || !b) return ''; var d = curve(a, b); return '<path class="wm-edge' + (M.selEdge === e.id ? ' sel' : '') + '" d="' + d + '"/><path class="wm-hit" data-edge="' + esc(e.id) + '" d="' + d + '"/>'; }).join('');
+    var dp = depths(), first = !M.edgesShown, defs = '', paths = '';
+    M.edges.forEach(function (e, i) {
+      var a = byId(e.from), b = byId(e.to); if (!a || !b) return;
+      var d = curve(a, b), deep = Math.max(dp[e.from], dp[e.to]), w = deep <= 1 ? 3.4 : deep === 2 ? 2.7 : 2.1;
+      defs += '<linearGradient id="wmg' + i + '" gradientUnits="userSpaceOnUse" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"><stop offset="0" stop-color="' + (COLORS[a.color] || COLORS.violet) + '"/><stop offset="1" stop-color="' + (COLORS[b.color] || COLORS.violet) + '"/></linearGradient>';
+      paths += (M.selEdge === e.id ? '' : '<path class="wm-glow" style="stroke:url(#wmg' + i + ');stroke-width:' + (w * 3.2) + 'px" d="' + d + '"/>') + '<path class="wm-edge' + (M.selEdge === e.id ? ' sel' : '') + (first ? ' draw' : '') + '" pathLength="1" style="stroke-width:' + w + 'px;' + (M.selEdge === e.id ? '' : 'stroke:url(#wmg' + i + ')') + '" d="' + d + '"/><path class="wm-hit" data-edge="' + esc(e.id) + '" d="' + d + '"/>';
+    });
+    s.innerHTML = '<defs>' + defs + '</defs>' + paths;
+    if (M.edges.length) M.edgesShown = true;
   }
   function nodeHtml(n, k) {
-    return '<div class="wm-node' + (M.sel === n.id ? ' sel' : '') + (M.connect === n.id ? ' target' : '') + '" data-id="' + esc(n.id) + '" style="left:' + n.x + 'px;top:' + n.y + 'px;--cc:' + (COLORS[n.color] || COLORS.violet) + ';animation-delay:' + Math.min(k * 25, 300) + 'ms" tabindex="0">' + esc(n.label) + (n.note ? '<span class="note">' + esc(n.note.slice(0, 60)) + '</span>' : '') + '</div>';
+    var dd = M.depth ? M.depth[n.id] : 9, lvl = dd === 0 && M.edges.length ? ' hub' : dd === 1 ? ' near' : '';
+    return '<div class="wm-node' + lvl + (M.sel === n.id ? ' sel' : '') + (M.connect === n.id ? ' target' : '') + '" data-id="' + esc(n.id) + '" style="left:' + n.x + 'px;top:' + n.y + 'px;--cc:' + (COLORS[n.color] || COLORS.violet) + ';animation-delay:' + Math.min(k * 25, 300) + 'ms" tabindex="0">' + esc(n.label) + (n.note ? '<span class="note">' + esc(n.note.slice(0, 60)) + '</span>' : '') + '</div>';
   }
   function paint() {
     var st = stage(); if (!st) return;
-    $('mNodes').innerHTML = M.nodes.map(nodeHtml).join(''); paintEdges();
+    M.depth = depths(); $('mNodes').innerHTML = M.nodes.map(nodeHtml).join(''); paintEdges();
     $('mEmpty').hidden = M.nodes.length > 0; tools();
   }
   function tools() {

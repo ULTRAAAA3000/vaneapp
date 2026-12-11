@@ -202,11 +202,25 @@ export async function setRole(env: Env, workspaceId: string, userId: string, rol
 export async function setProfile(env: Env, workspaceId: string, userId: string, f: { displayName?: string; title?: string; duties?: string }): Promise<Changed> {
   const m = await env.DB.prepare('SELECT 1 AS x FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2').bind(workspaceId, userId).first();
   if (!m) return { ok: false, status: 404, error: 'Not a member.' };
-  const clean = (s: string, max: number): string => s.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max);
+  // control, bidi, zero-width and soft-hyphen characters never stay in a name; only the duties keep their line breaks
+  const invisible = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/g;   // nothing to see: cut out, so it cannot make a look-alike
+  const hidden = /[\u0000-\u001F\u007F-\u009F]/g;
+  const one = (s: string, max: number): string => s.replace(invisible, '').replace(/\p{M}{4,}/gu, '').replace(hidden, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const lines = (s: string, max: number): string => s.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(invisible, '').replace(/\p{M}{4,}/gu, '').replace(hidden, ' ').replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   const sets: string[] = [], vals: string[] = [];
-  if (f.displayName !== undefined) { sets.push(`display_name = ?${sets.length + 3}`); vals.push(clean(f.displayName, DISPLAY_MAX)); }
-  if (f.title !== undefined) { sets.push(`title = ?${sets.length + 3}`); vals.push(clean(f.title, TITLE_MAX)); }
-  if (f.duties !== undefined) { sets.push(`duties = ?${sets.length + 3}`); vals.push(clean(f.duties, DUTIES_MAX)); }
+  if (f.displayName !== undefined) {
+    const name = one(f.displayName, DISPLAY_MAX);
+    if (name) {
+      // a name that is somebody else's (or the owner's title) would let one person speak as another in the activity and on the cursors
+      if (/^(owner|admin|administrator|vane|client|the client|someone|system)$/i.test(name)) return { ok: false, status: 409, error: 'Please choose another name.' };
+      const { results } = await env.DB.prepare('SELECT m.user_id, m.display_name, u.name, u.email FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ?1 AND m.user_id != ?2').bind(workspaceId, userId).all<{ user_id: string; display_name: string; name: string | null; email: string }>();
+      const low = name.toLowerCase();
+      if (results.some((r) => [r.display_name, r.name ?? '', r.email, r.email.split('@')[0]].some((x) => x && x.toLowerCase() === low))) return { ok: false, status: 409, error: 'Somebody on the team already has that name.' };
+    }
+    sets.push(`display_name = ?${sets.length + 3}`); vals.push(name);
+  }
+  if (f.title !== undefined) { sets.push(`title = ?${sets.length + 3}`); vals.push(one(f.title, TITLE_MAX)); }
+  if (f.duties !== undefined) { sets.push(`duties = ?${sets.length + 3}`); vals.push(lines(f.duties, DUTIES_MAX)); }
   if (sets.length) await env.DB.prepare(`UPDATE workspace_members SET ${sets.join(', ')} WHERE workspace_id = ?1 AND user_id = ?2`).bind(workspaceId, userId, ...vals).run();
   return { ok: true };
 }

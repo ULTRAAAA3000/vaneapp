@@ -78,7 +78,8 @@ export async function connect(env: Env, workspaceId: string, userId: string, tok
   if (!titleProp) return no(400, 'database', 'That is not a database (it has no title column). Open a database, not a page.');
   const textProp = Object.keys(props).find((k) => props[k]?.type === 'rich_text' && /^(text|content|post|body|caption|copy)$/i.test(k)) ?? '';
   const title = clean(plain(db.data.title)).slice(0, 120) || 'Notion database';
-  const enc = await encryptToken(token, env.ENCRYPTION_KEY ?? '');
+  let enc: string;
+  try { enc = await encryptToken(token, env.ENCRYPTION_KEY ?? ''); } catch { return no(503, 'not_configured', 'The server cannot keep the secret safely yet (no encryption key is set). Please tell the Vane team.'); }
   const before = await env.DB.prepare('SELECT database_id FROM workspace_notion WHERE workspace_id = ?1').bind(workspaceId).first<{ database_id: string }>();
   await env.DB.prepare(
     `INSERT INTO workspace_notion (workspace_id, token_enc, database_id, database_title, title_prop, text_prop, connected_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -121,18 +122,22 @@ async function bodyOf(token: string, pageId: string): Promise<string> {
 
 /** Bring up to IMPORT_MAX pages that are not here yet in as draft posts written by `userId`. */
 export async function importPages(env: Env, c: Conn, userId: string): Promise<{ ok: true; added: number; skipped: number; more: boolean; limit: boolean } | Fail> {
-  const q = await call(c.token, 'POST', `/databases/${c.databaseId}/query`, { page_size: 50, sorts: [{ timestamp: 'created_time', direction: 'descending' }] });
-  if (!q.ok) return q;
-  const pages = (q.data.results as Record<string, unknown>[]) ?? [];
-  let added = 0, skipped = 0, limit = false;
+  let added = 0, skipped = 0, limit = false, cursor: string | undefined, more = false;
   const fresh: Record<string, unknown>[] = [];
-  for (const p of pages) {
-    const id = typeof p.id === 'string' ? p.id : '';
-    if (!id || p.archived === true || p.in_trash === true) continue;
-    const seen = await env.DB.prepare('SELECT 1 AS x FROM workspace_notion_pages WHERE workspace_id = ?1 AND notion_page_id = ?2').bind(c.workspaceId, id).first();
-    if (seen) continue;
-    fresh.push(p);
+  // newest first; pages that are already here are passed over, so older pages arrive on later presses (up to 200 looked through in one press)
+  for (let round = 0; round < 4 && fresh.length < 30; round++) {
+    const q = await call(c.token, 'POST', `/databases/${c.databaseId}/query`, { page_size: 50, sorts: [{ timestamp: 'created_time', direction: 'descending' }], ...(cursor ? { start_cursor: cursor } : {}) });
+    if (!q.ok) return q;
+    for (const p of (q.data.results as Record<string, unknown>[]) ?? []) {
+      const id = typeof p.id === 'string' ? p.id : '';
+      if (!id || p.archived === true || p.in_trash === true) continue;
+      const seen = await env.DB.prepare('SELECT 1 AS x FROM workspace_notion_pages WHERE workspace_id = ?1 AND notion_page_id = ?2').bind(c.workspaceId, id).first();
+      if (!seen) fresh.push(p);
+    }
+    cursor = q.data.has_more === true && typeof q.data.next_cursor === 'string' ? q.data.next_cursor : undefined;
+    if (!cursor) break;
   }
+  more = Boolean(cursor);
   const todo = fresh.slice(0, 30);   // looked at in one press (every page without a text property costs one more Notion call)
   for (const p of todo) {
     if (added >= IMPORT_MAX) break;
@@ -149,12 +154,14 @@ export async function importPages(env: Env, c: Conn, userId: string): Promise<{ 
     else await env.DB.prepare('DELETE FROM workspace_items WHERE id = ?1').bind(itemId).run();   // another press got this page first
   }
   await env.DB.prepare('UPDATE workspace_notion SET last_import_at = unixepoch() WHERE workspace_id = ?1').bind(c.workspaceId).run();
-  return { ok: true, added, skipped, more: fresh.length > added + skipped || limit, limit };
+  return { ok: true, added, skipped, more: more || fresh.length > added + skipped || limit, limit };
 }
 
 // ───────────────────────── a post → Notion ─────────────────────────
 
 export async function sendPost(env: Env, c: Conn, item: { id: string; content: string }): Promise<{ ok: true; url: string } | Fail> {
+  // a claim older than two minutes belongs to a send that never finished (the server stopped): it is let go so the post can be sent again
+  await env.DB.prepare("DELETE FROM workspace_notion_pages WHERE workspace_id = ?1 AND notion_page_id = ?2 AND created_at < unixepoch() - 120").bind(c.workspaceId, `pending:${item.id}`).run();
   // claimed in ONE statement: not if this post already went (or is going) to Notion, and the placeholder row is unique, so a second press at the same moment gets nothing
   const claimed = await env.DB
     .prepare("INSERT OR IGNORE INTO workspace_notion_pages (workspace_id, notion_page_id, item_id, direction) SELECT ?1, ?2, ?3, 'out' WHERE NOT EXISTS (SELECT 1 FROM workspace_notion_pages WHERE workspace_id = ?1 AND item_id = ?3 AND direction = 'out')")

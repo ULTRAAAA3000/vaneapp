@@ -13,9 +13,8 @@ import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } f
 import { isMissingTable } from '../lib/socials';
 import { giveBack, take } from '../lib/throttle';
 import { allowedChannels, requireWorkspace } from '../lib/workspace';
-import { getItem } from '../lib/workspaceitems';
+import { canSee, getItem, listItems } from '../lib/workspaceitems';
 import { connect, disconnect, getConn, importPages, NEEDS_MIGRATION, sendPost, summary } from '../lib/workspacenotion';
-import { canSee } from '../lib/workspaceitems';
 
 const IMPORTS_PER_HOUR = 10, SENDS_PER_HOUR = 60, CONNECTS_PER_HOUR = 10;
 
@@ -26,7 +25,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const c = await getConn(env, g.workspace.id);
     if (!c) return json({ ok: true, connected: false, canManage: g.role === 'owner', sent: {} });
     const s = await summary(env, g.workspace.id);
-    return json({ ok: true, connected: true, canManage: g.role === 'owner', databaseTitle: c.databaseTitle, lastImportAt: c.lastImportAt, imported: s.imported, sent: s.sent });
+    // links (their titles carry the first line of a post) only for posts this person may see
+    const allowed = await allowedChannels(env, g.workspace.id, g.userId, g.role), sent: Record<string, string> = {};
+    if (Object.keys(s.sent).length) for (const it of await listItems(env, g.workspace.id)) if (s.sent[it.id] !== undefined && canSee(it, g.userId, allowed)) sent[it.id] = s.sent[it.id];
+    return json({ ok: true, connected: true, canManage: g.role === 'owner', databaseTitle: c.databaseTitle, lastImportAt: c.lastImportAt, imported: s.imported, sent });
   } catch (err) {
     if (isMissingTable(err)) return json({ ok: true, connected: false, canManage: g.role === 'owner', sent: {}, setup: NEEDS_MIGRATION });
     throw err;
@@ -52,8 +54,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
 };
 
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
-  const g = await requireWorkspace(request, env, 'manage');
+  const g = await requireWorkspace(request, env, 'view');   // a paused workspace may still forget the secret: forgetting is not working
   if (!g.ok) return g.response;
+  if (g.role !== 'owner') return fail(403, 'Only the owner can disconnect Notion.');
   try { await disconnect(env, g.workspace.id); } catch (err) { if (!isMissingTable(err)) throw err; }
   return json({ ok: true });
 };

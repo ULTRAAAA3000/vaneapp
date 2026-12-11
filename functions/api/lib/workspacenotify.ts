@@ -9,7 +9,8 @@ import type { Env } from '../../../types';
 import { sendText, botByUser, localParts, esc, type BotEnv } from './analyticsbot';
 import { emailConfigured, sendMail } from './mail';
 import { isFrozen } from './coworkaccess';
-import { getItem } from './workspaceitems';
+import { canSee, getItem } from './workspaceitems';
+import { allowedChannels, joinRole } from './workspace';
 
 export type Event = 'submitted' | 'approved' | 'returned' | 'scheduled' | 'commented' | 'client_approved' | 'client_returned' | 'client_commented';
 const WHAT: Record<Event, string> = {
@@ -56,7 +57,13 @@ export async function notify(env: Env, o: { workspaceId: string; ownerId: string
   try {
     const item = await getItem(env, o.workspaceId, o.itemId);
     if (!item) return;
-    const who = await recipientsFor(env, o.workspaceId, o.ownerId, item.authorId, o.actorId, o.event);
+    const all = await recipientsFor(env, o.workspaceId, o.ownerId, item.authorId, o.actorId, o.event);
+    const who: Recipient[] = [];   // told only if the post is theirs to see: a channel closed to a manager stays closed in the e-mail too
+    for (const r of all) {
+      if (r.userId === o.ownerId) { who.push(r); continue; }
+      const m = await env.DB.prepare('SELECT role, team_role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2').bind(o.workspaceId, r.userId).first<{ role: string; team_role: string }>();
+      if (m && canSee(item, r.userId, await allowedChannels(env, o.workspaceId, r.userId, joinRole(m.role, m.team_role)))) who.push(r);
+    }
     const lead = o.event.startsWith('client_') ? WHAT[o.event] : `${o.actor} ${WHAT[o.event]}`;
     const text = `${lead}:\n“${cut(item.content, 120)}”\n\nOpen it: ${workspaceUrl(o.origin)}`;
     for (const r of who) await deliver(env, r, 'Vane Cowork', text);

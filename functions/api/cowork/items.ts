@@ -118,6 +118,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const item = await getItem(env, g.workspace.id, b.id);
   if (!item || !canSee(item, g.userId, await allowedChannels(env, g.workspace.id, g.userId, g.role))) return fail(404, 'Not found.');
   if ((action === 'submit' || action === 'withdraw') && !mayTouch(item, g.userId, g.role)) return fail(403, 'Only the author or the owner can do that.');
+  if (action === 'approve' && g.role !== 'owner' && item.authorId === g.userId) return fail(403, 'Somebody else has to approve your own post.');
   if (action === 'submit' && item.mediaUrl) { const no = await mediaRefused(env, g, request, item.mediaUrl, false); if (no) return no; }   // an old proposal with a file from elsewhere cannot go to review
   if (action === 'submit' && g.role !== 'owner') { const no = await channelsRefused(env, g, item.channelIds); if (no) return no; }
   const comment = typeof b.comment === 'string' ? b.comment.trim().slice(0, 1000) : '';
