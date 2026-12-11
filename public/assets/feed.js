@@ -215,6 +215,7 @@
     repost: { icon: 'repost',  tone: 'repost', title: 'Log in to repost' },
     reply:  { icon: 'comment', tone: 'acc',    title: 'Log in to reply' },
     report: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a post' },
+    reportu: { icon: 'flag',    tone: 'acc',    title: 'Log in to report a person' },
     reportc: { icon: 'flag',   tone: 'acc',    title: 'Log in to report a comment' },
     follow: { icon: 'user',    tone: 'acc',    title: 'Log in to follow authors' },
     block: { icon: 'user',     tone: 'acc',    title: 'Log in to block people' },
@@ -253,16 +254,18 @@
 
   // ───────────────────────── reporting a post (POST /api/feed/report; the admin decides, lib/postmoderation.ts) ─────────────────────────
   var REASONS = [['spam', 'Spam or scam'], ['offensive', 'Insults or hate'], ['adult', 'Sexual content'], ['violence', 'Violence'], ['illegal', 'Illegal content'], ['other', 'Something else']];
+  var USER_REASONS = [['spam', 'Spam or scam'], ['offensive', 'Insults or hate'], ['impersonation', 'Pretends to be someone else'], ['illegal', 'Illegal content'], ['other', 'Something else']];
   function reportPost(id) { reportThing('post', id); }
   /** What = 'post' (POST /api/feed/report) or 'comment' (POST /api/feed/report-comment, lib/commentmoderation.ts): the same questions, the same reasons. */
   function reportThing(what, id) {
-    if (ME === false) { if (what === 'post') askLogin('report'); else askLogin('reportc'); return; }
+    if (ME === false) { if (what === 'post') askLogin('report'); else if (what === 'user') askLogin('reportu'); else askLogin('reportc'); return; }
+    var reasons = what === 'user' ? USER_REASONS : REASONS;
     var dlg = document.createElement('dialog');
     if (!dlg.showModal) return;
     dlg.className = 'rdlg';
     dlg.setAttribute('aria-label', 'Report this ' + what);
     dlg.innerHTML = '<form method="dialog"><h3>Report this ' + what + '</h3><p>Vane moderation will look at it. The author does not see who reported.</p>' +
-      REASONS.map(function (r) { return '<label><input type="radio" name="reason" value="' + r[0] + '" /> ' + r[1] + '</label>'; }).join('') +
+      reasons.map(function (r) { return '<label><input type="radio" name="reason" value="' + r[0] + '" /> ' + r[1] + '</label>'; }).join('') +
       '<textarea name="details" maxlength="500" rows="3" placeholder="Details (optional)" aria-label="Details"></textarea>' +
       '<div class="rrow"><button type="button" class="rcancel">Cancel</button><button type="submit" class="rsend" disabled>Send report</button></div></form>';
     document.body.appendChild(dlg);
@@ -277,8 +280,8 @@
       if (!picked) return;
       send.disabled = true;
       var body = { reason: picked.value, details: form.details.value.trim() };
-      body[what === 'post' ? 'postId' : 'commentId'] = id;
-      Vane.api('POST', what === 'post' ? '/api/feed/report' : '/api/feed/report-comment', body, { noRedirect: true }).then(function (r) {
+      body[what === 'post' ? 'postId' : what === 'user' ? 'handle' : 'commentId'] = id;
+      Vane.api('POST', what === 'post' ? '/api/feed/report' : what === 'user' ? '/api/feed/report-user' : '/api/feed/report-comment', body, { noRedirect: true }).then(function (r) {
         if (r.status === 401) { dlg.close(); login('report'); return; }
         if (!r.ok) { send.disabled = false; toast('err', (r.data && r.data.error) || 'Could not send the report.'); return; }
         dlg.close();
@@ -287,6 +290,9 @@
     });
     dlg.showModal();
   }
+
+  // the flag on an author's page: the report is written here (POST /api/feed/report-user); the link to the site's /report page stays as the way without scripts
+  document.getElementById('aReport').addEventListener('click', function (e) { var h = this.getAttribute('data-handle'); if (!h) return; e.preventDefault(); reportThing('user', h); });
 
   // ───────────────────────── deleting your own post (DELETE /api/feed/post) ─────────────────────────
   function deletePost(id) {
@@ -910,7 +916,7 @@
     if (AUTHOR === false) open.hidden = true; else open.href = Vane.profileUrl(a ? a.handle : AUTHOR);
     var flag = document.getElementById('aReport');
     flag.hidden = !a;
-    if (a) flag.href = Vane.siteHome().replace(/\/$/, '') + '/report?h=' + encodeURIComponent(a.handle);
+    if (a) { flag.href = Vane.siteHome().replace(/\/$/, '') + '/report?h=' + encodeURIComponent(a.handle); flag.setAttribute('data-handle', a.handle); }
     if (a || first) document.title = (a ? a.name + ' (@' + a.handle + ')' : name) + ' — Vane Feed';
     if (a) document.getElementById('title').textContent = a.name;
     if (a) { folSetup(a.handle); blkSetup(a.handle); }
