@@ -87,7 +87,7 @@
     var S = CR.S, side = $('wsSide');
     var link = function (s) { return '<button type="button" class="ws-link" data-go="' + s.id + '"' + (current === s.id ? ' aria-current="page"' : '') + '>' + CR.icon(s.icon) + '<span>' + esc(s.label) + '</span>' + (s.badge && s.badge() ? '<span class="ws-badge">' + esc(s.badge()) + '</span>' : '') + '</button>'; };
     side.innerHTML = '<div class="ws-brand"><b>vane</b><span>Creator</span></div>' +
-      '<div class="ws-wsname"><p>' + esc(S.name || 'Your studio') + '</p><p class="mt-0.5 text-xs text-white/45">' + (S.kit && S.kit.published ? 'Media kit is live' : 'Media kit not published') + '</p></div>' +
+      '<div class="ws-wsname" data-initial="' + esc((S.name || 'Y').trim().charAt(0).toUpperCase()) + '"><p>' + esc(S.name || 'Your studio') + '</p><p class="mt-0.5 text-xs text-white/45">' + (S.kit && S.kit.published ? 'Media kit is live' : 'Media kit not published') + '</p></div>' +
       '<nav class="ws-nav">' + CR.sections.map(link).join('') + '<div class="ws-sep"></div>' +
       '<a class="ws-link" href="' + Vane.productUrl('analytics') + '">' + CR.icon('analytics') + '<span>Analytics</span>' + CR.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' +
       '<a class="ws-link" href="' + Vane.productUrl('post') + '">' + CR.icon('posts') + '<span>Vane Post</span>' + CR.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a></nav>' +
