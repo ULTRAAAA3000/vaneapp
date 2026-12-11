@@ -222,7 +222,7 @@
     if (!g || !el) return;
     $('guestText').textContent = g.lapsed
       ? 'Your guest time is over. Create an account (free) to keep your channels and posts; guest data is deleted two weeks after it ends.'
-      : 'You are trying Vane as a guest' + (g.daysLeft ? ': ' + g.daysLeft + (g.daysLeft === 1 ? ' day' : ' days') + ' left, ' : ', ') + 'with 5 posts and 2 channels. Create an account (free) to keep everything you make and unlock the rest.';
+      : 'You are trying Vane as a guest' + (g.daysLeft ? ': ' + g.daysLeft + (g.daysLeft === 1 ? ' day' : ' days') + ' left, ' : ', ') + 'with a few posts and channels. Create an account (free) to keep everything you make and unlock the rest.';
     el.hidden = false;
   }
 
