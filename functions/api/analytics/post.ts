@@ -1,6 +1,6 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
-import { requireUser } from '../lib/auth';
+import { analyticsScope } from '../lib/workspaceanalytics';
 import { isAnalyticsPro } from '../lib/analyticsdata';
 import { fail, failCode, json, methodNotAllowed, UUID_RE } from '../lib/http';
 import { VANE } from '../lib/analyticsquery';
@@ -21,17 +21,18 @@ async function vaneStages(env: Env, postId: string, authorId: string, sentAt: nu
 
 /** How one post grew: the snapshots taken 1 hour, 24 hours, 7 days and 30 days after it went out (Pro). */
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
-  const auth = await requireUser(request, env);
-  if (!auth.ok) return auth.response;
+  const sc = await analyticsScope(request, env);
+  if (!sc.ok) return sc.response;
+  const auth = { userId: sc.scope.userId };
   if (!(await isAnalyticsPro(env, auth.userId))) return failCode(402, 'pro_required', 'The growth of a post over time is part of Analytics Pro.');
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!UUID_RE.test(id)) return fail(400, 'Bad post id.');
   try {
     const own = await env.DB
-      .prepare(`SELECT p.sent_at, c.type FROM posts p JOIN channels c ON c.id = p.channel_id WHERE p.id = ?1 AND p.user_id = ?2 AND p.status = 'sent'`)
+      .prepare(`SELECT p.sent_at, c.type, p.channel_id FROM posts p JOIN channels c ON c.id = p.channel_id WHERE p.id = ?1 AND p.user_id = ?2 AND p.status = 'sent'`)
       .bind(id, auth.userId)
-      .first<{ sent_at: number; type: string }>();
-    if (!own) return fail(404, 'Post not found.');
+      .first<{ sent_at: number; type: string; channel_id: string }>();
+    if (!own || (sc.scope.allowed && !sc.scope.allowed.includes(own.channel_id))) return fail(404, 'Post not found.');
     if (own.type === VANE) return json({ ok: true, sentAt: own.sent_at, stages: await vaneStages(env, id, auth.userId, own.sent_at, nowSeconds()) });
     const { results } = await env.DB
       .prepare('SELECT stage, taken_at, views, likes, replies, reposts FROM post_metrics WHERE post_id = ?1 ORDER BY stage')

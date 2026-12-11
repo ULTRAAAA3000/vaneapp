@@ -6,6 +6,7 @@
 
   function render(v) {
     view = v; paint();
+    if (S.role === 'owner') WS.api('GET', '/api/cowork/settings').then(function (r) { var c = document.getElementById('tViewers'); if (r.ok && c) c.checked = !!r.data.analyticsViewers; });
     WS.api('GET', '/api/cowork/prefs').then(function (r) { if (r.ok) { prefs = r.data; paintPrefs(); } });
     if (WS.S.role === 'owner') { loadProcess(30); loadReport(7); }
   }
@@ -15,6 +16,7 @@
       '<div class="ws-grid c2"><section class="ws-card"><h2 class="ws-h2">Roles</h2><div class="ws-roles">' + ROLES.map(function (r) { return '<div class="ws-role">' + WS.avatar(r[1], 30) + '<div><b>' + r[1] + (S.role === r[0] ? ' <span class="ws-chip acc ml-1">you</span>' : '') + '</b>' + esc(r[2]) + '</div></div>'; }).join('') + '</div></section>' +
       '<section class="ws-card"><h2 class="ws-h2">Seats · ' + used + ' of ' + lim + '</h2><div class="ws-progress"><i style="width:' + Math.round(used / lim * 100) + '%"></i></div><p class="mt-2 text-xs text-white/45">5 seats are included. Only the owner pays; everybody invited works for free.</p>' +
       (owner ? '<form id="invForm" class="ws-form mt-3" autocomplete="off"><label>Invite by e-mail<input id="invMail" class="field w-full" type="email" maxlength="254" placeholder="name@company.com" /></label><label>Role<select id="invRole" class="field w-full"><option value="editor">Editor: writes posts</option><option value="viewer">Viewer: reads and comments</option></select></label><button class="btn btn-white btn-sm mt-3" type="submit"' + (S.frozen ? ' disabled' : '') + '>Send invitation</button><p class="mt-2 text-xs text-white/40">If the person already uses Vane they see the invitation at the top of Vane. Otherwise they get an e-mail with a link.</p><div id="invOut"></div></form>' : '') + '</section></div>' +
+      (owner ? '<section class="ws-card mt-4" id="tAccess"><h2 class="ws-h2">Analytics for the team</h2><p class="text-sm text-white/60">Owners and editors open Analytics from the sidebar and see the results of the channels they are allowed to work with. It is read-only, and it uses your Analytics plan.</p><label class="ws-check mt-3 cursor-pointer"><input type="checkbox" id="tViewers" class="accent-indigo-400" /><span>Let viewers open Analytics too</span></label></section>' : '') +
       '<h2 class="ws-h2 mt-6">People</h2><div id="tMembers" class="ws-grid c2"></div>' +
       (owner && S.invites.length ? '<h2 class="ws-h2 mt-6">Waiting for an answer</h2><div class="ws-grid c2" id="tInvites"></div>' : '') +
       '<div class="ws-grid c2 mt-6"><section class="ws-card" id="tPrefs"></section></div>' +
@@ -40,6 +42,7 @@
     view.onchange = function (e) {
       var uid = e.target.getAttribute && e.target.getAttribute('data-role');
       if (uid) return WS.api('PATCH', '/api/cowork/members', { userId: uid, role: e.target.value }).then(function (r) { if (!r.ok) WS.toast(r.error || 'Could not change the role.', true); else WS.toast('Role changed.'); WS.refresh().then(paint); });
+      if (e.target.id === 'tViewers') { var on = e.target.checked; return WS.api('PATCH', '/api/cowork/settings', { analyticsViewers: on }).then(function (r) { if (!r.ok) { e.target.checked = !on; WS.toast(r.error || 'Could not save.', true); } else { WS.toast(on ? 'Viewers can open Analytics.' : 'Analytics is closed to viewers.'); WS.refresh(); } }); }
       var pf = e.target.getAttribute && e.target.getAttribute('data-pref');
       if (pf) { var b = {}; b[pf] = e.target.checked; WS.api('PATCH', '/api/cowork/prefs', b).then(function (r) { if (r.ok) prefs = r.data; else WS.toast(r.error || 'Could not save.', true); }); }
     };

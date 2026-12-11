@@ -7,7 +7,11 @@
   var COLORS = ['#7dd3fc', '#86efac', '#fcd34d', '#f9a8d4', '#c4b5fd', '#fdba74'];
   var VANE_COLOR = '#6366f1', VANE_RGB = '99,102,241';   // indigo: nothing else on these pages is this colour, so what happens inside Vane stands out wherever it is drawn
   var LABEL = { instagram: 'Instagram', vane: 'Vane profile', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram', devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode', x: 'X', linkedin: 'LinkedIn', threads: 'Threads', discord: 'Discord', reddit: 'Reddit', pinterest: 'Pinterest', facebook: 'Facebook', webhook: 'Webhook' };
+  // Opened from a workspace (?from=workspace) there is a way back; for a team member (&team=1) it also shows the owner's channels they may see, read-only.
+  var FROM_WS = /[?&]from=workspace(&|$)/.test(location.search), TEAM = FROM_WS && /[?&]team=1(&|$)/.test(location.search);
+  var WSQ = TEAM ? '&workspace=1' : '';
   var TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['posts', 'Posts'], ['followers', 'Followers'], ['insights', 'Insights', true], ['compare', 'Compare', true], ['times', 'Best times', true], ['formats', 'Formats', true], ['bot', 'Telegram bot'], ['plans', 'Free and Pro']];
+  if (TEAM) TABS = TABS.filter(function (t) { return ['activity', 'bot', 'plans'].indexOf(t[0]) === -1; });
   var STAGES = { 1: '1 hour', 2: '24 hours', 3: '7 days', 4: '30 days' };
   var MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
   var SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['reactions', 'Most reactions'], ['likes', 'Most likes'], ['replies', 'Most replies'], ['reposts', 'Most reposts'], ['views', 'Most views']];
@@ -275,7 +279,7 @@
       g.addEventListener('click', function () {
         if (panel) { panel.remove(); panel = null; g.textContent = 'Growth'; return; }
         panel = el('div', 'basis-full w-full border-t border-white/10 pt-3 text-sm text-white/50', 'Loading…'); r.appendChild(panel); g.textContent = 'Hide';
-        fetch('/api/analytics/post?id=' + encodeURIComponent(p.id), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (x) { return x.json(); }).then(function (j) { if (panel) growthPanel(panel, j); }).catch(function () { if (panel) panel.textContent = 'Could not load the growth of this post.'; });
+        fetch('/api/analytics/post?id=' + encodeURIComponent(p.id) + WSQ, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (x) { return x.json(); }).then(function (j) { if (panel) growthPanel(panel, j); }).catch(function () { if (panel) panel.textContent = 'Could not load the growth of this post.'; });
       });
       r.appendChild(g);
     }
@@ -359,7 +363,7 @@
     sel.addEventListener('change', function () { S.sort = sel.value; S.page = 1; store('sort', S.sort); load(); }); bar.appendChild(sel);
     var q = el('input', 'field !w-auto min-w-0 flex-1 !py-2 text-sm'); q.type = 'search'; q.placeholder = S.d.pro ? 'Search in your posts' : 'Search is part of Pro'; q.value = S.q; q.disabled = !S.d.pro; q.setAttribute('aria-label', 'Search posts');
     var timer; q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { S.q = q.value.trim(); S.page = 1; load(true); }, 350); }); bar.appendChild(q);
-    if (S.d.pro) { var ex = el('a', 'btn btn-ghost btn-sm', 'Export CSV'); ex.href = '/api/analytics/export?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')) + '&q=' + encodeURIComponent(S.q); ex.setAttribute('download', 'vane-analytics.csv'); bar.appendChild(ex); }
+    if (S.d.pro && !TEAM) { var ex = el('a', 'btn btn-ghost btn-sm', 'Export CSV'); ex.href = '/api/analytics/export?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')) + '&q=' + encodeURIComponent(S.q); ex.setAttribute('download', 'vane-analytics.csv'); bar.appendChild(ex); }
     return bar;
   }
   function renderPosts() {
@@ -405,14 +409,14 @@
       grid.appendChild(c);
     });
     root.appendChild(grid);
-    if (d.pro) { var fx = el('a', 'btn btn-ghost btn-sm inline-flex', 'Export CSV'); fx.href = '/api/analytics/export?kind=followers&days=' + d.days + '&channels=' + encodeURIComponent(d.selected.join(',')); fx.setAttribute('download', 'vane-followers.csv'); root.appendChild(fx); }
+    if (d.pro && !TEAM) { var fx = el('a', 'btn btn-ghost btn-sm inline-flex', 'Export CSV'); fx.href = '/api/analytics/export?kind=followers&days=' + d.days + '&channels=' + encodeURIComponent(d.selected.join(',')); fx.setAttribute('download', 'vane-followers.csv'); root.appendChild(fx); }
     if (!d.pro) root.appendChild(lock('Followers growth charts are part of Analytics Pro', 'See how each network grows day by day, with up to 12 months of history.'));
   }
 
   function needInsights(cb) {
     var key = S.d.days + '|' + S.d.selected.join(',');
     if (S.insKey === key && S.ins) return cb(S.ins);
-    fetch('/api/analytics/insights?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { S.ins = j; S.insKey = key; cb(j); } else cb(null); }).catch(function () { cb(null); });
+    fetch('/api/analytics/insights?days=' + S.d.days + '&channels=' + encodeURIComponent(S.d.selected.join(',')) + WSQ, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { S.ins = j; S.insKey = key; cb(j); } else cb(null); }).catch(function () { cb(null); });
   }
   // ── Insights: the few clear findings about your own posts, each with the number of posts it rests on and how far to trust it
   var TRUST = { low: ['Low trust', 'bg-amber-400/15 text-amber-300'], medium: ['Moderate trust', 'bg-sky-400/15 text-sky-300'], high: ['High trust', 'bg-emerald-400/15 text-emerald-300'] };
@@ -807,7 +811,7 @@
   function route() { var h = location.hash.slice(1); S.tab = TABS.some(function (t) { return t[0] === h; }) ? h : 'overview'; if (S.d) { renderChips(); renderTabs(); renderTab(); } }
 
   async function load(soft) {
-    var qs = '?days=' + S.days + '&sort=' + S.sort + '&page=' + S.page + (S.sel ? '&channels=' + encodeURIComponent(S.sel.join(',')) : '') + (S.q ? '&q=' + encodeURIComponent(S.q) : '');
+    var qs = '?days=' + S.days + '&sort=' + S.sort + '&page=' + S.page + WSQ + (S.sel ? '&channels=' + encodeURIComponent(S.sel.join(',')) : '') + (S.q ? '&q=' + encodeURIComponent(S.q) : '');
     $('busy').classList.add('opacity-60');
     try {
       var r = await fetch('/api/analytics/overview' + qs, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -823,6 +827,7 @@
   window.addEventListener('hashchange', route);
   S.days = store('days') || 30; S.sel = store('sel'); S.sort = store('sort') || 'new';
   if (!Array.isArray(S.sel)) S.sel = null;
+  if (FROM_WS) { var back = $('backWs'); if (back) { back.href = Vane.productUrl('workspace'); back.hidden = false; } }
   route();
   $('gatePlans').appendChild(plansTable(false));
   function showGate() { $('gate').classList.remove('hidden'); $('gate').classList.add('flex'); }

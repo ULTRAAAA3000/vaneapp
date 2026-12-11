@@ -1836,3 +1836,9 @@ CREATE TABLE IF NOT EXISTS workspace_tasks (
   updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_tasks_ws ON workspace_tasks(workspace_id, status);
+
+-- Cowork workspace: settings (migrations/0033-workspace-settings.sql)
+CREATE TABLE IF NOT EXISTS workspace_settings (
+  workspace_id      TEXT    PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  analytics_viewers INTEGER NOT NULL DEFAULT 0     -- 1 = members with the Viewer role may also open Analytics (read-only)
+);

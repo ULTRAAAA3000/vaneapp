@@ -5,6 +5,7 @@
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
+import { mayOpenAnalytics } from '../lib/workspaceanalytics';
 import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { canOwn, hasCoworkPlan, isFrozen } from '../lib/coworkaccess';
@@ -22,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const owner = w.role === 'owner';
   const sub = owner ? await loadSubscription(env, auth.userId) : null;
   const plan = owner ? { active: await hasCoworkPlan(env, auth.userId), endsAt: sub?.currentPeriodEnd ?? null } : null;
-  return json({ ok: true, workspace: { id, name }, frozen: await isFrozen(env, w.workspace.ownerId), plan, role: w.role, meId: auth.userId, seats: { used: members.length + invites.length, limit: seatLimit(extraSeats) }, members, invites });
+  return json({ ok: true, workspace: { id, name }, frozen: await isFrozen(env, w.workspace.ownerId), plan, role: w.role, meId: auth.userId, analytics: await mayOpenAnalytics(env, w.workspace.id, w.role), seats: { used: members.length + invites.length, limit: seatLimit(extraSeats) }, members, invites });
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {

@@ -85,7 +85,7 @@
     side.innerHTML = '<div class="ws-brand"><b>vane</b><span>Workspace</span></div>' +
       '<div class="ws-wsname"><p>' + esc(S.ws.name) + '</p><p class="mt-0.5 text-xs text-white/45">' + esc(WS.roleName(S.role)) + (S.frozen ? ' · paused' : '') + '</p></div>' +
       '<nav class="ws-nav">' + items.map(link).join('') + '<div class="ws-sep"></div>' +
-      '<a class="ws-link" href="' + WS.productUrl('analytics') + '" data-ext="analytics">' + WS.icon('analytics') + '<span>Analytics</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' +
+      (S.analytics ? '<a class="ws-link" href="' + WS.productUrl('analytics') + '?from=workspace' + (S.role === 'owner' ? '' : '&team=1') + '#overview" data-ext="analytics">' + WS.icon('analytics') + '<span>Analytics</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' : '') +
       '<a class="ws-link" href="' + WS.productUrl('post') + '">' + WS.icon('posts') + '<span>Vane Post</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a></nav>' +
       '<div class="ws-me">' + WS.avatar(S.me || '') + '<span class="min-w-0 truncate">' + esc(S.me || '') + '</span></div>';
   }
@@ -101,7 +101,7 @@
       if (!w.ok) return w;
       var d = w.data, S = WS.S;
       if (!d.workspace) { S.ready = false; return w; }
-      S.ws = d.workspace; S.role = d.role; S.meId = d.meId; S.frozen = d.frozen; S.plan = d.plan; S.members = d.members; S.invites = d.invites || []; S.seats = d.seats;
+      S.ws = d.workspace; S.role = d.role; S.meId = d.meId; S.frozen = d.frozen; S.analytics = d.analytics !== false; S.plan = d.plan; S.members = d.members; S.invites = d.invites || []; S.seats = d.seats;
       var me = d.members.filter(function (m) { return m.userId === d.meId; })[0]; S.me = me ? me.email : '';
       if (it.ok) { S.items = it.data.items; S.channels = it.data.channels; S.log = it.data.log; }
       S.ready = true;
