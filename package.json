@@ -52,6 +52,7 @@
     "db:migrate:workspace-experiments": "wrangler d1 execute vane-db --remote --file=./migrations/0035-workspace-experiments.sql",
     "db:migrate:workspace-notion": "wrangler d1 execute vane-db --remote --file=./migrations/0039-workspace-notion.sql",
     "db:migrate:lab": "wrangler d1 execute vane-db --remote --file=./migrations/0041-pro-lab.sql",
+    "db:migrate:creator": "wrangler d1 execute vane-db --remote --file=./migrations/0042-creator.sql",
     "db:migrate:workspace-roles": "wrangler d1 execute vane-db --remote --file=./migrations/0040-workspace-roles.sql",
     "db:migrate:workspace-brand": "wrangler d1 execute vane-db --remote --file=./migrations/0036-workspace-brand.sql",
     "db:migrate:workspace-presence": "wrangler d1 execute vane-db --remote --file=./migrations/0037-workspace-presence.sql",

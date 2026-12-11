@@ -39,7 +39,7 @@ const cw = modules.MODULES.find((m) => m.id === 'cowork');
 check('cowork is a preview module', !!cw && cw.preview === true);
 check('/api/cowork belongs to it', modules.moduleOfPath('/api/cowork/members') === 'cowork');
 check('the client endpoint is not behind the module switch', modules.moduleOfPath('/api/cowork/client') === null && modules.moduleOfPath('/api/cowork/links') === 'cowork');
-check('no other module is a preview', modules.MODULES.filter((m) => m.preview).length === 1);
+check('the only previews are Cowork and Creator', modules.MODULES.filter((m) => m.preview).map((m) => m.id).sort().join() === 'cowork,creator');
 
 console.log('\nThe switch');
 {

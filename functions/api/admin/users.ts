@@ -6,6 +6,7 @@
  *                                                   days empty = no end date (the Beta plan: the length set in /admin → Beta), addon = Pro + API add-on; never counted as revenue
  *        ai_credits { userId, credits, note? }        add (or, negative, take away) AI credits for one account; they are spent after the plan's own credits
  *        balance { userId, amountUsd, note? }       put money on the prepaid balance by hand (a gift, a refund paid outside the card), or take it away (negative); never below 0
+ *        creator { userId, enabled, days?, note? }   switch Creator (media kit, deals, weekly coach, on top of Pro) on or off for one account
  *        lab { userId, enabled, days?, note? }       switch Pro Lab (the solo workspace, on top of Pro) on or off for one account
  *        ai_pass { userId, enabled, days?, note? }   switch the AI Pass (monthly AI credits, any plan) on or off for one account
  *        access  { userId, product: 'studio'|'analytics', enabled, days?, note? }   switch Vane Studio or Vane Analytics Pro on or off alone, next to any plan
@@ -34,6 +35,7 @@ import { activeApiExtra, loadApiExtraRow, MAX_API_EXTRA, NEEDS_API_EXTRA_MIGRATI
 import { loadSubscription, usageSummary } from '../lib/usage';
 import { loadAiPass } from '../lib/aipass';
 import { loadLabPass } from '../lib/labpass';
+import { loadCreatorPass } from '../lib/creatorpass';
 import { getInterests, resetInterests, topicLabel } from '../lib/interests';
 import { libraryUsage, userStorageMb } from '../lib/library';
 import { adjustBalance, centsToMicro, getBalanceMicro } from '../lib/balance';
@@ -119,6 +121,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       plan: { id: sub.plan, name: spec.label, apiAddon: sub.apiAddon, overageEnabled: sub.overageEnabled, status: sub.status, lapsed: sub.lapsed, endsAt: sub.currentPeriodEnd, provider: (d[0].results[0] as { provider?: string } | undefined)?.provider ?? null },
       aiPass: await loadAiPass(env, id, now),
       lab: await loadLabPass(env, id, now),
+      creator: await loadCreatorPass(env, id, now),
       apiExtra: await apiExtraView(env, id, sub, now),
       earlyBird: { ...(await earlyBirdOf(env, id)), percent: (await getSettings(env)).beta_discount_percent },
       storage: { ...(await libraryUsage(env, id)), ownMb: await userStorageMb(env, id), planMb: typeof spec.storageMb === 'number' ? spec.storageMb : null },
@@ -306,6 +309,33 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       throw err;
     }
     await audit(env, request, b.enabled ? 'user.lab_on' : 'user.lab_off', user.email, { days, note: typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null });
+    return json({ ok: true });
+  }
+
+  if (b.action === 'creator') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    if (typeof b.enabled !== 'boolean') return fail(400, 'enabled must be true or false.');
+    const days = b.days === undefined || b.days === null || b.days === '' ? null : Number(b.days);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return fail(400, 'days must be 1-3650, or empty for no end date.');
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    try {
+      if (b.enabled) {
+        await env.DB
+          .prepare(
+            `INSERT INTO creator_pass (user_id, status, current_period_end, provider, created_at, updated_at) VALUES (?1, 'active', ?2, 'manual', ?3, ?3)
+             ON CONFLICT(user_id) DO UPDATE SET status = 'active', current_period_end = ?2, provider = 'manual', updated_at = ?3`,
+          )
+          .bind(b.userId, days === null ? null : now + days * 86400, now)
+          .run();
+      } else {
+        await env.DB.prepare(`UPDATE creator_pass SET status = 'canceled', updated_at = ?2 WHERE user_id = ?1`).bind(b.userId, now).run();
+      }
+    } catch (err) {
+      if (/no such table/i.test(err instanceof Error ? err.message : '')) return fail(409, 'The database does not have the Creator table yet. Run npm run db:migrate:creator, then try once more.');
+      throw err;
+    }
+    await audit(env, request, b.enabled ? 'user.creator_on' : 'user.creator_off', user.email, { days, note: typeof b.note === 'string' ? b.note.trim().slice(0, 200) : null });
     return json({ ok: true });
   }
 

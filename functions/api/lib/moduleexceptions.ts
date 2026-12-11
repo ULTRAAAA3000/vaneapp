@@ -17,6 +17,7 @@ import { EMAIL_RE } from './http';
 import { disabledModules } from './modules';
 import { isMissingTable } from './socials';
 import { hasLabPass } from './labpass';
+import { hasCreatorPass } from './creatorpass';
 import { loadSubscription } from './usage';
 
 export interface ModuleException { userId: string; email: string; name: string | null; addedAt: number }
@@ -108,7 +109,9 @@ async function inCowork(env: Env, userId: string): Promise<boolean> {
 export async function modulesOffFor(env: Env, userId: string | null, off: string[]): Promise<string[]> {
   if (off.length === 0 || userId === null) return off;
   if (await isModuleExempt(env, userId)) return [];
-  return off.includes('cowork') && (await inCowork(env, userId)) ? off.filter((m) => m !== 'cowork') : off;
+  let out = off.includes('cowork') && (await inCowork(env, userId)) ? off.filter((m) => m !== 'cowork') : off;
+  if (out.includes('creator') && (await hasCreatorPass(env, userId))) out = out.filter((m) => m !== 'creator');   // a Creator pass opens its own module
+  return out;
 }
 
 /** Is the person behind this request on the list? Never throws. */

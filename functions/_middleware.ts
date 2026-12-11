@@ -26,6 +26,7 @@ import { clientOf } from './api/lib/guard';
 import { adminHidden, isAdminPath } from './api/lib/admin';
 import { shieldAfter, shieldBefore, withApiHeaders } from './api/lib/shield';
 import { profilePage } from './api/lib/publicprofile';
+import { creatorPage } from './api/lib/creatorpages';
 
 const VIDEO_API = ['/api/video/', '/api/v1/video/'];
 
@@ -118,6 +119,8 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
   } else {
     if (path.length > 1 && path.charCodeAt(1) === 64 && !(await moduleOffFor(env, request, 'profile'))) return profilePage(env, path.slice(2), url.search);   // charCodeAt(1) === 64: '@'
+    const pub = /^\/(kit|deal)\/([A-Za-z0-9-]{3,64})\/?$/.exec(path);   // Creator's public pages (lib/creatorpages.ts): the media kit and the brand's status page
+    if (pub) return creatorPage(env, request, pub[1] as 'kit' | 'deal', pub[2]);
     if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
@@ -133,7 +136,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
  * reason goes to the log (Cloudflare → Pages → Functions → Real-time logs). Pages (non-API) keep their normal behaviour.
  */
 /** Pages of the workspace, the analytics, the client approval and the client report run no inline script, so the browser is told to run none: a missed escape can then never become a stolen session. */
-const STRICT_PATHS = ['/workspace', '/approve', '/client-report', '/analytics', '/messages'];
+const STRICT_PATHS = ['/creator', '/workspace', '/approve', '/client-report', '/analytics', '/messages'];
 function strictPages(res: Response, site: string, path: string): Response {
   const page = ((site === 'workspace' || site === 'analytics') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
   if (!page || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;

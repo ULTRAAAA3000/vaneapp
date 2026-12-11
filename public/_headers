@@ -16,6 +16,11 @@
 /app
   Cache-Control: no-store
 
+/creator
+  Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
 /workspace
   Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
   Cache-Control: no-store
