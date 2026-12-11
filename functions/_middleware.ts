@@ -39,6 +39,11 @@ const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/', '/api/c
 /** What workspace. may call: sign-in, the whole Cowork API, the media files of posts and the plan state. */
 const WORKSPACE_API = ['/api/auth/', '/api/cowork/', '/api/media/', '/api/billing/plan', '/api/analytics/'];
 
+/** What creator. may call: sign-in, Creator's own API, the drafts and posts its weekly coach makes, link clicks and uploads. */
+const CREATOR_API = ['/api/auth/', '/api/creator', '/api/drafts', '/api/posts', '/api/links', '/api/media/', '/api/billing/plan', '/api/modules'];
+/** What inbox. may call: sign-in and the Inbox API. */
+const INBOX_API = ['/api/auth/', '/api/inbox', '/api/modules'];
+
 const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/blocks', '/api/tags', '/api/activity/new'];
 
 /** The page of one hashtag: /tag/<tag>. What counts as a tag is decided by the page and the API (a wrong one shows "not a hashtag"). */
@@ -67,6 +72,8 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (site === 'analytics' && !startsWithAny(path, ANALYTICS_API)) return fail(404, 'Not found');
     if (site === 'workspace' && !startsWithAny(path, WORKSPACE_API)) return fail(404, 'Not found');
     if (site === 'feed' && !startsWithAny(path, FEED_API)) return fail(404, 'Not found');
+    if (site === 'creator' && !startsWithAny(path, CREATOR_API)) return fail(404, 'Not found');
+    if (site === 'inbox' && !startsWithAny(path, INBOX_API)) return fail(404, 'Not found');
     return next();
   }
 
@@ -74,7 +81,20 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
   if (!page) return next();
   // A profile page lives on the main site only. Opened on a product host (a relative link from the dashboard, a pasted address) it would
   // fall through to the landing page, so it goes to the main site instead; the module switch and the 404s are decided there.
-  if (site !== 'apex' && path === '/creator') return Response.redirect(`https://${ROOT_DOMAIN}/creator${url.search}`, 302);   // Creator lives on the main site only
+  // Creator and Inbox live on their own hosts: /creator and /inbox anywhere else go there (their own host serves them at /)
+  if (site !== 'creator' && path === '/creator') return Response.redirect(keepQuery(productUrl('creator')), 308);
+  if (site !== 'inbox' && path === '/inbox') return Response.redirect(keepQuery(productUrl('inbox')), 308);
+  if (site === 'creator' || site === 'inbox') {
+    if (path === '/') return rewrite(`/${site}`);
+    if (path === `/${site}`) return Response.redirect(keepQuery(here('/')), 308);
+    if (/^\/(kit|deal)\//.test(path)) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 308);   // the public media kit and deal pages stay on the main site
+    if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
+    if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
+    if (path === '/analytics') return Response.redirect(productUrl('analytics'), 308);
+    if (path === '/workspace') return Response.redirect(productUrl('workspace'), 308);
+    if (path === '/feed') return Response.redirect(productUrl('feed'), 308);
+    return next();
+  }
   if (site !== 'apex' && path.length > 1 && path.charCodeAt(1) === 64) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 302);   // charCodeAt(1) === 64: '@'
   if (site !== 'feed' && (TAG_PAGE.test(path) || AUTHOR_PAGE.test(path))) return Response.redirect(productUrl('feed', path), 308);
   if (site === 'post') {
@@ -138,9 +158,9 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
  * reason goes to the log (Cloudflare → Pages → Functions → Real-time logs). Pages (non-API) keep their normal behaviour.
  */
 /** Pages of the workspace, the analytics, the client approval and the client report run no inline script, so the browser is told to run none: a missed escape can then never become a stolen session. */
-const STRICT_PATHS = ['/creator', '/workspace', '/approve', '/client-report', '/analytics', '/messages'];
+const STRICT_PATHS = ['/creator', '/inbox', '/workspace', '/approve', '/client-report', '/analytics', '/messages'];
 function strictPages(res: Response, site: string, path: string): Response {
-  const page = ((site === 'workspace' || site === 'analytics') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
+  const page = ((site === 'workspace' || site === 'analytics' || site === 'creator' || site === 'inbox') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
   if (!page || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
   const out = new Response(res.body, res);
   out.headers.append('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");

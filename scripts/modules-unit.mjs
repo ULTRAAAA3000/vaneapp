@@ -29,7 +29,7 @@ const check = (name, cond, extra = '') => { if (cond) { passed++; console.log(` 
 function make() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync('schema.sql', 'utf8'));
-  db.exec(`INSERT INTO settings (key, value) VALUES ('modules_on', '"cowork,creator,agents"')`);   // the Cowork and Creator previews are closed by default; these tests are about the ordinary switches (scripts/cowork-preview-unit.mjs covers it)
+  db.exec(`INSERT INTO settings (key, value) VALUES ('modules_on', '"cowork,creator,agents,inbox"')`);   // the Cowork and Creator previews are closed by default; these tests are about the ordinary switches (scripts/cowork-preview-unit.mjs covers it)
   const mk = (sql) => ({
     args: [],
     bind(...a) { const c = mk(sql); c.args = a; return c; },

@@ -28,8 +28,8 @@
   var svg = function (n) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[n] + '"/></svg>'; };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var home = function () { return (window.Vane && Vane.siteHome) ? Vane.siteHome() : '/'; };
-  var url = function (p) { return p === 'creator' ? home().replace(/\/$/, '') + '/creator' : (window.Vane && Vane.productUrl ? Vane.productUrl(p) : '/'); };
-  var PRODUCTS = [['post', 'Vane Post'], ['workspace', 'Workspace'], ['creator', 'Creator'], ['analytics', 'Analytics'], ['studio', 'Studio'], ['feed', 'Feed']];
+  var url = function (p) { return window.Vane && Vane.productUrl ? Vane.productUrl(p) : '/' + p; };
+  var PRODUCTS = [['post', 'Vane Post'], ['inbox', 'Inbox'], ['workspace', 'Workspace'], ['creator', 'Creator'], ['analytics', 'Analytics'], ['studio', 'Studio'], ['feed', 'Feed']];
   var product = '';
 
   function mount(p, opts) {
@@ -68,7 +68,7 @@
 
   // The dashboard's sections as a sidebar, like Workspace's: the horizontal tabs stay the source (modules switch them on and off,
   // library.js marks the open one); this list mirrors them and clicks through to them. Phones keep the tab row.
-  var GROUPS = [['Write', ['create', 'drafts', 'snippets', 'library', 'ai']], ['Engage', ['inbox']], ['Connect', ['claude', 'wordpress', 'automation', 'notion', 'obsidian', 'feeds', 'shortcuts']], ['Assistant', ['agents']]];
+  var GROUPS = [['Write', ['create', 'drafts', 'snippets', 'library', 'ai']], ['Connect', ['claude', 'wordpress', 'automation', 'notion', 'obsidian', 'feeds', 'shortcuts']], ['Assistant', ['agents']]];
   function side(tabs) {
     if (!tabs) return;
     var aside = document.createElement('aside');

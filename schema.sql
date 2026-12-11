@@ -2084,7 +2084,7 @@ CREATE INDEX IF NOT EXISTS idx_reply_watch_checked ON reply_watch(checked_at);
 CREATE TABLE IF NOT EXISTS inbox_items (
   id          TEXT    PRIMARY KEY,
   user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel_id  TEXT    REFERENCES channels(id) ON DELETE CASCADE,   -- NULL: a watched account (read-only)
+  channel_id  TEXT,                              -- the channel it came to (no foreign key: the channels table is rebuilt by some migrations); NULL: a watched account (read-only)
   network     TEXT    NOT NULL,
   ext_key     TEXT    NOT NULL,                  -- the item on its network, e.g. at://… or the Mastodon status uri
   kind        TEXT    NOT NULL DEFAULT 'reply',  -- reply | mention | quote
@@ -2105,7 +2105,7 @@ CREATE TABLE IF NOT EXISTS inbox_items (
 CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_items(user_id, status, created_at DESC);
 CREATE TABLE IF NOT EXISTS inbox_sync (
   user_id     TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel_id  TEXT    NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  channel_id  TEXT    NOT NULL,
   session_enc TEXT    NOT NULL DEFAULT '',       -- Bluesky access token, encrypted, reused until it expires
   session_exp INTEGER NOT NULL DEFAULT 0,
   primed      INTEGER NOT NULL DEFAULT 0,        -- 0: the first sync fills the list without pinging the Telegram bot

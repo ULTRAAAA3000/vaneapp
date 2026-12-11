@@ -17,7 +17,7 @@
   var hoWs = document.getElementById('hoWs'), hoCr = document.getElementById('hoCr');
   if (hoWs) hoWs.setAttribute('href', WS);
   if (hoCr) {
-    hoCr.setAttribute('href', host ? 'https://vaneapp.dev/creator' : '/creator');
+    hoCr.setAttribute('href', Vane.productUrl('creator'));
     Vane.api('GET', '/api/creator', undefined, { noRedirect: true }).then(function (r) { if (r.ok) hoCr.hidden = false; });
   }
   Vane.api('GET', '/api/cowork/workspace', undefined, { noRedirect: true }).then(function (r) {

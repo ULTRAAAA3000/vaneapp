@@ -22,7 +22,7 @@
   function load() {
     return Vane.api('GET', '/api/inbox?status=' + S.status).then(function (r) {
       S.loaded = true;
-      if (!r.ok) { box.innerHTML = '<div class="glass-d rounded-3xl p-6 text-sm text-white/60">' + esc(r.error || 'Inbox is not available right now.') + '</div>'; return; }
+      if (!r.ok) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; } box.innerHTML = '<div class="ws-card text-sm text-white/60">' + esc(r.status === 503 ? 'Inbox is not open for this account yet.' : (r.error || 'Inbox is not available right now.')) + '</div>'; return; }
       S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels;
       if (!cur()) S.sel = shown()[0] ? shown()[0].id : null;
       paint();
@@ -31,7 +31,7 @@
 
   function listHtml() {
     var list = shown();
-    if (!S.channels.length) return '<div class="ibx-empty"><b>Connect Bluesky or Mastodon</b><p>Inbox reads the replies and mentions of your connected Bluesky and Mastodon channels. Connect one in Create → Channels.</p><a class="btn btn-white btn-sm" href="#create">Connect a channel</a></div>';
+    if (!S.channels.length) return '<div class="ibx-empty"><b>Connect Bluesky or Mastodon</b><p>Inbox reads the replies and mentions of your connected Bluesky and Mastodon channels. Connect one in Vane Post.</p><a class="btn btn-white btn-sm" href="' + (Vane.productUrl ? Vane.productUrl('post') : '/app') + '">Open Vane Post</a></div>';
     if (!list.length) return '<div class="ibx-empty"><b>' + (S.status === 'open' ? 'All caught up' : 'Nothing here') + '</b><p>' + (S.status === 'open' ? 'New replies and mentions show up here within about 10 minutes.' : 'Items you mark done are kept here.') + '</p></div>';
     return list.map(function (it) {
       return '<button type="button" class="ibx-row' + (it.id === S.sel ? ' on' : '') + (it.status === 'done' ? ' done' : '') + '" data-id="' + esc(it.id) + '">' + ava(it, 34) +
@@ -62,7 +62,28 @@
     return (t ? 'Checked ' + ago(t) + ' ago' : 'Not checked yet') + (errs.length ? ' · <span class="text-amber-300">' + esc(errs[0].name + ': ' + errs[0].error) + '</span>' : '');
   }
 
+  // the page of its own (vaneapp.dev/inbox): rail, top bar and a sidebar with the views, the networks and the channels
+  var PAGE = document.body.classList.contains('ibx-page');
+  function side() {
+    var el = document.getElementById('wsSide');
+    if (!PAGE || !el) return;
+    var n = function (net) { return S.items.filter(function (i) { return net === 'other' ? !LIMIT[i.network] : i.network === net; }).length; };
+    var link = function (attr, val, on, icon, label, count) { return '<button type="button" class="ws-link" ' + attr + '="' + val + '"' + (on ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span>' + (count ? '<span class="ws-badge">' + count + '</span>' : '') + '</button>'; };
+    var dot = function (c) { return '<span class="ibx-sdot" style="background:' + c + '"></span>'; };
+    el.innerHTML = '<div class="ws-brand"><b>vane</b><span>Inbox</span></div>' +
+      '<div class="ws-wsname" data-initial="I"><p>Inbox</p><p class="mt-0.5 text-xs text-white/45">' + (S.counts.open ? S.counts.open + ' open' : 'All caught up') + '</p></div>' +
+      '<nav class="ws-nav"><p class="ws-group">Views</p>' +
+      link('data-st', 'open', S.status === 'open', dot('var(--v-acc)'), 'Open', S.counts.open) + link('data-st', 'done', S.status === 'done', dot('var(--t-green)'), 'Done', 0) + link('data-st', 'all', S.status === 'all', dot('var(--t-gray)'), 'All', 0) +
+      '<p class="ws-group">Networks</p>' + link('data-net', 'all', S.net === 'all', dot('#8b8d98'), 'All networks', 0) +
+      link('data-net', 'bluesky', S.net === 'bluesky', badge('bluesky'), 'Bluesky', n('bluesky')) + link('data-net', 'mastodon', S.net === 'mastodon', badge('mastodon'), 'Mastodon', n('mastodon')) + link('data-net', 'other', S.net === 'other', dot('#ff6600'), 'Watched (HN, dev.to, GitHub)', n('other')) +
+      '<p class="ws-group">Channels</p>' + (S.channels.length ? S.channels.map(function (c) { return '<div class="ibx-ch">' + badge(c.type) + '<span class="min-w-0 flex-1 truncate">' + esc(c.name) + '</span>' + (c.error ? '<i title="' + esc(c.error) + '" class="ibx-cherr">!</i>' : '<i class="ibx-chok"></i>') + '</div>'; }).join('') : '<p class="ibx-chnone">No Bluesky or Mastodon channel yet.</p>') +
+      '<a class="ws-link" href="' + (window.Vane && Vane.productUrl ? Vane.productUrl('post') : '/app') + '">' + dot('#8b8d98') + '<span>Connect a channel</span></a>' +
+      '</nav><div class="ws-me"><span class="min-w-0 truncate">Keys: j / k · e done · r reply</span></div>';
+    if (window.VaneShell) VaneShell.bar(['Inbox', S.status === 'open' ? 'Open' : S.status === 'done' ? 'Done' : 'All'], '');
+  }
+
   function paint() {
+    side();
     var nets = ['all', 'bluesky', 'mastodon', 'other'];
     box.innerHTML = '<div class="ibx">' +
       '<div class="ibx-head"><div><h2 class="ibx-h">Inbox' + (S.counts.open ? ' <span class="ibx-count">' + S.counts.open + '</span>' : '') + '</h2><p class="ibx-sub">Replies, mentions and quotes from your channels. Answer here; it goes out from the channel it came to. <span id="ibSync">' + syncLine() + '</span></p></div>' +
@@ -110,7 +131,7 @@
     });
   }
 
-  box.addEventListener('click', function (e) {
+  function onClick(e) {
     var t = e.target.closest ? e.target.closest('[data-id],[data-st],[data-net],[data-done],#ibRefresh') : null;
     if (!t) return;
     if (t.hasAttribute('data-id')) { S.sel = t.getAttribute('data-id'); return paint(); }
@@ -121,9 +142,12 @@
       S.busy = true; paint();
       Vane.api('POST', '/api/inbox', { action: 'sync' }).then(function (r) { S.busy = false; if (!r.ok) Vane.toast('err', r.error || 'Could not check now.'); else if (r.data.fresh) Vane.toast('ok', r.data.fresh + ' new'); load(); });
     }
-  });
+  }
+  box.addEventListener('click', onClick);
+  var sideEl = document.getElementById('wsSide');
+  if (PAGE && sideEl) sideEl.addEventListener('click', function (e) { onClick(e); document.body.classList.remove('ibx-menu'); sideEl.classList.remove('open'); });
   document.addEventListener('keydown', function (e) {
-    if (box.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (box.hidden || box.offsetParent === null && !PAGE || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.metaKey || e.altKey) return;
     var l = shown(), i = l.findIndex(function (x) { return x.id === S.sel; });
     if (e.key === 'j' && l[i + 1]) { S.sel = l[i + 1].id; paint(); }
     else if (e.key === 'k' && i > 0) { S.sel = l[i - 1].id; paint(); }
@@ -132,6 +156,14 @@
   });
 
   function open() { if (!S.loaded) box.innerHTML = '<div class="glass-d rounded-3xl p-6 text-sm text-white/50">Loading your Inbox…</div>'; load(); }
-  document.addEventListener('vane:inbox', open);
-  if (location.hash === '#inbox') open();
+  if (PAGE) {
+    if (window.VaneShell) { VaneShell.mount('inbox'); VaneShell.bar(['Inbox', 'Open'], ''); }
+    var menu = document.getElementById('wsMenu'), scrim = document.getElementById('wsScrim');
+    if (menu) menu.addEventListener('click', function () { var o = sideEl.classList.toggle('open'); scrim.classList.toggle('open', o); menu.setAttribute('aria-expanded', String(o)); });
+    if (scrim) scrim.addEventListener('click', function () { sideEl.classList.remove('open'); scrim.classList.remove('open'); });
+    open();
+  } else {
+    document.addEventListener('vane:inbox', open);
+    if (location.hash === '#inbox') open();
+  }
 })();
