@@ -89,6 +89,14 @@
       drawPost(r.data.item, r.data.comments, r.data.log);
     });
   }
+  // brand rules warn, never block: the issues of a text, shown under it
+  function brandHtml(issues) {
+    return issues.length ? '<div class="ws-brand-warn" role="status"><b>Brand check</b>' + issues.map(function (i) { return '<span>' + (i.type === 'banned' ? 'Avoid “' + esc(i.word) + '”' : 'Add ' + esc(i.tag)) + '</span>'; }).join('') + '</div>' : '';
+  }
+  function checkBrand(text, box) {
+    if (!box || !text.trim()) { if (box) box.innerHTML = ''; return; }
+    WS.api('POST', '/api/cowork/brand', { text: text }).then(function (r) { if (r.ok && box.isConnected) box.innerHTML = brandHtml(r.data.issues); });
+  }
   function drawPost(it, comments, log, mode) {
     var S = WS.S, owner = S.role === 'owner', st = it.status, touch = mayTouch(it) && !S.frozen, b = [];
     if (touch && (st === 'draft' || st === 'returned')) { b.push(['edit', 'Edit', 'ghost']); b.push(['submit', 'Send to review', 'white']); }
@@ -101,7 +109,7 @@
       '<div class="ws-flow" aria-hidden="true">' + FLOW.map(function (f, k) { return '<i class="' + (k <= at ? 'on' : '') + '"></i>'; }).join('') + '</div>';
     if (mode === 'edit') { html += form(it); }
     else {
-      html += '<p class="whitespace-pre-wrap text-[.95rem] leading-relaxed">' + esc(it.content) + '</p>' +
+      html += '<p class="whitespace-pre-wrap text-[.95rem] leading-relaxed">' + esc(it.content) + '</p><div id="pBrand"></div>' +
         (it.mediaUrl ? (/\.(jpe?g|png|webp|gif)$/i.test(it.mediaUrl) ? '<img class="mt-3 max-h-56 rounded-2xl border border-white/10" src="' + esc(it.mediaUrl) + '" alt="Attached picture" />' : '<p class="mt-3 text-sm"><a class="underline" href="' + esc(it.mediaUrl) + '" target="_blank" rel="noopener noreferrer">Attached file</a></p>') : '<p class="mt-3 text-xs text-white/35">No file attached.</p>') +
         '<dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm"><dt class="text-white/45">Author</dt><dd class="flex items-center gap-2">' + WS.avatar(it.authorEmail, 20) + esc(it.authorEmail) + '</dd><dt class="text-white/45">Channels</dt><dd>' + esc(names(it.channelIds)) + '</dd><dt class="text-white/45">Wanted time</dt><dd>' + esc(WS.when(it.scheduledAt)) + '</dd></dl>' +
         '<div class="mt-4 flex flex-wrap gap-2">' + b.map(function (x) { return '<button type="button" class="btn btn-' + x[2] + ' btn-sm" data-do="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="pLink"></div>' +
@@ -111,6 +119,7 @@
         '<h3 class="ws-h2 mt-6">History</h3><ul class="ws-feed">' + (log.length ? log.slice(0, 8).map(function (l) { return '<li>' + WS.avatar(l.email || 'client', 20) + '<span class="min-w-0 flex-1">' + esc(l.email ? l.email.split('@')[0] : 'The client') + ' ' + esc(WS.logText(l)) + '</span><span class="text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') : '<li>No history yet.</li>') + '</ul>';
     }
     var pane = WS.drawer(html, function () { openId = null; if (location.hash.split('/')[1] && /^#\/posts\/./.test(location.hash)) history.replaceState(null, '', '#/posts'); });
+    if (mode !== 'edit') checkBrand(it.content, pane.querySelector('#pBrand'));
     pane.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-do],[data-cancel]') : null;
       if (!t) return;
@@ -142,7 +151,8 @@
   }
   function bindForm(pane, it) {
     var ta = $('itText'), cnt = $('itCount'), upd = function () { cnt.textContent = ta.value.length + ' / 5000'; };
-    ta.addEventListener('input', upd); upd();
+    var bx = document.createElement('div'); ta.parentNode.parentNode.insertBefore(bx, ta.parentNode.nextSibling); var bt = null;
+    ta.addEventListener('input', function () { upd(); clearTimeout(bt); bt = setTimeout(function () { checkBrand(ta.value, bx); }, 450); }); upd(); checkBrand(ta.value, bx);
     var sel = $('itMedia'), cur = sel.getAttribute('data-current');
     var put = function (list) { if (cur && !list.some(function (a) { return a.url === cur; })) list = [{ url: cur, name: 'Attached file', kind: '' }].concat(list); sel.innerHTML = '<option value="">No file</option>' + list.map(function (a) { return '<option value="' + esc(a.url) + '"' + (a.url === cur ? ' selected' : '') + '>' + esc(a.name) + (a.kind ? ' (' + a.kind + ')' : '') + '</option>'; }).join(''); };
     if (P.media) put(P.media); else WS.api('GET', '/api/cowork/media').then(function (r) { P.media = r.ok ? r.data.assets : []; if (r.ok && r.data.restricted) P.restricted = true; put(P.media); });

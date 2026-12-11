@@ -193,3 +193,8 @@ Insight {
 ## Как поймём, что работает
 
 Доля Pro-пользователей, открывших Insights за неделю; доля инсайтов, по которым нажали действие; доля предложенных планов недели, которые подтвердили; конверсия Free → Pro из карточки «что дальше».
+
+## Update 2026-12-11
+- Brand rules (Library → Brand rules): tone, banned words and required hashtags per workspace. Owner edits; the post editor warns only and never blocks. Table `workspace_brand` (migration 0036, `npm run db:migrate:workspace-brand`).
+- Author-deletion handover: when a member deletes their account, their posts and approval links pass to the workspace owner (`handOverWorkspaceWork`).
+- Interface polish: grouped sidebar, section icon tiles, button/focus/input/card refinements.

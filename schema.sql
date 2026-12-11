@@ -1874,3 +1874,12 @@ CREATE TABLE IF NOT EXISTS workspace_experiment_items (
   variant        TEXT NOT NULL CHECK (variant IN ('a', 'b'))
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_experiment_items_exp ON workspace_experiment_items(experiment_id);
+
+-- Cowork workspace: brand rules (migrations/0036-workspace-brand.sql)
+CREATE TABLE IF NOT EXISTS workspace_brand (
+  workspace_id   TEXT    PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  tone           TEXT    NOT NULL DEFAULT '',
+  banned         TEXT    NOT NULL DEFAULT '[]',     -- JSON array of words or short phrases
+  required_tags  TEXT    NOT NULL DEFAULT '[]',     -- JSON array of hashtags (with the #)
+  updated_at     INTEGER NOT NULL DEFAULT (unixepoch())
+);

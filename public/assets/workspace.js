@@ -72,6 +72,10 @@
     view.id = 'view'; view.className = 'ws-view'; old.parentNode.replaceChild(view, old);
     close();
     sec.render(view, parts.slice(1));
+    if (sec.id !== 'home') {   // an icon tile before the title; sections repaint their header, so it is put back whenever it goes missing
+      var tile = function () { var h1 = view.querySelector('.ws-h1'); if (h1 && !h1.querySelector('.ws-h1ico')) h1.insertAdjacentHTML('afterbegin', '<span class="ws-h1ico">' + WS.icon(sec.icon) + '</span>'); };
+      tile(); try { new MutationObserver(tile).observe(view, { childList: true, subtree: true }); } catch (e) { /* decoration only */ }
+    }
     $('wsSide').classList.remove('open'); $('wsScrim').classList.remove('open'); $('wsMenu').setAttribute('aria-expanded', 'false');
     window.scrollTo(0, 0);
   }
@@ -79,12 +83,13 @@
   var visible = function (s) { return !s.roles || s.roles.indexOf(WS.S.role) !== -1; };
   WS.refresh = function (quiet) { return loadState().then(function () { if (!WS.S.ready) return; drawSide(); if (curSec && curSec.update && quiet) curSec.update($('view'), (location.hash || '').replace(/^#\/?/, '').split('/').slice(1)); }); };
 
+  var GROUP = { posts: 'Create', ideas: 'Create', map: 'Create', tasks: 'Organize', plan: 'Organize', clients: 'Organize', library: 'Organize', insights: 'Grow', experiments: 'Grow', team: 'People' };
   function drawSide() {
-    var S = WS.S, side = $('wsSide'), items = WS.sections.filter(visible);
+    var S = WS.S, side = $('wsSide'), items = WS.sections.filter(visible), lastGroup = '';
     var link = function (s) { return '<button type="button" class="ws-link" data-go="' + s.id + '"' + (current === s.id ? ' aria-current="page"' : '') + '>' + WS.icon(s.icon) + '<span>' + esc(s.label) + '</span>' + (s.badge ? (function () { var n = s.badge(); return n ? '<span class="ws-badge">' + n + '</span>' : ''; })() : '') + '</button>'; };
     side.innerHTML = '<div class="ws-brand"><b>vane</b><span>Workspace</span></div>' +
       '<div class="ws-wsname"><p>' + esc(S.ws.name) + '</p><p class="mt-0.5 text-xs text-white/45">' + esc(WS.roleName(S.role)) + (S.frozen ? ' · paused' : '') + '</p></div>' +
-      '<nav class="ws-nav">' + items.map(link).join('') + '<div class="ws-sep"></div>' +
+      '<nav class="ws-nav">' + items.map(function (s2) { var g = GROUP[s2.id] || '', out = g && g !== lastGroup ? '<p class="ws-group">' + g + '</p>' : ''; lastGroup = g || lastGroup; return out + link(s2); }).join('') + '<div class="ws-sep"></div>' +
       (S.analytics ? '<a class="ws-link" href="' + WS.productUrl('analytics') + '?from=workspace' + (S.role === 'owner' ? '' : '&team=1') + '#overview" data-ext="analytics">' + WS.icon('analytics') + '<span>Analytics</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' : '') +
       '<a class="ws-link" href="' + WS.productUrl('post') + '">' + WS.icon('posts') + '<span>Vane Post</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a></nav>' +
       '<div class="ws-me">' + WS.avatar(S.me || '') + '<span class="min-w-0 truncate">' + esc(S.me || '') + '</span></div>';

@@ -49,6 +49,24 @@ export async function deleteAccount(env: Env, userId: string): Promise<number> {
     for (let i = 0; i < keys.length; i += R2_BATCH) await env.MEDIA.delete(keys.slice(i, i + R2_BATCH));
     files = keys.length;
   }
+  await handOverWorkspaceWork(env, userId);
   await env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(userId).run();
   return files;
+}
+
+/**
+ * A member who leaves by deleting the account does not take the team's work with them. The posts they wrote, the approval links they made
+ * and what clients said through those links pass to the workspace owner; their own team comments go with them. (The owner's own workspace
+ * is deleted with the owner: a workspace belongs to the one who pays for it.) Best effort: a missing table must not block the deletion.
+ */
+export async function handOverWorkspaceWork(env: Env, userId: string): Promise<void> {
+  try {
+    const w = await env.DB.prepare('SELECT w.id, w.owner_id FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ?1').bind(userId).first<{ id: string; owner_id: string }>();
+    if (!w || w.owner_id === userId) return;
+    await env.DB.prepare('UPDATE workspace_items SET author_id = ?2 WHERE workspace_id = ?1 AND author_id = ?3').bind(w.id, w.owner_id, userId).run();
+    await env.DB.prepare('UPDATE approval_links SET created_by = ?2 WHERE workspace_id = ?1 AND created_by = ?3').bind(w.id, w.owner_id, userId).run();
+    await env.DB.prepare('UPDATE workspace_comments SET author_id = ?2 WHERE author_id = ?3 AND client_label IS NOT NULL AND item_id IN (SELECT id FROM workspace_items WHERE workspace_id = ?1)').bind(w.id, w.owner_id, userId).run();
+  } catch (err) {
+    console.error('vane: handing over workspace work failed:', err instanceof Error ? err.message : 'unknown');
+  }
 }

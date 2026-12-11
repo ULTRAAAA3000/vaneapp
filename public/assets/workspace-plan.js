@@ -66,7 +66,7 @@
     });
   }
   WS.register({
-    id: 'plan', label: 'Plan', icon: 'plan', order: 40,
+    id: 'plan', label: 'Plan', icon: 'plan', order: 31,
     render: function (v) { view = v; shell(); wire(); load().then(paint); },
     update: function () { if (view && $('pBody2') && !document.querySelector('.ws-modal,.ws-drawer')) load().then(paint); }
   });

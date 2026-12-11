@@ -53,5 +53,5 @@
       WS.api('DELETE', '/api/cowork/clients?linkId=' + encodeURIComponent(t.getAttribute('data-revoke'))).then(function (r) { if (!r.ok) return WS.toast(r.error || 'Could not revoke.', true); WS.toast('Link revoked.'); load().then(paint); });
     });
   }
-  WS.register({ id: 'clients', label: 'Clients', icon: 'clients', order: 50, roles: ['owner'], render: function (v) { view = v; shell(); wire(); load().then(paint); } });
+  WS.register({ id: 'clients', label: 'Clients', icon: 'clients', order: 32, roles: ['owner'], render: function (v) { view = v; shell(); wire(); load().then(paint); } });
 })();

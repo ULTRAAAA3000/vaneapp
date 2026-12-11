@@ -199,3 +199,45 @@
 .wp-meter { height: 8px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 8px; }
 .wp-meter i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #818cf8, #6ee7b7); transition: width .8s var(--ws-ease); }
 @media (max-width: 700px) { .ws-day button.wp-task { background: rgba(110,231,183,.55); } .ws-day .wp-bar { height: 4px; } }
+
+.ws-brand-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding: 9px 12px; border-radius: 14px; border: 1px solid rgba(252,211,77,.3); background: rgba(252,211,77,.07); font-size: .78rem; color: var(--ws-warn); animation: ws-in .3s var(--ws-ease) both; }
+.ws-brand-warn b { font-weight: 600; margin-right: 4px; }
+.ws-brand-warn span { padding: 2px 9px; border-radius: 99px; background: rgba(252,211,77,.14); color: #fde68a; }
+
+/* ── polish: icons, buttons, inputs, cards */
+.ws-group { margin: 14px 12px 4px; font-size: .64rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.28); }
+.ws-link svg { transition: transform .25s var(--ws-ease), color .2s, filter .25s; }
+.ws-link:hover svg { transform: scale(1.12) rotate(-4deg); }
+.ws-link[aria-current="page"] svg { color: #c7d2fe; filter: drop-shadow(0 0 8px rgba(129,140,248,.7)); }
+.ws-h1 { display: flex; align-items: center; gap: 12px; }
+.ws-h1ico { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(145deg, rgba(129,140,248,.35), rgba(110,231,183,.14)); border: 1px solid rgba(165,180,252,.3); box-shadow: 0 8px 24px rgba(99,102,241,.25), inset 0 1px 0 rgba(255,255,255,.18); animation: ws-pop .5s var(--ws-ease) both; }
+.ws-h1ico svg { width: 20px; height: 20px; stroke: #e0e7ff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes ws-pop { from { opacity: 0; transform: scale(.6) rotate(-12deg); } }
+
+.ws-app .btn, #layer .btn, .ws-gate .btn { transition: transform .18s var(--ws-ease), box-shadow .25s, background-color .2s, border-color .2s, color .2s; }
+.ws-app .btn:hover, #layer .btn:hover, .ws-gate .btn:hover { transform: translateY(-1px); }
+.ws-app .btn:active, #layer .btn:active, .ws-gate .btn:active { transform: translateY(0) scale(.97); }
+.ws-app .btn-white, #layer .btn-white, .ws-gate .btn-white { box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 6px 18px rgba(129,140,248,.18); }
+.ws-app .btn-white:hover, #layer .btn-white:hover, .ws-gate .btn-white:hover { box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 10px 28px rgba(129,140,248,.4); }
+.ws-app .btn-ghost:hover, #layer .btn-ghost:hover { border-color: rgba(165,180,252,.45); background: rgba(129,140,248,.1); }
+.ws-app :is(button, a, input, select, textarea, summary):focus-visible, #layer :is(button, a, input, select, textarea):focus-visible { outline: 2px solid rgba(165,180,252,.8); outline-offset: 2px; }
+.ws-app .field, #layer .field { transition: border-color .2s, box-shadow .25s, background-color .2s; }
+.ws-app .field:focus, #layer .field:focus { border-color: rgba(165,180,252,.7); box-shadow: 0 0 0 4px rgba(129,140,248,.16); outline: none; }
+.ws-app select.field, #layer select.field { appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a5b4fc' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.ws-app input[type="checkbox"], #layer input[type="checkbox"] { accent-color: #818cf8; width: 16px; height: 16px; }
+.ws-app input[type="date"], #layer input[type="date"], .ws-app input[type="datetime-local"], #layer input[type="datetime-local"] { color-scheme: dark; }
+
+.ws-card, .wp-card { position: relative; }
+.wp-card { transition: border-color .25s, box-shadow .3s, transform .25s var(--ws-ease), background-color .25s; }
+.wp-card:hover { border-color: rgba(165,180,252,.28); background: var(--ws-card2); box-shadow: 0 14px 40px rgba(0,0,0,.35), 0 0 0 1px rgba(129,140,248,.08); transform: translateY(-2px); }
+.ws-chip { transition: transform .2s var(--ws-ease); }
+.ws-chip:hover { transform: translateY(-1px); }
+.ws-chip.ok::before, .ws-chip.warn::before, .ws-chip.bad::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.ws-empty { background: radial-gradient(ellipse at 50% 0%, rgba(129,140,248,.1), transparent 65%); }
+.ws-empty svg { filter: drop-shadow(0 0 14px rgba(129,140,248,.5)); }
+.ws-app ::-webkit-scrollbar, #layer ::-webkit-scrollbar { width: 10px; height: 10px; }
+.ws-app ::-webkit-scrollbar-thumb, #layer ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+.ws-app ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.22); background-clip: padding-box; border: 2px solid transparent; }
+.ws-stat { position: relative; overflow: hidden; }
+.ws-stat b { background: linear-gradient(180deg, #fff, #c7d2fe); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-reduced-motion: reduce) { .ws-h1ico, .ws-skel, .ws-brand-warn { animation: none !important; } .ws-link:hover svg, .ws-app .btn:hover { transform: none !important; } }

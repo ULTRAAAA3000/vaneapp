@@ -41,5 +41,5 @@
       WS.api('DELETE', '/api/cowork/insights?id=' + encodeURIComponent(t.getAttribute('data-drop'))).then(function (r) { if (!r.ok) return WS.toast(r.error || 'Could not remove.', true); load(); });
     });
   }
-  WS.register({ id: 'insights', label: 'What works', icon: 'spark', order: 35, render: function (v) { view = v; D = null; shell(); wire(); load(); } });
+  WS.register({ id: 'insights', label: 'What works', icon: 'spark', order: 40, render: function (v) { view = v; D = null; shell(); wire(); load(); } });
 })();

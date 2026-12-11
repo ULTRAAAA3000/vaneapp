@@ -46,5 +46,5 @@
       WS.confirm('Delete this experiment?', 'The posts stay; only the comparison goes.', 'Delete').then(function (ok) { if (ok) WS.api('DELETE', '/api/cowork/experiments?id=' + encodeURIComponent(t.getAttribute('data-del'))).then(function () { load(); }); });
     });
   }
-  WS.register({ id: 'experiments', label: 'Experiments', icon: 'flask', order: 36, render: function (v) { view = v; X.list = []; shell(); wire(); load(); }, update: function () { if (view && $('xBody') && !document.querySelector('.ws-modal,.ws-drawer')) load(); } });
+  WS.register({ id: 'experiments', label: 'Experiments', icon: 'flask', order: 41, render: function (v) { view = v; X.list = []; shell(); wire(); load(); }, update: function () { if (view && $('xBody') && !document.querySelector('.ws-modal,.ws-drawer')) load(); } });
 })();
