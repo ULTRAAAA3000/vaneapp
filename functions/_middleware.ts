@@ -19,6 +19,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../types';
 import { fail, failCode } from './api/lib/http';
 import { betaModuleBlock } from './api/lib/beta';
+import { guestModuleBlock } from './api/lib/guest';
 import { moduleOfPath } from './api/lib/modules';
 import { moduleOffFor } from './api/lib/moduleexceptions';
 import { productUrl, ROOT_DOMAIN, siteOf } from './api/lib/hosts';
@@ -168,6 +169,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (module) {
         const locked = await betaModuleBlock(context.env, context.request, module);   // locked for Beta accounts in /admin → Beta
         if (locked) return withApiHeaders(locked);
+        const guestLocked = await guestModuleBlock(context.env, context.request, module);   // locked for Guest accounts in /admin → Guests
+        if (guestLocked) return withApiHeaders(guestLocked);
       }
     }
     const res = await route(context);
