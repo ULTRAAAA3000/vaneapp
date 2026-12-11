@@ -15,7 +15,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'library', name: 'Library', group: 'Dashboard', about: 'Uploaded files and the picker in the editor.', api: ['/api/library'] },
   { id: 'snippets', name: 'Snippets', group: 'Dashboard', about: 'Saved pieces of text.', api: ['/api/snippets'] },
   { id: 'drafts', name: 'Drafts', group: 'Dashboard', about: 'Unfinished posts.', api: ['/api/drafts'] },
-  { id: 'agents', name: 'Agents log', group: 'Dashboard', about: 'The live log of what connected tools did.', api: ['/api/agent-log'] },
+  
   { id: 'feeds', name: 'Feeds (RSS)', group: 'Dashboard', about: 'Auto-posting from RSS/Atom feeds. Off: the cron stops posting from feeds too.', api: ['/api/feeds'] },
   { id: 'profile', name: 'Public profile', group: 'Dashboard', about: 'The profile page (/profile), the public vaneapp.dev/@handle page with its posts, likes and "Similar authors" block, following authors, and the public posts feed.', api: ['/api/profile', '/api/follows', '/api/feed'] },
   { id: 'messages', name: 'Messages', group: 'Dashboard', about: 'Chat between authors you follow (/messages): requests, messages, blocking and reports.', api: ['/api/messages'] },
@@ -25,6 +25,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'wordpress', name: 'WordPress tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'automation', name: 'Make & Zapier tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
   { id: 'obsidian', name: 'Obsidian tab', group: 'Integration tabs', about: 'Only hides the setup page. To stop requests, use Integrations.', api: [] },
+  { id: 'agents', name: 'Agents (live log, Telegram reports)', group: 'Closed previews', preview: true, about: 'The Agents tab: the live terminal of what connected tools did, and your own Telegram bot for reports. Hidden for everybody except the exceptions list.', api: ['/api/agent-log', '/api/notifier'] },
   { id: 'cowork', name: 'Cowork (team workspace)', group: 'Closed previews', preview: true, about: 'The team workspace (workspace.vaneapp.dev): posts board, approval, team, clients, reports and the approval page of a client (its link needs the secret token, not an account). Hidden for everybody except the exceptions list until you switch it on; switching it on also puts the Cowork plan on sale.', api: ['/api/cowork/workspace', '/api/cowork/members', '/api/cowork/invites', '/api/cowork/items', '/api/cowork/comments', '/api/cowork/links', '/api/cowork/library', '/api/cowork/media', '/api/cowork/prefs', '/api/cowork/report', '/api/cowork/clients', '/api/cowork/process', '/api/cowork/ideas', '/api/cowork/map', '/api/cowork/tasks', '/api/cowork/plan', '/api/cowork/settings', '/api/cowork/insights', '/api/cowork/experiments', '/api/cowork/brand', '/api/cowork/presence', '/api/cowork/ai', '/api/cowork/notion'] },
   { id: 'creator', name: 'Creator (media kit, deals, weekly coach)', group: 'Closed previews', preview: true, about: 'Media Kit, brand Deals and the Weekly Coach (vaneapp.dev/creator). Hidden for everybody except the exceptions list and accounts with a Creator pass; it is not sold anywhere until you switch its plans on in Plans.', api: ['/api/creator'] },
 ];

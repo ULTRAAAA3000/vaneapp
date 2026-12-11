@@ -18,6 +18,22 @@
   var events = [], cursor = 0, filter = '', paused = false, loaded = false, stick = true, timer = 0, busy = false, lostShown = false;
   var typing = [], typingNow = false, demo = false, clearArmed = 0;
 
+  // the text colour of the monitor (white or green) and its clock
+  var crt = document.getElementById('agentCrt'), crtClock = document.getElementById('agentClock');
+  function setInk(ink) {
+    if (!crt) return;
+    crt.setAttribute('data-ink', ink);
+    [].forEach.call(crt.querySelectorAll('.crt-sw'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-ink') === ink)); });
+    try { localStorage.setItem('vane.term.ink', ink); } catch (e) { /* private mode */ }
+  }
+  if (crt) {
+    var ink0 = 'white'; try { ink0 = localStorage.getItem('vane.term.ink') === 'green' ? 'green' : 'white'; } catch (e) { /* private mode */ }
+    setInk(ink0);
+    crt.addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('.crt-sw') : null; if (b) setInk(b.getAttribute('data-ink')); });
+    var tick = function () { var d = new Date(); if (crtClock) crtClock.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+    tick(); setInterval(function () { if (!document.hidden) tick(); }, 1000);
+  }
+
   function reduced() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
   function tagOf(e) { return (NAMES[e.integration] || e.integration) + (e.via === 'mcp' ? ' MCP' : ''); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }

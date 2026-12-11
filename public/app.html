@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/vane.css?v=3dbcfbea8d" />
+  <link rel="stylesheet" href="/assets/vane.css?v=7b91130a52" />
   <link rel="stylesheet" href="/assets/app.css?v=52da6d742e" />
 </head>
 
@@ -210,7 +210,7 @@
       <a href="#obsidian" data-tab="obsidian" data-module="obsidian" class="dtab">Obsidian</a>
       <a href="#feeds" data-tab="feeds" data-module="feeds" class="dtab">Feeds</a>
       <a href="#shortcuts" data-tab="shortcuts" data-module="shortcuts" class="dtab">Shortcuts</a>
-      <a href="#agents" data-tab="agents" data-module="agents" class="dtab">Agents</a>
+      <a href="#agents" data-tab="agents" data-module="agents" data-module-hide hidden class="dtab">Agents</a>
       <a href="/workspace" id="wsTab" data-module="cowork" data-module-hide hidden class="dtab">Workspace ↗</a>
     </nav>
 
@@ -364,10 +364,19 @@
         <button type="button" class="chip-int" data-int="" aria-pressed="true">All</button><button type="button" class="chip-int" data-int="claude" aria-pressed="false">Claude</button><button type="button" class="chip-int" data-int="notion" aria-pressed="false">Notion</button><button type="button" class="chip-int" data-int="obsidian" aria-pressed="false">Obsidian</button><button type="button" class="chip-int" data-int="make" aria-pressed="false">Make</button><button type="button" class="chip-int" data-int="zapier" aria-pressed="false">Zapier</button><button type="button" class="chip-int" data-int="wordpress" aria-pressed="false">WordPress</button><button type="button" class="chip-int" data-int="chatgpt" aria-pressed="false">ChatGPT</button><button type="button" class="chip-int" data-int="api" aria-pressed="false">API</button>
       </div>
 
-      <div class="term mt-4">
-        <div class="term-bar"><span class="term-dot"></span><span class="term-dot"></span><span class="term-dot"></span><span class="ml-2 truncate">vane ~ agents</span></div>
-        <div id="agentTerm" class="term-body" role="log" aria-label="Agent activity, newest at the bottom" tabindex="0"></div>
-        <button id="agentJump" type="button" hidden class="btn btn-white btn-sm absolute bottom-3 right-3 z-10">↓ New lines</button>
+      <div class="crt mt-4" id="agentCrt" data-ink="white">
+        <div class="crt-case">
+          <div class="term">
+            <div class="term-bar"><span class="term-sys-label">VANE AGENT MONITOR</span><span class="term-sys-label ml-auto" id="agentClock" aria-hidden="true"></span></div>
+            <div id="agentTerm" class="term-body" role="log" aria-label="Agent activity, newest at the bottom" tabindex="0"></div>
+            <button id="agentJump" type="button" hidden class="btn btn-white btn-sm absolute bottom-3 right-3 z-10">↓ New lines</button>
+          </div>
+          <div class="crt-chin">
+            <span class="crt-brand">VANE</span>
+            <span class="crt-ink" role="group" aria-label="Text colour"><span class="crt-ink-label">TEXT</span><button type="button" class="crt-sw" data-ink="white" aria-pressed="true">WHITE</button><button type="button" class="crt-sw" data-ink="green" aria-pressed="false">GREEN</button></span>
+            <span class="crt-power" aria-hidden="true"><i class="crt-led"></i><i class="crt-knob"></i></span>
+          </div>
+        </div>
       </div>
 
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -1418,7 +1427,7 @@
   <script src="/assets/preflight.js?v=bb1897537c"></script>
   <script src="/assets/modules.js?v=8965340879"></script>
   <script src="/assets/notifier.js?v=f6dfb95678"></script>
-  <script src="/assets/agentlog.js?v=5d3a036e56"></script>
+  <script src="/assets/agentlog.js?v=61cbacc564"></script>
   <script src="/assets/composer-tools.js?v=0c636c4c2b"></script>
   <script src="/assets/track.js?v=a3d04e70d1" data-path="/app" defer></script>
   <script src="/assets/invite-banner.js?v=6b7321ba0a" defer></script>
