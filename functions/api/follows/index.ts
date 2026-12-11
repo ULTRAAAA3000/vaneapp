@@ -4,12 +4,14 @@
  *                      to create a profile).
  * GET /api/follows?type=following|followers&page=1 — your own lists (the "⋯" menu on /profile). 30 per page, newest first.
  *                      `following` has no total on purpose: how many people you follow is never shown.
+ * PUT /api/follows { handle: "anna", removeFollower: true } — take that person off YOUR followers; a chat with them is closed at once.
  * PUT /api/follows { handle: "anna", follow: true|false } — follow or unfollow. Both are safe to repeat.
  *                      Following needs a profile of your own and a live profile to follow; unfollowing works whatever state it is in.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
+import { removeFollower } from '../lib/chat';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { follow, followerCount, isFollowing, listFollowers, listFollowing, MAX_FOLLOWING, unfollow } from '../lib/follows';
 import { getOwnProfile, getProfileByHandle, HANDLE_RE, isPublishable, normalizeHandle } from '../lib/profiles';
@@ -55,7 +57,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
   if (!isRecord(b)) return fail(400, 'Body must be a JSON object.');
-  if (typeof b.follow !== 'boolean') return fail(400, 'Send follow: true or false.');
+  const removing = b.removeFollower === true;
+  if (!removing && typeof b.follow !== 'boolean') return fail(400, 'Send follow: true or false.');
 
   const handle = normalizeHandle(typeof b.handle === 'string' ? b.handle : '');
   const target = HANDLE_RE.test(handle) ? await getProfileByHandle(env, handle) : null;
@@ -67,6 +70,11 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (wait) return failCode(429, 'rate_limited', 'Too many follows in a short time. Please try again later.', {}, { 'Retry-After': String(wait) });
 
   try {
+    if (removing) {
+      await removeFollower(env, auth.userId, target.user_id);
+      await bump(env, key, 3600);
+      return json({ ok: true, followers: await followerCount(env, auth.userId) });
+    }
     if (b.follow) {
       if (!(await isPublishable(env, target))) return fail(404, 'No such profile.');
       if (!(await getOwnProfile(env, auth.userId))) return failCode(403, 'profile_required', 'Create your public profile first, then you can follow authors.');

@@ -6,14 +6,14 @@
  *                                           Opening the newest page marks the chat as read. `chat` is always fresh, so a poll also shows
  *                                           that the request was accepted or that somebody blocked you.
  * POST /api/messages/:id { text }           send a message (plain text, up to 1000 characters, no emoji): 201 { ok, message, chat }
- * PUT  /api/messages/:id { action }         accept | decline (the person who was asked), block | unblock,
+ * PUT  /api/messages/:id { action }         accept | decline (the person who was asked), close (either: ends the chat or withdraws the request), block | unblock,
  *                                           report { reason: spam|abuse|sexual|other, note? } (goes to /admin → Chats): { ok, chat }
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import {
-  answerRequest, checkText, getChat, isMember, isReason, listChats, listMessages, markRead, MAX_NOTE, MAX_TEXT, MESSAGES_PER_MINUTE,
+  answerRequest, checkText, closeChat, getChat, isMember, isReason, listChats, listMessages, markRead, MAX_NOTE, MAX_TEXT, MESSAGES_PER_MINUTE,
   NEEDS_MIGRATION, peerOf, REPORTS_PER_DAY, reportChat, sendMessage, setBlocked, type ChatRow, type MessageRow,
 } from '../lib/chat';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson, UUID_RE } from '../lib/http';
@@ -41,7 +41,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     const q = new URL(request.url).searchParams;
     const before = posInt(q.get('before'));
     const { messages, more } = await listMessages(env, chat.id, { after: posInt(q.get('after')), before });
-    if (!before && messages.length) await markRead(env, chat.id, auth.userId, messages[messages.length - 1].id);
+    if (!before && messages.length) await markRead(env, chat.id, auth.userId, messages[messages.length - 1].rid);
     return json({ ok: true, chat: await fresh(env, auth.userId, chat.id), messages: messages.map((m) => toMessage(m, auth.userId)), more });
   } catch (err) {
     if (isMissingTable(err)) return fail(503, NEEDS_MIGRATION);
@@ -91,6 +91,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
         if (why) return failCode(why.status, why.code, why.error);
         break;
       }
+      case 'close':
+        await closeChat(env, chat, me);
+        break;
       case 'block':
       case 'unblock':
         await setBlocked(env, me, peerOf(chat, me), b.action === 'block');
@@ -105,7 +108,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
         break;
       }
       default:
-        return failCode(400, 'action', 'Send action: accept, decline, block, unblock or report.');
+        return failCode(400, 'action', 'Send action: accept, decline, close, block, unblock or report.');
     }
     return json({ ok: true, chat: await fresh(env, me, chat.id) });
   } catch (err) {

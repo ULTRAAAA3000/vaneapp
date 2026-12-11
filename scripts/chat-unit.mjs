@@ -18,13 +18,14 @@ writeFileSync(join(dir, 'entry.ts'), [
   `export * as chat from '${root}/functions/api/lib/chat.ts';`,
   `export * as list from '${root}/functions/api/messages/index.ts';`,
   `export * as one from '${root}/functions/api/messages/[id].ts';`,
+  `export * as fol from '${root}/functions/api/follows/index.ts';`,
   `export * as unread from '${root}/functions/api/messages/unread.ts';`,
   `export * as pub from '${root}/functions/api/lib/publicprofile.ts';`,
   `export * as modules from '${root}/functions/api/lib/modules.ts';`,
   `export * as session from '${root}/functions/api/lib/session.ts';`,
 ].join('\n'));
 await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'all.mjs'), logLevel: 'silent' });
-const { chat, list, one, unread, pub, modules, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
+const { chat, list, one, fol, unread, pub, modules, session } = await import(pathToFileURL(join(dir, 'all.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0;
@@ -175,7 +176,7 @@ console.log('\nTalking, reading, polling');
   check('the list shows the last message', list2.last.body === '<b>x</b> & "q"' && list2.last.mine === false);
 
   // paging up
-  for (let i = 0; i < 60; i++) db.prepare("INSERT INTO chat_messages (chat_id, sender_id, body) VALUES (?, 'u1', ?)").run(id, `m${i}`);
+  for (let i = 0; i < 60; i++) db.prepare("INSERT INTO chat_messages (chat_id, sender_id, body, seq) VALUES (?, 'u1', ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_messages WHERE chat_id = ?))").run(id, `m${i}`, id);
   const page = await open(env, id, 'u2');
   check('the newest page has 50 messages and says there are more', page.data.messages.length === 50 && page.data.more === true && page.data.messages[49].body === 'm59');
   const older = await open(env, id, 'u2', `?before=${page.data.messages[0].id}`);
@@ -224,7 +225,7 @@ console.log('\nBlocking');
   check('the blocked person cannot write: 403 unavailable', (await say(env, id, 'hello?', 'u1')).data.code === 'unavailable');
   check('the blocker cannot write either until unblocking', (await say(env, id, 'hello', 'u2')).data.code === 'blocked_by_you');
   check('a blocked person cannot send a new request either', (await ask(env, 'ben', 'x', 'u1')).data.code === 'unavailable' || (await ask(env, 'ben', 'x', 'u1')).data.chat);
-  db.prepare("INSERT INTO chat_messages (chat_id, sender_id, body) VALUES (?, 'u1', 'sneaky')").run(id);
+  db.prepare("INSERT INTO chat_messages (chat_id, sender_id, body, seq) VALUES (?, 'u1', 'sneaky', (SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_messages WHERE chat_id = ?))").run(id, id);
   check('what a blocked person sent does not count as unread', (await badge(env, 'u2')).data.messages === 0 && (await mine(env, 'u2')).data.chats[0].unread === 0);
   await act(env, id, 'unblock', 'u2');
   check('unblocked: both can write again', (await say(env, id, 'hi again', 'u1')).status === 201 && (await say(env, id, 'hello', 'u2')).status === 201);
@@ -411,5 +412,23 @@ console.log('\nAudit of 2026-12-11: the request chain, races, flood, text');
   }
 }
 
+
+console.log('\nMessage numbers, closing a chat, removing a follower');
+{
+  const { db, env } = make(); follow(db, 'u1', 'u2'); follow(db, 'u3', 'u2');
+  const a = (await ask(env, 'ben', 'one')).data.chat.id, c = (await ask(env, 'ben', 'one', 'u3')).data.chat.id;
+  await act(env, a, 'accept', 'u2'); await act(env, c, 'accept', 'u2');
+  const m = await say(env, a, 'two', 'u2'); await say(env, c, 'other', 'u2');
+  check('a message is numbered inside its chat (2), not by the table (4)', m.data.message.id === 2 && db.prepare("SELECT id FROM chat_messages WHERE body = 'two'").get().id > 2);
+  const got = (await open(env, a, 'u1')).data.messages;
+  check('the API shows 1, 2 and polling by that number works', got.map((x) => x.id).join() === '1,2' && (await open(env, a, 'u1', '?after=1')).data.messages.length === 1);
+  check('the unread count still works (read up to the last)', (await badge(env, 'u1')).data.messages === 0);
+  check('close: the author ends an active chat, nothing more goes (403) either way', (await act(env, a, 'close', 'u2')).status === 200 && (await say(env, a, 'x', 'u1')).status === 403 && (await say(env, a, 'x', 'u2')).status === 403);
+  check('the author no longer sees it, the other person sees it as declined', (await mine(env, 'u2')).data.chats.every((x) => x.id !== a) && (await mine(env, 'u1')).data.chats.find((x) => x.id === a).status === 'declined');
+  const rm = async (user, handle) => { const req = new Request('https://vaneapp.dev/api/follows', { method: 'PUT', headers: { 'content-type': 'application/json', origin: 'https://vaneapp.dev', 'sec-fetch-site': 'same-origin', cookie: `vane_session=${await session.createSession(env, new Request('https://vaneapp.dev/'), user)}` }, body: JSON.stringify({ handle, removeFollower: true }) }); return (await fol.onRequestPut({ request: req, env, params: {}, waitUntil() {} })).status; };
+  check('the author removes a follower: 200, the follow is gone', (await rm('u2', 'cleo')) === 200 && !db.prepare("SELECT 1 FROM profile_follows WHERE follower_id = 'u3' AND followee_id = 'u2'").get());
+  check('and their active chat is closed at once (403 for both)', (await say(env, c, 'still here', 'u3')).status === 403 && (await say(env, c, 'x', 'u2')).status === 403);
+  check('they cannot ask again without following', (await ask(env, 'ben', '', 'u3')).data.code === 'follow_required');
+}
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log('Failed:\n - ' + failed.join('\n - ')); process.exit(1); }

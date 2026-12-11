@@ -209,3 +209,5 @@ Everyone in the workspace sees who is online, where their pointer is on the Idea
 ## Chat audit, 2026-12-11
 
 Chat is HTTP polling (no WebSockets), cookie + exact-origin CSRF check. Fixed: atomic message insert (status, intro-once, follow, blocks checked in the same statement), atomic rate limits (`take`/`giveBack`), a pending request is hidden and cannot be accepted once the requester unfollows, three declines end requests for good, conditional restart after a decline, bidi overrides / zero-width / Zalgo refused, `Cache-Control: private, no-store` on all API answers, strict CSP on /messages, `?with=` lookup by pair. Tests: `scripts/chat-unit.mjs` (Audit section).
+
+Chat follow-up, 2026-12-11: messages are numbered inside their chat (`chat_messages.seq`, migration 0038, `npm run db:migrate:chat-seq`); the API shows only that number. New PUT `/api/messages/:id {action:'close'}` and PUT `/api/follows {handle, removeFollower:true}` (closes the chat with that follower at once).

@@ -369,7 +369,7 @@
     if (!r.ok) { Vane.toast('err', r.error); return; }
     if (!r.data.chat) {   // a request you declined leaves your list
       S.chats = S.chats.filter(function (c) { return c.id !== S.openId; });
-      Vane.toast('ok', 'Request declined.'); home(); return;
+      Vane.toast('ok', name === 'close' ? 'Chat closed.' : 'Request declined.'); home(); return;
     }
     paintChat(r.data.chat); renderList();
     if (name === 'accept') { Vane.toast('ok', 'You can chat now.'); render({ bottom: true }); }
@@ -592,6 +592,7 @@
     });
     document.addEventListener('click', closeMenu);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+    $('msClose').addEventListener('click', function () { closeMenu(); if (window.confirm('Close this chat? Nothing more can be sent in it.')) action('close'); });
     $('msBlock').addEventListener('click', function () { closeMenu(); action(S.chat && S.chat.blocked === 'you' ? 'unblock' : 'block'); });
     $('msReport').addEventListener('click', openReport);
     $('msReportSend').addEventListener('click', sendReport);

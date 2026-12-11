@@ -1477,9 +1477,11 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   chat_id     TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
   sender_id   TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body        TEXT    NOT NULL,
-  created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  seq         INTEGER NOT NULL DEFAULT 0      -- the number inside the chat (1, 2, 3 …): the only id the API shows (migrations/0038-chat-message-seq.sql)
 );
 CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_messages_seq ON chat_messages(chat_id, seq);
 
 -- How far each person has read in each chat (everything after it is unread).
 CREATE TABLE IF NOT EXISTS chat_reads (

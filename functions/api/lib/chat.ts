@@ -235,34 +235,35 @@ async function declinesOf(env: Env, chatId: string, requester: string): Promise<
 
 // ───────────────────────── messages ─────────────────────────
 
-export interface MessageRow { id: number; sender_id: string; body: string; created_at: number }
+/** `id` is the number inside the chat (what the API shows); `rid` is the table id, used only for ordering and "read up to". */
+export interface MessageRow { id: number; rid: number; sender_id: string; body: string; created_at: number }
 
 /**
  * Insert a message only if the sender may write at THIS moment, checked inside the same statement: the chat is active, or it is pending,
  * the sender asked, still follows, and has not written yet (the one intro); and nobody blocked anybody. Parallel sends during a request,
  * or a send racing a block or a decline, cannot get past it. 0 = not inserted.
  */
-async function addMessage(env: Env, chatId: string, me: string, body: string): Promise<number> {
+async function addMessage(env: Env, chatId: string, me: string, body: string): Promise<number> {   // → the number inside the chat, 0 = not sent
   const now = nowSec();
   const row = await env.DB
     .prepare(
-      `INSERT INTO chat_messages (chat_id, sender_id, body, created_at)
-       SELECT c.id, ?2, ?3, ?4 FROM chats c
+      `INSERT INTO chat_messages (chat_id, sender_id, body, created_at, seq)
+       SELECT c.id, ?2, ?3, ?4, (SELECT COALESCE(MAX(m2.seq), 0) + 1 FROM chat_messages m2 WHERE m2.chat_id = c.id) FROM chats c
         WHERE c.id = ?1 AND (c.user_a = ?2 OR c.user_b = ?2)
           AND (c.status = 'active'
                OR (c.status = 'pending' AND c.requester_id = ?2
                    AND EXISTS (SELECT 1 FROM profile_follows f WHERE f.follower_id = ?2 AND f.followee_id = CASE WHEN c.user_a = ?2 THEN c.user_b ELSE c.user_a END)
                    AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = c.id AND m.sender_id = ?2)))
           AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id = c.user_a AND b.blocked_id = c.user_b) OR (b.blocker_id = c.user_b AND b.blocked_id = c.user_a))
-       RETURNING id`,
+       RETURNING id, seq`,
     )
     .bind(chatId, me, body, now)
-    .first<{ id: number }>();
+    .first<{ id: number; seq: number }>();
   const id = row?.id ?? 0;
   if (!id) return 0;
   await env.DB.prepare('UPDATE chats SET last_message_at = ?2 WHERE id = ?1').bind(chatId, now).run();
   await markRead(env, chatId, me, id);   // your own message is read by you
-  return id;
+  return row?.seq ?? 0;
 }
 
 /** Can `me` write in this chat right now? null = yes, otherwise why not. */
@@ -291,11 +292,11 @@ export async function sendMessage(env: Env, chat: ChatRow, me: string, body: str
 /** `after` = newer than that id (polling); `before` = older than that id (scrolling up); neither = the newest page. Oldest first. */
 export async function listMessages(env: Env, chatId: string, o: { after?: number; before?: number }): Promise<{ messages: MessageRow[]; more: boolean }> {
   if (o.after && o.after > 0) {
-    const { results } = await env.DB.prepare('SELECT id, sender_id, body, created_at FROM chat_messages WHERE chat_id = ?1 AND id > ?2 ORDER BY id LIMIT 200').bind(chatId, o.after).all<MessageRow>();
+    const { results } = await env.DB.prepare('SELECT seq AS id, id AS rid, sender_id, body, created_at FROM chat_messages WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT 200').bind(chatId, o.after).all<MessageRow>();
     return { messages: results, more: false };
   }
   const { results } = await env.DB
-    .prepare('SELECT id, sender_id, body, created_at FROM chat_messages WHERE chat_id = ?1 AND (?2 IS NULL OR id < ?2) ORDER BY id DESC LIMIT ?3')
+    .prepare('SELECT seq AS id, id AS rid, sender_id, body, created_at FROM chat_messages WHERE chat_id = ?1 AND (?2 IS NULL OR seq < ?2) ORDER BY seq DESC LIMIT ?3')
     .bind(chatId, o.before && o.before > 0 ? o.before : null, PAGE_SIZE + 1)
     .all<MessageRow>();
   return { messages: results.slice(0, PAGE_SIZE).reverse(), more: results.length > PAGE_SIZE };
@@ -326,6 +327,29 @@ export async function answerRequest(env: Env, chat: ChatRow, me: string, accept:
   if ((res.meta?.changes ?? 0) === 0) return no(409, 'not_pending', 'This request has already been answered.');
   if (!accept) await bump(env, declineKey(chat.id, chat.requester_id), DECLINE_MEMORY);
   return null;
+}
+
+/**
+ * End a chat or a request (either person may; the author removing a follower does it too). Nothing more can be sent. The other person
+ * sees it as declined and may ask again after REASK_AFTER_DECLINE, if they follow; it counts towards MAX_DECLINES unless the person who
+ * asked simply withdrew their own pending request.
+ */
+export async function closeChat(env: Env, chat: ChatRow, me: string): Promise<void> {
+  if (chat.status === 'declined') return;
+  const peer = peerOf(chat, me), now = nowSec();
+  const withdrawn = chat.status === 'pending' && chat.requester_id === me;
+  const res = await env.DB
+    .prepare("UPDATE chats SET status = 'declined', requester_id = ?2, updated_at = ?3 WHERE id = ?1 AND status != 'declined'")
+    .bind(chat.id, peer, now)
+    .run();
+  if ((res.meta?.changes ?? 0) > 0 && !withdrawn) await bump(env, declineKey(chat.id, peer), DECLINE_MEMORY);
+}
+
+/** `me` takes `follower` off their followers: the follow ends and any chat between them is closed at once (the approval was for a follower). */
+export async function removeFollower(env: Env, me: string, follower: string): Promise<void> {
+  await env.DB.prepare('DELETE FROM profile_follows WHERE follower_id = ?1 AND followee_id = ?2').bind(follower, me).run();
+  const chat = await findChat(env, me, follower);
+  if (chat) await closeChat(env, chat, me);
 }
 
 export async function setBlocked(env: Env, me: string, other: string, block: boolean): Promise<void> {
