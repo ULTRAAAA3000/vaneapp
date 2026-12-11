@@ -43,7 +43,7 @@
       '<div class="ws-grid c4" id="hStats">' + [['Drafts', count('draft') + count('returned')], ['In review', count('review')], ['Approved', count('approved')], ['Scheduled', count('scheduled')]].map(function (x) {
         return '<div class="ws-card ws-stat hover"><b data-count="' + x[1] + '">0</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
       '<div class="ws-grid c2 mt-4">' +
-      '<section class="ws-card"><h2 class="ws-h2">Needs you</h2>' + (n.length ? n.map(function (x) { return '<div class="ws-check"><span class="ws-chip acc">' + esc(x[0]) + '</span><span class="min-w-0 flex-1">' + esc(x[1]) + '</span><a class="btn btn-ghost btn-sm" href="#/' + x[3] + '">' + esc(x[2]) + '</a></div>'; }).join('') :
+      '<section class="ws-card" id="hNeeds"><h2 class="ws-h2">Needs you</h2>' + (n.length ? n.map(function (x) { return '<div class="ws-check"><span class="ws-chip acc">' + esc(x[0]) + '</span><span class="min-w-0 flex-1">' + esc(x[1]) + '</span><a class="btn btn-ghost btn-sm" href="#/' + x[3] + '">' + esc(x[2]) + '</a></div>'; }).join('') :
         '<div class="ws-check"><span class="ws-tick done">' + WS.icon('check') + '</span><span>Nothing is waiting for you. Nice.</span></div>') + '</section>' +
       '<section class="ws-card"><h2 class="ws-h2">Latest activity</h2>' + (S.log.length ? '<ul class="ws-feed">' + S.log.slice(0, 7).map(function (l) {
         return '<li>' + WS.avatar(l.email || 'client', 24) + '<span class="min-w-0 flex-1"><b class="font-medium text-white/85">' + esc(l.email ? l.email.split('@')[0] : 'The client') + '</b> ' + esc(WS.logText(l)) + '</span><span class="shrink-0 text-xs text-white/35">' + WS.ago(l.createdAt) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-white/45">Nothing has happened yet.</p>') + '</section>' +
@@ -51,6 +51,7 @@
       '<section class="ws-card"><h2 class="ws-h2">Team</h2><div class="flex flex-wrap gap-2">' + S.members.map(function (m) { return '<span class="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-3 text-xs">' + WS.avatar(m.email, 24) + esc(m.email.split('@')[0]) + '<span class="text-white/40">' + esc(WS.roleName(m.role)) + '</span></span>'; }).join('') + '</div>' +
       '<p class="mt-3 text-xs text-white/40">' + S.members.length + ' of ' + (S.seats ? S.seats.limit : 5) + ' seats' + (S.invites.length ? ' · ' + S.invites.length + ' invited' : '') + '</p>' + (owner ? '<a class="btn btn-ghost btn-sm mt-3" href="#/team">Manage team</a>' : '') + '</section></div>';
     view.innerHTML = html;
+    taskNeeds();
     WS.countUp(view);
     if (owner) {
       var done = function (c) {
@@ -64,6 +65,20 @@
       done(0);
       if (WS.sections.some(function (s) { return s.id === 'clients'; })) WS.api('GET', '/api/cowork/clients').then(function (r) { if (r.ok) done(r.data.clients.length); });
     }
+  }
+  // tasks for me, added once they have loaded (the page does not wait for them)
+  function taskNeeds() {
+    if (!WS.sections.some(function (s) { return s.id === 'tasks'; })) return;
+    WS.api('GET', '/api/cowork/tasks').then(function (r) {
+      var box = document.getElementById('hNeeds'); if (!r.ok || !box) return;
+      var today = new Date().toISOString().slice(0, 10), mine = r.data.tasks.filter(function (t) { return t.assigneeId === r.data.me && t.status !== 'done'; });
+      if (!mine.length) return;
+      var late = mine.filter(function (t) { return t.due && t.due < today; }).length;
+      var empty = box.querySelector('.text-white\\/45, p');
+      var row = '<div class="ws-check"><span class="ws-chip ' + (late ? 'bad' : 'acc') + '">tasks</span><span class="min-w-0 flex-1">' + mine.length + ' open task' + (mine.length === 1 ? '' : 's') + ' for you' + (late ? ', ' + late + ' late' : '') + '</span><a class="btn btn-ghost btn-sm" href="#/tasks">Open</a></div>';
+      if (box.querySelector('.ws-check')) box.insertAdjacentHTML('beforeend', row);
+      else { if (empty && empty.tagName === 'P') empty.remove(); box.insertAdjacentHTML('beforeend', row); }
+    });
   }
   WS.register({ id: 'home', label: 'Home', icon: 'home', order: 0, render: render, update: function (v) { var y = window.scrollY; render(v); window.scrollTo(0, y); } });
 })();

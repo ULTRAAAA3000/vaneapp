@@ -198,3 +198,4 @@
 .wp-card { border-radius: 18px; border: 1px solid var(--ws-line); background: var(--ws-card); padding: 14px; margin-bottom: 12px; animation: ws-in .4s var(--ws-ease) both; }
 .wp-meter { height: 8px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 8px; }
 .wp-meter i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #818cf8, #6ee7b7); transition: width .8s var(--ws-ease); }
+@media (max-width: 700px) { .ws-day button.wp-task { background: rgba(110,231,183,.55); } .ws-day .wp-bar { height: 4px; } }

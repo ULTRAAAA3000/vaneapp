@@ -6,7 +6,7 @@
 
   function render(v) {
     view = v; paint();
-    if (S.role === 'owner') WS.api('GET', '/api/cowork/settings').then(function (r) { var c = document.getElementById('tViewers'); if (r.ok && c) c.checked = !!r.data.analyticsViewers; });
+    if (WS.S.role === 'owner') WS.api('GET', '/api/cowork/settings').then(function (r) { var c = document.getElementById('tViewers'); if (r.ok && c) c.checked = !!r.data.analyticsViewers; });
     WS.api('GET', '/api/cowork/prefs').then(function (r) { if (r.ok) { prefs = r.data; paintPrefs(); } });
     if (WS.S.role === 'owner') { loadProcess(30); loadReport(7); }
   }
