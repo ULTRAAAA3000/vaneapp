@@ -43,7 +43,17 @@ h2{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#64748b;
 .li{display:flex;gap:12px;padding:12px 0;border-top:1px solid rgba(15,23,42,.07)}.li:first-of-type{border-top:0;padding-top:0}
 .ck{flex:none;width:22px;height:22px;border-radius:99px;border:2px solid #cbd5e1;margin-top:2px}.ck.on{background:var(--a);border-color:var(--a);position:relative}.ck.on:after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 @media(prefers-color-scheme:dark){body{color:#e5e7eb;background:#0b0d14}.bg{background:radial-gradient(60rem 30rem at 10% -10%,var(--a1),transparent 60%),radial-gradient(50rem 28rem at 100% 0%,var(--a2),transparent 60%),#0b0d14}.card{background:rgba(24,27,38,.8);border-color:rgba(255,255,255,.08)}.sub,.bio,.post small,.rate small{color:#a8b0c0}.bio{color:#cbd2de}.stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08)}.stat span,h2{color:#94a3b8}.rate,.post,.li{border-color:rgba(255,255,255,.08)}.ck{border-color:#475569}.steps i{background:rgba(255,255,255,.12)}}
-@media(max-width:480px){.wrap{padding:24px 14px 40px}.card{padding:20px;border-radius:18px}}
+
+.hero{padding:0;overflow:hidden}.cover{height:150px;background:radial-gradient(120% 160% at 15% 0%,var(--a),transparent 60%),linear-gradient(120deg,var(--a),#111827)}
+.hb{padding:0 28px 28px}.who{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:-46px}
+.ava{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;border:5px solid #fff;background:var(--a);color:#fff;font-size:2.4rem;font-weight:700}
+.hero h1{margin-top:14px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips span{display:inline-flex;align-items:center;gap:7px;font-size:.82rem;padding:.3rem .7rem;border-radius:10px;background:rgba(15,23,42,.05);border:1px solid rgba(15,23,42,.07)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--a)}
+.packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.pack{display:flex;flex-direction:column;gap:4px;border-radius:16px;padding:16px;background:#fff;border:1px solid rgba(15,23,42,.08)}.pack:first-child{border-color:var(--a);box-shadow:0 0 0 3px var(--a1)}
+.pack b{font-weight:650}.pack small{color:#64748b}.pack .p{margin-top:auto;padding-top:10px;font-size:1.35rem;font-weight:750;letter-spacing:-.02em;color:var(--a)}
+@media(prefers-color-scheme:dark){.ava{border-color:#181b26}.chips span{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08)}.pack{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}.pack small{color:#a8b0c0}}
+@media(max-width:480px){.hb{padding:0 18px 20px}.ava{width:80px;height:80px;font-size:2rem}.wrap{padding:24px 14px 40px}.card{padding:20px;border-radius:18px}}
 `;
 
 /** `#rrggbb` → `r,g,b` for the two soft glows; the colour itself was checked (6 hex digits) before it was stored. */
@@ -77,9 +87,9 @@ export function renderKit(k: PublicKit): string {
   if (stats.engagement !== undefined && stats.engagement !== null) s.push(`<div class="stat"><b>${stats.engagement}%</b><span>engagement</span></div>`);
   if (stats.posts !== undefined) s.push(`<div class="stat"><b>${num(stats.posts)}</b><span>posts in ${k.days} days</span></div>`);
   const body = `
-<section class="card"><span class="tag">${esc(kit.niche || 'Media kit')}</span><h1>${esc(kit.title)}</h1>${kit.tagline ? `<p class="sub">${esc(kit.tagline)}</p>` : ''}${kit.bio ? `<p class="bio">${esc(kit.bio)}</p>` : ''}${kit.email ? `<p style="margin:18px 0 0"><a class="cta" href="mailto:${esc(encodeURIComponent(kit.email).replace(/%40/g, '@'))}">Work with me</a></p>` : ''}</section>
-${s.length ? `<section class="card"><h2>Audience</h2><div class="stats">${s.join('')}</div>${stats.channels && stats.channels.length > 1 ? `<p style="margin:14px 0 0;color:#64748b;font-size:.9rem">${stats.channels.map((c) => `${esc(net(c.type))} ${num(c.followers)}`).join(' · ')}</p>` : ''}</section>` : ''}
-${kit.rates.length ? `<section class="card"><h2>Rates</h2>${kit.rates.map((r) => `<div class="rate"><div><b>${esc(r.label)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</div>${r.price ? `<span class="p">${esc(r.price)}</span>` : ''}</div>`).join('')}</section>` : ''}
+<section class="card hero"><div class="cover"></div><div class="hb"><div class="who"><span class="ava">${esc((kit.title || '?').trim().charAt(0).toUpperCase())}</span>${kit.email ? `<a class="cta" href="mailto:${esc(encodeURIComponent(kit.email).replace(/%40/g, '@'))}">Work with me</a>` : ''}</div><h1>${esc(kit.title)}</h1>${kit.tagline ? `<p class="sub">${esc(kit.tagline)}</p>` : ''}<div class="chips">${(kit.niche || '').split(/[,·]/).map((x) => x.trim()).filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}${(stats.channels ?? []).map((c) => `<span><i class="dot"></i>${esc(net(c.type))} · ${num(c.followers)}</span>`).join('')}</div>${kit.bio ? `<p class="bio">${esc(kit.bio)}</p>` : ''}</div></section>
+${s.length ? `<section class="card"><h2>Audience</h2><div class="stats">${s.join('')}</div></section>` : ''}
+${kit.rates.length ? `<section class="card"><h2>Packages</h2><div class="packs">${kit.rates.map((r) => `<div class="pack"><b>${esc(r.label)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}<span class="p">${esc(r.price || 'Ask me')}</span></div>`).join('')}</div></section>` : ''}
 ${links.length ? `<section class="card"><h2>Links people open</h2>${links.map((l) => `<div class="rate"><div><b>${esc(linkLabel(l.url))}</b></div><span class="p">${num(l.clicks)} clicks</span></div>`).join('')}<p style="margin:10px 0 0;color:#64748b;font-size:.85rem">Clicks on links in my posts, last ${k.days} days.</p></section>` : ''}
 ${top.length ? `<section class="card"><h2>Posts that worked</h2>${top.map((p) => `<div class="post"><p>${esc(p.text.length > 220 ? `${p.text.slice(0, 217)}…` : p.text)}</p><small>${esc(net(p.network))} · ${num(p.views)} views · ${num(p.reactions)} reactions</small></div>`).join('')}</section>` : ''}`;
   return shell(`${kit.title} · Media kit`, kit.accent, body, kit.tagline || kit.bio);

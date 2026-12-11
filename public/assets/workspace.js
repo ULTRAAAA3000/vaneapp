@@ -47,6 +47,30 @@
     var m = (WS.S.members || []).filter(function (x) { return x.email === email; })[0];
     return m ? (m.displayName || m.name || m.email.split('@')[0]) : String(email || '').split('@')[0];
   };
+  // networks as people recognise them: a brand colour and a glyph (used by the post previews and the week strip)
+  var NETS = { bluesky: ['Bluesky', '#1185fe', 'B'], mastodon: ['Mastodon', '#6364ff', 'M'], telegram: ['Telegram', '#29a9eb', 'T'], threads: ['Threads', '#e7e7ea', '@'], x: ['X', '#e7e7ea', 'X'], linkedin: ['LinkedIn', '#0a66c2', 'in'], discord: ['Discord', '#5865f2', 'D'], slack: ['Slack', '#e01e5a', 'S'], devto: ['dev.to', '#e7e7ea', 'dev'], hashnode: ['Hashnode', '#2962ff', 'H'], reddit: ['Reddit', '#ff4500', 'r'], facebook: ['Facebook', '#1877f2', 'f'], instagram: ['Instagram', '#e1306c', 'ig'], pinterest: ['Pinterest', '#e60023', 'P'], youtube: ['YouTube', '#ff0033', 'YT'], webhook: ['Webhook', '#8b8d98', '↗'], vane: ['Vane feed', '#7c83ff', 'V'] };
+  WS.net = function (type) { var n = NETS[type] || [type || 'Channel', '#8b8d98', '•']; return { name: n[0], color: n[1], glyph: n[2] }; };
+  WS.chan = function (id) { return WS.S.channels.filter(function (x) { return x.id === id; })[0] || null; };
+  WS.netBadge = function (type, size) { var n = WS.net(type), dark = /#e7e7ea/.test(n.color); return '<span class="wv-net" title="' + WS.esc(n.name) + '" style="--n:' + n.color + ';' + (size ? 'width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.45) + 'px;' : '') + (dark ? 'color:#0b0b0e;' : '') + '">' + WS.esc(n.glyph) + '</span>'; };
+  var STATUS = { draft: ['Draft', 'gray'], returned: ['Returned', 'red'], review: ['In review', 'amber'], approved: ['Approved', 'green'], scheduled: ['Scheduled', 'blue'] };
+  WS.statusPill = function (st) { var s = STATUS[st] || [st, 'gray']; return '<span class="wv-pill t-' + s[1] + '">' + WS.esc(s[0]) + '</span>'; };
+  WS.when = function (t) {
+    if (!t) return 'No time yet';
+    var d = new Date(t * 1000), today = new Date(), tm = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    var day = d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === tm.toDateString() ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    return day + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+  /** a post as it will look on the network: who posts it, where, the text, the picture; the footer is for the team */
+  WS.postPreview = function (it, foot) {
+    var ch = (it.channelIds || []).map(WS.chan).filter(Boolean), first = ch[0], ws = (WS.S.ws && WS.S.ws.name) || 'Your brand';
+    var handle = first ? first.name : 'No channel yet';
+    var media = it.mediaUrl ? (/\.(mp4|mov|webm)(\?|$)/i.test(it.mediaUrl) ? '<div class="wv-media wv-video">▶ Video</div>' : '<div class="wv-media"><img src="' + WS.esc(it.mediaUrl) + '" alt="" loading="lazy" /></div>') : '';
+    return '<article class="wv-post" data-open="' + WS.esc(it.id) + '" tabindex="0" data-status="' + WS.esc(it.status) + '">' +
+      '<header><span class="wv-brand">' + WS.esc(ws.trim().charAt(0).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + WS.esc(ws) + '</b><small>' + WS.esc(handle) + '</small></span>' +
+      '<span class="wv-nets">' + (ch.length ? ch.map(function (c) { return WS.netBadge(c.type); }).join('') : '') + '</span></header>' +
+      '<p class="wv-text">' + WS.esc(it.content || 'Empty post') + '</p>' + media +
+      '<footer>' + WS.statusPill(it.status) + '<span class="wv-time">' + WS.esc(WS.when(it.scheduledAt)) + '</span>' + (it.comments ? '<span class="wv-com">' + it.comments + ' 💬</span>' : '') + '<span class="flex-1"></span>' + WS.avatar(it.authorEmail, 22) + (foot || '') + '</footer></article>';
+  };
   WS.chanName = function (id) { var c = WS.S.channels.filter(function (x) { return x.id === id; })[0]; return c ? c.name : 'removed channel'; };
 
   // ── drawers and modals (focus is kept inside, Escape closes)
@@ -81,6 +105,7 @@
     if (!sec) return;
     current = sec.id; curSec = sec;
     drawSide(); $('wsTopTitle').textContent = sec.label;
+    if (window.VaneShell) { VaneShell.mount(WS.S.solo ? 'workspace' : 'workspace', { search: true }); VaneShell.bar([WS.S.ws ? WS.S.ws.name : 'Workspace', sec.label], WS.S.me || ''); }
     var old = $('view'), view = document.createElement('div');   // a fresh element each time: the entrance animation restarts and no old listener survives
     view.id = 'view'; view.className = 'ws-view'; old.parentNode.replaceChild(view, old);
     close();

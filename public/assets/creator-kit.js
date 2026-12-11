@@ -8,21 +8,30 @@
   function blank() { return { slug: suggest, title: '', tagline: '', bio: '', niche: '', email: '', accent: COLORS[0], rates: [], show: { followers: true, reach: true, engagement: true, posts: false, top: true, links: false }, topPosts: [], published: false }; }
   var snap = function () { return JSON.stringify(K); };
 
+  // the kit as brands see it: a storefront (cover, who, live numbers, networks, packages with prices, work that performed)
+  var NETS = { bluesky: ['Bluesky', '#1185fe', 'B'], mastodon: ['Mastodon', '#6364ff', 'M'], telegram: ['Telegram', '#29a9eb', 'T'], threads: ['Threads', '#e7e7ea', '@'], x: ['X', '#e7e7ea', 'X'], linkedin: ['LinkedIn', '#0a66c2', 'in'], discord: ['Discord', '#5865f2', 'D'], youtube: ['YouTube', '#ff0033', 'YT'], instagram: ['Instagram', '#e1306c', 'ig'], devto: ['dev.to', '#e7e7ea', 'dev'] };
+  function net(t) { var n = NETS[t] || [t, '#8b8d98', '•']; return '<span class="wv-net" style="--n:' + n[1] + ';' + (/e7e7ea/.test(n[1]) ? 'color:#0b0b0e;' : '') + '" title="' + esc(n[0]) + '">' + esc(n[2]) + '</span>'; }
   function preview() {
     var s = [];
-    if (K.show.followers) s.push([CR.num(stats.followers || 0), 'followers']);
-    if (K.show.reach) s.push([CR.num(stats.reach || 0), 'views · 90 days']);
-    if (K.show.engagement) s.push([stats.engagement === null || stats.engagement === undefined ? '–' : stats.engagement + '%', 'engagement']);
-    if (K.show.posts) s.push([CR.num(stats.posts || 0), 'posts · 90 days']);
+    if (K.show.followers) s.push([CR.num(stats.followers || 0), 'Followers']);
+    if (K.show.reach) s.push([CR.num(stats.reach || 0), 'Views, 90 days']);
+    if (K.show.engagement) s.push([stats.engagement === null || stats.engagement === undefined ? '–' : stats.engagement + '%', 'Engagement']);
+    if (K.show.posts) s.push([CR.num(stats.posts || 0), 'Posts, 90 days']);
     var picked = K.show.top ? cand.filter(function (c) { return K.topPosts.indexOf(c.id) >= 0; }) : [];
     var lk = K.show.links ? links.filter(function (l) { return l.clicks > 0; }).slice(0, 5) : [];
-    return '<div class="cr-prev" style="--a:' + esc(K.accent) + '"><span class="cr-prev-tag">' + esc(K.niche || 'Media kit') + '</span><h3>' + esc(K.title || 'Your name') + '</h3>' +
-      (K.tagline ? '<p class="cr-prev-sub">' + esc(K.tagline) + '</p>' : '<p class="cr-prev-sub dim">A one-line pitch</p>') + (K.bio ? '<p class="cr-prev-bio">' + esc(K.bio) + '</p>' : '') +
-      (K.email ? '<span class="cr-prev-cta">Work with me</span>' : '') +
-      (s.length ? '<div class="cr-prev-stats">' + s.map(function (x) { return '<div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' : '') +
-      (K.rates.length ? '<div class="cr-prev-rates">' + K.rates.filter(function (r) { return r.label; }).map(function (r) { return '<div><span>' + esc(r.label) + '</span><b>' + esc(r.price) + '</b></div>'; }).join('') + '</div>' : '') +
-      (lk.length ? '<div class="cr-prev-rates">' + lk.map(function (l) { return '<div><span>' + esc(linkLabel(l.url)) + '</span><b>' + CR.num(l.clicks) + ' clicks</b></div>'; }).join('') + '</div>' : '') +
-      (picked.length ? '<div class="cr-prev-posts">' + picked.map(function (p) { return '<p>' + esc(p.text.slice(0, 110)) + (p.text.length > 110 ? '…' : '') + '<small>' + CR.num(p.views) + ' views · ' + CR.num(p.reactions) + ' reactions</small></p>'; }).join('') + '</div>' : '') + '</div>';
+    var chans = K.show.followers && stats.channels ? stats.channels : [];
+    var name = K.title || 'Your name', rates = K.rates.filter(function (r) { return r.label; });
+    return '<div class="ck" style="--a:' + esc(K.accent) + '"><div class="ck-cover"></div><div class="ck-body">' +
+      '<div class="ck-who"><span class="ck-ava">' + esc(name.trim().charAt(0).toUpperCase() || 'Y') + '</span>' + (K.email ? '<span class="ck-cta">Book a collab</span>' : '') + '</div>' +
+      '<h3 class="ck-name' + (K.title ? '' : ' dim') + '">' + esc(name) + '</h3>' +
+      '<p class="ck-tag' + (K.tagline ? '' : ' dim') + '">' + esc(K.tagline || 'A one-line pitch') + '</p>' +
+      '<div class="ck-chips">' + (K.niche ? K.niche.split(/[,·]/).map(function (x) { return x.trim() ? '<span>' + esc(x.trim()) + '</span>' : ''; }).join('') : '') + chans.map(function (c) { return '<span class="ck-net">' + net(c.type) + CR.num(c.followers) + '</span>'; }).join('') + '</div>' +
+      (K.bio ? '<p class="ck-bio">' + esc(K.bio) + '</p>' : '') +
+      (s.length ? '<div class="ck-stats">' + s.map(function (x) { return '<div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' : '') +
+      (rates.length ? '<h4 class="ck-h">Packages</h4><div class="ck-packs">' + rates.map(function (r, i) { return '<div class="ck-pack' + (i === 0 ? ' top' : '') + '"><b>' + esc(r.label) + '</b>' + (r.note ? '<small>' + esc(r.note) + '</small>' : '') + '<strong>' + esc(r.price || 'Ask') + '</strong></div>'; }).join('') + '</div>' : '') +
+      (picked.length ? '<h4 class="ck-h">Work that performed</h4><div class="ck-posts">' + picked.map(function (p) { return '<div><p>' + esc(p.text.slice(0, 140)) + (p.text.length > 140 ? '…' : '') + '</p><small>' + CR.num(p.views) + ' views · ' + CR.num(p.reactions) + ' reactions</small></div>'; }).join('') + '</div>' : '') +
+      (lk.length ? '<h4 class="ck-h">Links people open</h4><div class="ck-links">' + lk.map(function (l) { return '<div><span>' + esc(linkLabel(l.url)) + '</span><b>' + CR.num(l.clicks) + '</b></div>'; }).join('') + '</div>' : '') +
+      '</div></div>';
   }
   function linkLabel(u) { try { var x = new URL(u), t = (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, ''); return t.length > 60 ? t.slice(0, 57) + '…' : t; } catch (e) { return String(u).slice(0, 60); } }
   function linkList() {

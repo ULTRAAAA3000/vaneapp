@@ -15,8 +15,12 @@
   function progress(d) { var n = d.deliverables.length, k = d.deliverables.filter(function (x) { return x.done; }).length; return n ? k + '/' + n : ''; }
   function card(d) {
     var late = d.dueAt && d.dueAt * 1000 < Date.now() && ['agreed', 'producing'].indexOf(d.stage) >= 0;
-    return '<button type="button" class="ws-post cr-deal" draggable="true" data-id="' + d.id + '"><b class="block truncate">' + esc(d.brand) + '</b>' + (d.title ? '<span class="block truncate text-white/60">' + esc(d.title) + '</span>' : '') +
-      '<span class="cr-deal-meta">' + (d.valueCents ? '<span class="ws-chip ok">' + esc(CR.money(d.valueCents, d.currency)) + '</span>' : '') + (d.dueAt ? '<span class="ws-chip' + (late ? ' bad' : '') + '">' + CR.icon('clock', 'h-3 w-3') + ' ' + CR.date(d.dueAt) + '</span>' : '') + (progress(d) ? '<span class="ws-chip">' + progress(d) + '</span>' : '') + (d.share ? '<span class="ws-chip acc">' + CR.icon('link', 'h-3 w-3') + '</span>' : '') + '</span></button>';
+    var h = 0, i; for (i = 0; i < d.brand.length; i++) h = (h * 31 + d.brand.charCodeAt(i)) >>> 0;
+    var hue = h % 360, ini = d.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+    return '<button type="button" class="ws-post cr-deal dv" draggable="true" data-id="' + d.id + '">' +
+      '<span class="dv-top"><span class="dv-logo" style="--h:' + hue + '">' + esc(ini) + '</span><span class="min-w-0 flex-1"><b class="block truncate">' + esc(d.brand) + '</b>' + (d.title ? '<small class="block truncate">' + esc(d.title) + '</small>' : '') + '</span></span>' +
+      (d.valueCents ? '<span class="dv-value">' + esc(CR.money(d.valueCents, d.currency)) + '</span>' : '') +
+      '<span class="cr-deal-meta">' + (d.dueAt ? '<span class="ws-chip' + (late ? ' bad' : '') + '">' + CR.icon('clock', 'h-3 w-3') + ' ' + CR.date(d.dueAt) + '</span>' : '') + (progress(d) ? '<span class="ws-chip">' + progress(d) + '</span>' : '') + (d.share ? '<span class="ws-chip acc">' + CR.icon('link', 'h-3 w-3') + ' shared</span>' : '') + '</span></button>';
   }
   function paint(view) {
     var s = summary;

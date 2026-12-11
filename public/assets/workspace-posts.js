@@ -6,7 +6,7 @@
   var COLS = [['draft', 'Draft', 'Ideas on their way to review'], ['review', 'In review', 'Waiting for the owner'], ['approved', 'Approved', 'Ready to schedule'], ['scheduled', 'Scheduled', 'Handed over to Vane Post']];
   var FLOW = ['draft', 'review', 'approved', 'scheduled'];
   var DONE = { submit: 'Sent to review.', withdraw: 'Withdrawn.', approve: 'Approved.', 'return': 'Returned with your comment.', schedule: 'Scheduled. It is now a post in Vane Post.' };
-  var P = { items: [], clients: [], client: '', layout: 'board', month: new Date(), pulse: '', media: null, lib: null }, view = null;
+  var P = { items: [], clients: [], client: '', layout: 'feed', month: new Date(), week: 0, pulse: '', media: null, lib: null }, view = null;
 
   var colOf = function (i) { return i.status === 'returned' ? 'draft' : i.status; };
   var mayTouch = function (i) { return WS.S.role === 'owner' || ((WS.S.role === 'editor' || WS.S.role === 'manager') && i.authorId === WS.S.meId); };
@@ -47,18 +47,53 @@
         return '<div class="ws-day' + (c.getMonth() !== mo ? ' out' : '') + (c.toDateString() === today ? ' today' : '') + '"><span class="text-white/50">' + c.getDate() + '</span>' + its.slice(0, 3).map(function (it) { return '<button type="button" data-open="' + esc(it.id) + '" title="' + esc(it.content.slice(0, 80)) + '">' + esc(it.content.slice(0, 40)) + '</button>'; }).join('') + (its.length > 3 ? '<span class="mt-1 block text-white/40">+' + (its.length - 3) + ' more</span>' : '') + '</div>';
       }).join('') + '</div>' + (undated.length ? '<h2 class="ws-h2 mt-5">No time yet · ' + undated.length + '</h2><div class="flex flex-wrap gap-2">' + undated.map(function (it) { return '<button type="button" class="ws-chip" data-open="' + esc(it.id) + '">' + esc(it.content.slice(0, 40)) + '</button>'; }).join('') + '</div>' : '');
   }
+  // ── feed: the week at a glance, then every post as it will look on its network, by day
+  function monday(off) { var t = new Date(), d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7) + off * 7); return d; }
+  function quick(i) {
+    if (WS.S.frozen) return '';
+    var owner = WS.S.role === 'owner', approver = owner || WS.S.role === 'manager';
+    if (WS.S.solo) return owner && (i.status === 'draft' || i.status === 'returned') ? '<button class="btn btn-white btn-sm" data-act="schedule" data-id="' + esc(i.id) + '">Schedule</button>' : '';
+    if (i.status === 'review' && approver) return '<button class="btn btn-white btn-sm" data-act="approve" data-id="' + esc(i.id) + '">Approve</button>';
+    if (i.status === 'approved' && owner) return '<button class="btn btn-white btn-sm" data-act="schedule" data-id="' + esc(i.id) + '">Schedule</button>';
+    if ((i.status === 'draft' || i.status === 'returned') && mayTouch(i)) return '<button class="btn btn-ghost btn-sm" data-act="submit" data-id="' + esc(i.id) + '">Send to review</button>';
+    return '';
+  }
+  function week() {
+    var m = monday(P.week), today = new Date().toDateString(), days = [], d, k;
+    for (k = 0; k < 7; k++) { d = new Date(m.getFullYear(), m.getMonth(), m.getDate() + k); days.push(d); }
+    var end = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 6);
+    return '<section class="wv-week"><div class="wv-week-head"><b>' + m.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' – ' + end.toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</b><span class="flex gap-1"><button class="btn btn-ghost btn-sm" data-week="-1" aria-label="Previous week">‹</button><button class="btn btn-ghost btn-sm" data-week="0">This week</button><button class="btn btn-ghost btn-sm" data-week="1" aria-label="Next week">›</button></span></div>' +
+      '<div class="wv-days">' + days.map(function (day) {
+        var its = P.items.filter(function (i) { return i.scheduledAt && new Date(i.scheduledAt * 1000).toDateString() === day.toDateString(); }).sort(function (a, b) { return a.scheduledAt - b.scheduledAt; });
+        return '<div class="wv-day' + (day.toDateString() === today ? ' today' : '') + (day < new Date(new Date().toDateString()) ? ' past' : '') + '"><span class="wv-dname">' + day.toLocaleDateString([], { weekday: 'short' }) + '</span><span class="wv-dnum">' + day.getDate() + '</span>' +
+          its.slice(0, 4).map(function (i) { var c = (i.channelIds || []).map(WS.chan).filter(Boolean)[0]; return '<button type="button" class="wv-slot" data-open="' + esc(i.id) + '" data-status="' + esc(i.status) + '" title="' + esc(i.content.slice(0, 90)) + '">' + (c ? WS.netBadge(c.type, 16) : '') + '<span>' + new Date(i.scheduledAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</span></button>'; }).join('') +
+          (its.length > 4 ? '<span class="wv-more">+' + (its.length - 4) + '</span>' : '') + (its.length ? '' : '<span class="wv-free">free</span>') + '</div>';
+      }).join('') + '</div></section>';
+  }
+  function feed() {
+    var list = P.items.slice().sort(function (a, b) { return (a.scheduledAt || 9e12) - (b.scheduledAt || 9e12); }), groups = [], last = null;
+    list.forEach(function (i) {
+      var key = i.scheduledAt ? new Date(i.scheduledAt * 1000).toDateString() : 'none';
+      if (key !== last) { groups.push({ key: key, label: i.scheduledAt ? WS.when(i.scheduledAt).split(' · ')[0] : 'No time yet', items: [] }); last = key; }
+      groups[groups.length - 1].items.push(i);
+    });
+    var counts = ['review', 'approved', 'draft'].map(function (st) { var n = P.items.filter(function (i) { return colOf(i) === st; }).length; return n ? '<span class="wv-count t-' + ({ review: 'amber', approved: 'green', draft: 'gray' })[st] + '"><b>' + n + '</b> ' + ({ review: 'waiting for review', approved: 'ready to schedule', draft: 'drafts' })[st] + '</span>' : ''; }).join('');
+    return week() + (counts ? '<div class="wv-counts">' + counts + '</div>' : '') + '<div class="wv-flow">' + groups.map(function (g) {
+      return '<section class="wv-group"><h2 class="wv-gh"><span>' + esc(g.label) + '</span><i>' + g.items.length + '</i></h2><div class="wv-grid">' + g.items.map(function (i) { return WS.postPreview(i, quick(i)); }).join('') + '</div></section>';
+    }).join('') + '</div>';
+  }
   function paint() {
     if (!view) return;
     var body = $('pBody');
     if (!body) return;
-    body.innerHTML = P.items.length || P.client ? (P.layout === 'board' ? board() : calendar()) :
+    body.innerHTML = P.items.length || P.client ? (P.layout === 'feed' ? feed() : P.layout === 'board' ? board() : calendar()) :
       WS.emptyState('posts', 'No posts yet', WS.can('edit') ? 'Propose the first post. It starts as a draft only your team sees.' : 'The team has not proposed any post yet.', WS.can('edit') && !WS.S.frozen ? '<button class="btn btn-white btn-sm mt-4" data-new="1">New post</button>' : '');
     var c = body.querySelector('.ws-col.over'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   }
   function shell() {
     var pick = P.clients.length ? '<select class="field !w-auto !py-2 text-sm" id="pClient" aria-label="Client"><option value="">All posts</option>' + P.clients.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === P.client ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' : '';
     view.innerHTML = WS.frozenHtml() + '<div class="ws-head"><div><h1 class="ws-h1">Posts</h1><p class="ws-sub">' + (WS.S.solo ? 'Write a draft, then schedule it. Drag a card to Scheduled, or open it for the ' : 'Draft, review, approve, schedule. Drag a card to the next column, or open it for the ') + 'details.</p></div><div class="flex flex-wrap items-center gap-2">' + pick +
-      '<span class="ws-seg" role="group" aria-label="Layout"><button type="button" data-layout="board" aria-pressed="' + (P.layout === 'board') + '">Board</button><button type="button" data-layout="calendar" aria-pressed="' + (P.layout === 'calendar') + '">Calendar</button></span>' +
+      '<span class="ws-seg" role="group" aria-label="Layout"><button type="button" data-layout="feed" aria-pressed="' + (P.layout === 'feed') + '">Feed</button><button type="button" data-layout="board" aria-pressed="' + (P.layout === 'board') + '">Board</button><button type="button" data-layout="calendar" aria-pressed="' + (P.layout === 'calendar') + '">Calendar</button></span>' +
       (WS.can('edit') && !WS.S.frozen ? '<button class="btn btn-white btn-sm" data-new="1">' + WS.icon('plus', 'mr-1 inline h-4 w-4') + ' New post</button>' : '') + '</div></div><div id="pBody"></div>';
     paint();
   }
@@ -183,14 +218,16 @@
   // ── wiring
   function wire() {
     view.addEventListener('click', function (e) {
-      var t = e.target.closest ? e.target.closest('[data-open],[data-new],[data-layout],[data-month]') : null;
+      var t = e.target.closest ? e.target.closest('[data-act],[data-week],[data-open],[data-new],[data-layout],[data-month]') : null;
       if (!t) return;
+      if (t.hasAttribute('data-act')) { e.stopPropagation(); t.disabled = true; return act(t.getAttribute('data-id'), t.getAttribute('data-act')).then(function (r) { if (!r || !r.ok) t.disabled = false; }); }
+      if (t.hasAttribute('data-week')) { var w = Number(t.getAttribute('data-week')); P.week = w === 0 ? 0 : P.week + w; return paint(); }
       if (t.hasAttribute('data-new')) return openNew();
       if (t.hasAttribute('data-open')) return openPost(t.getAttribute('data-open'));
       if (t.hasAttribute('data-layout')) { P.layout = t.getAttribute('data-layout'); return shell(); }
       var d = Number(t.getAttribute('data-month')); P.month = d === 0 ? new Date() : new Date(P.month.getFullYear(), P.month.getMonth() + d, 1); paint();
     });
-    view.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('.ws-post')) openPost(e.target.getAttribute('data-open')); });
+    view.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('.ws-post, .wv-post')) openPost(e.target.getAttribute('data-open')); });
     view.addEventListener('change', function (e) { if (e.target.id === 'pClient') { P.client = e.target.value; load().then(paint); } });
     var dragId = null, dragFrom = null;
     view.addEventListener('dragstart', function (e) { var c = e.target.closest ? e.target.closest('.ws-post') : null; if (!c) return; dragId = c.getAttribute('data-open'); dragFrom = c.closest('.ws-col').getAttribute('data-col'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (x) { /* old browsers */ } c.style.opacity = '.45'; WS.live.item = dragId; WS.live.dragging = true; });

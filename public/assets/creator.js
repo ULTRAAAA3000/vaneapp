@@ -71,6 +71,7 @@
     var sec = CR.sections.filter(function (s) { return s.id === id; })[0] || CR.sections[0];
     if (!sec) return;
     current = sec.id; drawSide(); $('crTopTitle').textContent = sec.label;
+    if (window.VaneShell) { VaneShell.mount('creator'); VaneShell.bar(['Creator', sec.label], CR.S.name || ''); }
     var old = $('view'), view = document.createElement('div');
     view.id = 'view'; view.className = 'ws-view'; old.parentNode.replaceChild(view, old);
     close();
