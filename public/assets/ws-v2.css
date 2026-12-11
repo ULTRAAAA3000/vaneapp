@@ -392,3 +392,5 @@ body.vr-has-search .ws-link.ws-search { display: none; }
   .vp-has-side.vp-sub #app { padding-top: 28px; }
 }
 .vp-sub #wsPanel { display: none !important; }
+/* the product cards (Feed, Studio, Analytics, Workspace, Creator): the rail opens those now, so they stay only where there is no rail */
+@media (min-width: 901px) { .vp-body #app > section:has(> .handoff) { display: none !important; } }
