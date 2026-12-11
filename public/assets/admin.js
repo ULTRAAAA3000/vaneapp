@@ -215,7 +215,7 @@
   $('logout').addEventListener('click', function () { call('POST', '/api/admin/logout').then(function () { toGate('Signed out.'); }); });
 
   // ───────────────────────── navigation ─────────────────────────
-  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['cowork', 'Cowork'], ['beta', 'Beta'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['users', 'Users'], ['profiles', 'Profiles'], ['feed', 'Feed'], ['plans', 'Plans'], ['orders', 'Orders'], ['networks', 'Networks'], ['modules', 'Modules'], ['cowork', 'Cowork'], ['beta', 'Beta'], ['guests', 'Guests'], ['integrations', 'Integrations'], ['feedback', 'Feedback'], ['reports', 'Reports'], ['chats', 'Chats'], ['ai', 'AI'], ['social', 'Social'], ['traffic', 'Traffic'], ['search', 'Search'], ['security', 'Security'], ['settings', 'Settings'], ['activity', 'Activity']];
   function route() {
     var tab = (location.hash || '#overview').slice(1);
     if (!TABS.some(function (t) { return t[0] === tab; })) tab = 'overview';
@@ -1015,6 +1015,43 @@
     call('PUT', '/api/admin/beta', body).then(function (r) { if (r.ok) Vane.toast('ok', done || 'Saved.'); else Vane.toast('err', r.error); route(); });
   }
 
+  // ── Guests: "Continue as a guest" on the login page. Its numbers live in Plans (row "Guest"); here: how long it lasts and which modules it may touch
+  var GUEST_PRESETS = [[7, '1 week'], [14, '2 weeks'], [30, '1 month']];
+  VIEWS.guests = function (seq) {
+    call('GET', '/api/admin/guests').then(function (r) {
+      if (!alive(seq)) return;
+      if (!r.ok) return show(seq, errorBox(r.error));
+      S.guests = r.data;
+      var g = r.data, groups = [];
+      g.features.forEach(function (f) { if (groups.indexOf(f.group) < 0) groups.push(f.group); });
+      var row = function (name, hint, control) {
+        return '<div class="flex items-center justify-between gap-4 border-t border-white/[0.06] py-3.5 first:border-0"><div class="min-w-0"><div class="text-sm font-medium">' + name + '</div><div class="mt-0.5 text-xs leading-relaxed text-white/45">' + hint + '</div></div>' + control + '</div>';
+      };
+      var presets = GUEST_PRESETS.map(function (x) { return '<button type="button" class="chip" data-act="guest-days" data-days="' + x[0] + '" aria-pressed="' + (g.settings.days === x[0]) + '"><span>' + x[1] + '</span></button>'; }).join('');
+      show(seq, title('Guests', '"Continue as a guest" on the login page: no e-mail, no sign-up. It makes a tiny account, straight on the Guest plan below, so people can try Vane before committing.') +
+        (g.plan.exists && g.plan.active ? '' : '<div class="mb-4 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3.5 text-sm text-amber-200">The Guest plan is missing or switched off, so the button on the login page will refuse everyone. Run <code>schema.sql</code> again (it adds the row “guest”) and check <a class="underline" href="#plans">Plans</a>.</div>') +
+        '<div class="grid gap-4 lg:grid-cols-3"><div class="space-y-4 lg:col-span-2">' +
+          card('How long a guest account lasts',
+            row('Days from sign-up', 'Once it passes, the account quietly falls back to the Free Trial (it is never deleted or signed out).',
+              '<div class="flex flex-wrap items-center justify-end gap-2">' + presets + '<input class="field !w-24 text-right" type="number" min="1" max="365" step="1" data-act="guest-days-input" value="' + g.settings.days + '" aria-label="Days" /><span class="text-xs text-white/45">days</span></div>')) +
+          groups.map(function (gr) {
+            return card(esc(gr), table([
+              { h: 'Module', r: function (f) { return '<div class="font-medium">' + esc(f.name) + '</div><div class="text-[11px] text-white/40">' + esc(f.about) + '</div>'; } },
+              { h: 'Guest accounts', r: function (f) { return f.locked ? '<span class="text-amber-300">Locked</span>' : '<span class="text-emerald-300">Allowed</span>'; } },
+              { h: 'Allowed', cls: 'text-right', r: function (f) { return '<button type="button" class="switch" role="switch" data-act="guest-lock" data-key="' + esc(f.key) + '" data-name="' + esc(f.name) + '" aria-checked="' + !f.locked + '" aria-label="' + esc(f.name) + '"></button>'; } }
+            ], g.features.filter(function (f) { return f.group === gr; })));
+          }).join('') +
+        '</div><div class="space-y-4">' +
+          card('Guest plan', '<p class="text-sm leading-relaxed text-white/60"><b class="text-white">' + num(g.accounts) + '</b> accounts are guests right now.</p>' +
+            '<p class="mt-3 text-sm leading-relaxed text-white/60">Posts, channels, AI credits and storage are set like any other plan: <a class="underline" href="#plans">Plans → Guest</a>. Keep it small: that is the whole point of a guest account.</p>' +
+            '<p class="mt-3 text-sm leading-relaxed text-white/60">A locked module answers a guest account with “needs a full account” (HTTP 403). Everybody else is unaffected.</p>') +
+        '</div></div>');
+    });
+  };
+  function putGuests(body, done) {
+    call('PUT', '/api/admin/guests', body).then(function (r) { if (r.ok) Vane.toast('ok', done || 'Saved.'); else Vane.toast('err', r.error); route(); });
+  }
+
   // ── Integrations (Claude, ChatGPT, Make, Zapier, …): how each is set up, whether it is on, and how much it is used
   function trend(cur, prev) {
     if (!prev) return cur ? '<span class="text-sky-300">new</span>' : '<span class="text-white/35">—</span>';
@@ -1798,6 +1835,8 @@
     if (betaPct) { putBeta({ discountPercent: Math.round(Number(betaPct.value)) }, 'Saved.'); return; }
     var betaDays = e.target.closest('[data-act="beta-days-input"]');
     if (betaDays) { putBeta({ days: Math.round(Number(betaDays.value)) }, 'Saved.'); return; }
+    var guestDays = e.target.closest('[data-act="guest-days-input"]');
+    if (guestDays) { putGuests({ days: Math.round(Number(guestDays.value)) }, 'Saved.'); return; }
     var el = e.target.closest('[data-act="num"]');
     if (el) putSetting(el.dataset.key, Number(el.value));
   });
@@ -1877,6 +1916,12 @@
       var open = el.getAttribute('aria-checked') !== 'true';   // the switch says "allowed"
       var locked = S.beta.features.filter(function (f) { return f.key === el.dataset.key ? !open : f.locked; }).map(function (f) { return f.key; });
       putBeta({ locked: locked }, el.dataset.name + (open ? ' is allowed for Beta accounts.' : ' is locked for Beta accounts.'));
+    }
+    else if (a === 'guest-days') putGuests({ days: Number(el.dataset.days) }, 'Guest accounts now last ' + el.dataset.days + ' days.');
+    else if (a === 'guest-lock') {
+      var gOpen = el.getAttribute('aria-checked') !== 'true';   // the switch says "allowed"
+      var gLocked = S.guests.features.filter(function (f) { return f.key === el.dataset.key ? !gOpen : f.locked; }).map(function (f) { return f.key; });
+      putGuests({ locked: gLocked }, el.dataset.name + (gOpen ? ' is allowed for guest accounts.' : ' is locked for guest accounts.'));
     }
     else if (a === 'mod-except-add') {
       var exMail = $('modExEmail').value.trim();

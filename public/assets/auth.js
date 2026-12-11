@@ -95,6 +95,7 @@
     $('nameRow').classList.toggle('hidden', !reg);
     $('meter').classList.toggle('hidden', !reg);
     $('birthRow').classList.toggle('hidden', !reg);
+    $('guestBtn').classList.toggle('hidden', reg || studio);   // guest mode is for trying Vane Post, not signing in to Studio
     password.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
     label.textContent = reg ? 'Create account' : 'Sign in';
     syncForgot();
@@ -296,6 +297,24 @@
     tsReset();
     if (r.data && r.data.ban) { hideError(); showBan(r.data.ban); return; }
     showError(r.error, r.status === 409 ? email : (r.status === 401 ? password : (r.status === 400 && /birth/i.test(r.error) ? birth : null)));
+  });
+
+  // ── "Continue as a guest": no email, no password, straight into a tiny time-limited account
+  var guestBtn = $('guestBtn'), guestBusy = false;
+  guestBtn.addEventListener('click', async function () {
+    if (guestBusy) return;
+    if (ts.key && !ts.token) return showError('Please complete the human check.');
+    hideError();
+    guestBusy = true;
+    var was = guestBtn.textContent;
+    guestBtn.textContent = 'Starting…';
+    var body = ts.key ? { turnstileToken: ts.token } : {};
+    var r = await Vane.api('POST', '/api/auth/guest', body, { noRedirect: true });
+    if (r.ok) { guestBtn.textContent = 'Redirecting…'; Vane.go(Vane.home()); return; }
+    guestBusy = false;
+    guestBtn.textContent = was;
+    tsReset();
+    showError(r.error);
   });
 
   // ───────────────────────── step 2: the 6-digit code ─────────────────────────
