@@ -25,5 +25,15 @@ APP_URL = "https://vaneapp.dev"   # turns stored R2 keys into public image links
 # Payments (optional, same values as on the Pages project): CRYPTO_WALLET (a var), SOLANA_RPC_URL (a var) and MONOBANK_TOKEN (a secret: `wrangler secret put MONOBANK_TOKEN`).
 # With them the cron also finds crypto payments after the buyer closed the checkout page. Without them payments are still found while the checkout page is open.
 
+# Live presence of a workspace (worker/src/presence.ts): one Durable Object per workspace. The Pages project reaches it through its own
+# PRESENCE binding (root wrangler.toml, script_name = "vaneapp"). Deploy THIS worker first (npm run cron:deploy), then the Pages binding.
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "PresenceRoom"
+
+[[migrations]]
+tag = "presence-v1"
+new_sqlite_classes = ["PresenceRoom"]
+
 [observability]
 enabled = true               # keep logs: Workers & Pages → this worker → Logs

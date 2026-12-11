@@ -24,3 +24,11 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAFYNiz-h1o5Y-W8u"
 # Sender of the emailed 6-digit codes: a domain verified in Resend. A plain value, so it lives HERE (not in the
 # Pages dashboard, and not in worker/wrangler.toml: the cron worker sends no email). RESEND_API_KEY is a Pages secret.
 EMAIL_FROM = "Vane <noreply@vaneapp.dev>"
+
+# Live presence in Workspace (real-time pointers and edits). The class lives in the cron worker (worker/src/presence.ts).
+# Switch this on only AFTER `npm run cron:deploy` has created it: a binding to a class that does not exist yet makes the Pages deploy fail.
+# Until then the workspace uses its polling fallback (functions/api/cowork/presence.ts), which needs nothing.
+# [[durable_objects.bindings]]
+# name = "PRESENCE"
+# class_name = "PresenceRoom"
+# script_name = "vaneapp"

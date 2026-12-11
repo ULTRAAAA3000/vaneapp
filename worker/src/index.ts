@@ -22,6 +22,7 @@ import { isStorageMinute, runStoragePurge } from './storage';
 import { purgeGuests } from '../../functions/api/lib/guest';
 import { runReplyWatch } from '../../functions/api/lib/replywatch';
 import { runInboxSync } from '../../functions/api/lib/inbox';
+export { PresenceRoom } from './presence';
 
 export default {
   async scheduled(_controller: ScheduledController, env: CronEnv, ctx: ExecutionContext): Promise<void> {

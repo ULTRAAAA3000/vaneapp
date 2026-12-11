@@ -83,3 +83,7 @@ Cowork — модуль `cowork` с флагом `preview` (`functions/api/lib/m
 ## Тесты
 
 `scripts/cowork-preview-unit.mjs`, `scripts/cowork-workspace-unit.mjs` и `scripts/cowork-approval-unit.mjs` и `scripts/cowork-client-unit.mjs` и `scripts/cowork-library-unit.mjs` и `scripts/cowork-notify-unit.mjs` и `scripts/cowork-launch-unit.mjs` и `scripts/cowork-review-unit.mjs`: превью закрыто для публики и открыто исключениям; `setModule` переключает `modules_on`; план скрыт; вкладка/страница на месте и без токенов в коде; `/approve` под noindex.
+
+## Real-time presence (2026-12-11)
+A Durable Object per workspace (worker/src/presence.ts, class PresenceRoom in the cron worker) passes pointers, held notes, typing and "I saved" between the open tabs over a WebSocket (/api/cowork/presence-ws). No D1 writes for presence in that mode. Without the PRESENCE binding the browser keeps polling /api/cowork/presence (smoother now: glide time follows the beat, marks change without flicker). Labels say what each person does ("moving “Holiday campaign”", "editing “Launch week…”"); faces with the same text sit in the top bar.
+Switch on: `npm run cron:deploy` (creates the class), then uncomment the PRESENCE binding in the root wrangler.toml and push.

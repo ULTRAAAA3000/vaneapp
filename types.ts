@@ -8,6 +8,8 @@ import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 export interface Env {
   /** D1 database (binding name must match wrangler.toml) */
   DB: D1Database;
+  /** live presence rooms of workspaces (worker/src/presence.ts); absent until the binding is switched on in wrangler.toml */
+  PRESENCE?: DurableObjectNamespace;
   /** Pages' static-files binding: always there on Cloudflare Pages (functions/_middleware.ts serves a page from it under another path) */
   ASSETS: Fetcher;
   /** R2 bucket for post media and the Vane Studio video library */
