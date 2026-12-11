@@ -393,6 +393,12 @@
         '<form id="labForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.lab && d.lab.active ? tag('active', 'ok') + ' ' + (d.lab.endsAt ? 'until ' + esc(when(d.lab.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
           field('lDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
           '<div class="flex items-end justify-end gap-2">' + (d.lab && d.lab.active ? '<button class="btn btn-danger btn-sm" type="button" id="labOff">Switch off</button>' : '') + '<button class="btn btn-white btn-sm" type="submit">' + (d.lab && d.lab.active ? 'Renew' : 'Switch on') + '</button></div></form>' +
+        '<h3 class="mt-7 text-sm font-semibold">Closed previews <span class="text-xs font-normal text-white/40">(this account only)</span></h3>' +
+        '<div class="mt-3 flex flex-wrap gap-2" id="previewGrants">' + ((d.previews && d.previews.list) || []).map(function (m) {
+          var on = d.previews.granted.indexOf(m.id) !== -1;
+          return '<label class="chip cursor-pointer select-none"><input type="checkbox" class="mr-1.5 align-middle" data-grant="' + esc(m.id) + '"' + (on ? ' checked' : '') + ' />' + esc(m.name.replace(/ \(.*$/, '')) + '</label>';
+        }).join('') + '</div>' +
+        '<p class="mt-2 text-xs text-white/45">Opens only that module for this account. Exceptions in Modules open all of them.</p>' +
         '<h3 class="mt-7 text-sm font-semibold">Creator <span class="text-xs font-normal text-white/40">(closed: media kit, deals, weekly coach)</span></h3>' +
         '<form id="creatorForm" class="mt-3 grid grid-cols-2 gap-3" data-id="' + esc(u.id) + '"><p class="col-span-2 text-sm">' + (d.creator && d.creator.active ? tag('active', 'ok') + ' ' + (d.creator.endsAt ? 'until ' + esc(when(d.creator.endsAt)) : 'no end date') : '<span class="text-white/55">Not active.</span>') + '</p>' +
           field('cDays', 'For (days)', '', { ph: 'empty = no end date', type: 'number', attrs: 'min="1" max="3650"' }) +
@@ -455,6 +461,16 @@
         });
       }
       if ($('kitOff')) $('kitOff').addEventListener('click', function () { call('POST', '/api/admin/users', { action: 'creator_kit_off', userId: id }).then(function (g) { if (g.ok) { Vane.toast('ok', 'The media kit is offline.'); openUser(id); } else Vane.toast('err', g.error); }); });
+      [].forEach.call(document.querySelectorAll('#previewGrants [data-grant]'), function (box) {
+        box.addEventListener('change', function () {
+          var mod = box.getAttribute('data-grant'), on = box.checked;
+          box.disabled = true;
+          call('POST', '/api/admin/users', { action: 'module_grant', userId: id, module: mod, enabled: on }).then(function (g) {
+            box.disabled = false;
+            if (g.ok) Vane.toast('ok', on ? 'Opened for this account.' : 'Closed for this account.'); else { box.checked = !on; Vane.toast('err', g.error); }
+          });
+        });
+      });
       $('creatorForm').addEventListener('submit', function (e) { e.preventDefault(); creator(true); });
       if ($('creatorOff')) $('creatorOff').addEventListener('click', function () { creator(false); });
       $('labForm').addEventListener('submit', function (e) { e.preventDefault(); lab(true); });

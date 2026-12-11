@@ -22,7 +22,7 @@
   function load() {
     return Vane.api('GET', '/api/inbox?status=' + S.status).then(function (r) {
       S.loaded = true;
-      if (!r.ok) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; } box.innerHTML = '<div class="ws-card text-sm text-white/60">' + esc(r.status === 503 ? 'Inbox is not open for this account yet.' : (r.error || 'Inbox is not available right now.')) + '</div>'; return; }
+      if (!r.ok) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; } box.innerHTML = '<div class="ws-card text-sm text-white/60">' + esc(r.status === 503 && r.data && r.data.code === 'module_disabled' ? 'Inbox is not open for this account yet. The admin can open it in Admin → Users → this account → Closed previews.' : (r.error || 'Inbox is not available right now.')) + '</div>'; return; }
       S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels;
       if (!cur()) S.sel = shown()[0] ? shown()[0].id : null;
       paint();

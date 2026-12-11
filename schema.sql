@@ -395,6 +395,15 @@ CREATE TABLE IF NOT EXISTS module_exceptions (
   added_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Access to ONE closed preview for one account (/admin → Users → the account → Closed previews), e.g. Inbox for a tester,
+-- without putting the account on the exceptions list (which opens every module). functions/api/lib/moduleexceptions.ts.
+CREATE TABLE IF NOT EXISTS module_grants (
+  user_id   TEXT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  module    TEXT    NOT NULL,
+  added_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (user_id, module)
+);
+
 -- Cowork (closed preview, documentation/COWORK_IMPLEMENTATION.md): a workspace is the owner's account shared with a team.
 -- One workspace per owner. Members have a role (owner, editor, viewer); an invite holds only the SHA-256 of its token.
 CREATE TABLE IF NOT EXISTS workspaces (

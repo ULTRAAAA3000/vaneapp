@@ -248,6 +248,26 @@ console.log('\nA database without the table (before the migration)');
   } finally { console.error = e; }
 }
 
+console.log('\nOne closed preview for one account (module_grants)');
+{
+  const { db, env, cookie } = await world();
+  db.exec(`UPDATE settings SET value = '""' WHERE key = 'modules_on'`); settings.invalidateSettings();   // every preview closed
+  const gate = async (c) => (await mw.onRequest({ request: new Request('https://vaneapp.dev/api/inbox', { headers: { cookie: c } }), env, waitUntil() {}, next: async () => new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }), params: {}, data: {}, functionPath: '/api/inbox' })).status;
+  check('closed Inbox answers 503 for an account without access', (await gate(cookie.u1)) === 503);
+  await exc.setGrant(env, 'u1', 'inbox', true);
+  check('granted: Inbox opens for that account', (await gate(cookie.u1)) === 200);
+  check('…and only Inbox: Agents stays closed for it', (await exc.modulesOffFor(env, 'u1', ['inbox', 'agents'])).join() === 'agents');
+  check('…and only that account', (await gate(cookie.u2)) === 503);
+  await exc.setGrant(env, 'u1', 'inbox', true);
+  check('granting twice keeps one row', db.prepare('SELECT COUNT(*) AS n FROM module_grants').get().n === 1);
+  await exc.setGrant(env, 'u1', 'inbox', false);
+  check('taken back: closed again', (await gate(cookie.u1)) === 503);
+  db.exec('DROP TABLE module_grants');
+  check('no table yet: no grants, no error', (await exc.grantsOf(env, 'u1')).length === 0);
+  await exc.setGrant(env, 'u1', 'inbox', true);
+  check('the first grant creates the table', (await exc.grantsOf(env, 'u1')).join() === 'inbox');
+}
+
 console.log('\nThe admin page');
 {
   const js = readFileSync('public/assets/admin.js', 'utf8');

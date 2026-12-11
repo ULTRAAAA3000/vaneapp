@@ -111,7 +111,31 @@ export async function modulesOffFor(env: Env, userId: string | null, off: string
   if (await isModuleExempt(env, userId)) return [];
   let out = off.includes('cowork') && (await inCowork(env, userId)) ? off.filter((m) => m !== 'cowork') : off;
   if (out.includes('creator') && (await hasCreatorPass(env, userId))) out = out.filter((m) => m !== 'creator');   // a Creator pass opens its own module
+  if (out.length) {
+    const granted = new Set(await grantsOf(env, userId));   // one closed preview given to this account in /admin → Users
+    out = out.filter((m) => !granted.has(m));
+  }
   return out;
+}
+
+const GRANTS_TABLE = `CREATE TABLE IF NOT EXISTS module_grants (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, module TEXT NOT NULL, added_at INTEGER NOT NULL DEFAULT (unixepoch()), PRIMARY KEY (user_id, module))`;
+
+/** The closed previews given to this one account (/admin → Users → Closed previews). Never throws: no table yet means none. */
+export async function grantsOf(env: Env, userId: string): Promise<string[]> {
+  try {
+    const r = await env.DB.prepare('SELECT module FROM module_grants WHERE user_id = ?1').bind(userId).all<{ module: string }>();
+    return (r.results ?? []).map((x) => x.module);
+  } catch {
+    return [];
+  }
+}
+
+/** Give or take one closed preview to one account. The table is created on first use, so this works before db:migrate:module-grants runs. */
+export async function setGrant(env: Env, userId: string, module: string, enabled: boolean): Promise<void> {
+  await env.DB.prepare(GRANTS_TABLE).run();
+  if (enabled) await env.DB.prepare('INSERT INTO module_grants (user_id, module) VALUES (?1, ?2) ON CONFLICT(user_id, module) DO NOTHING').bind(userId, module).run();
+  else await env.DB.prepare('DELETE FROM module_grants WHERE user_id = ?1 AND module = ?2').bind(userId, module).run();
 }
 
 /** Is the person behind this request on the list? Never throws. */

@@ -8,6 +8,7 @@
  *        balance { userId, amountUsd, note? }       put money on the prepaid balance by hand (a gift, a refund paid outside the card), or take it away (negative); never below 0
  *        setup_addons {}                             create the Pro Lab and Creator tables and catalog rows (the same as db:migrate:lab and db:migrate:creator)
  *        creator_kit_off { userId }                  take a person's public media kit offline (the page answers 404 until they publish again)
+ *        module_grant { userId, module, enabled }     give or take one closed preview (Inbox, Agents…) to one account
  *        creator { userId, enabled, days?, note? }   switch Creator (media kit, deals, weekly coach, on top of Pro) on or off for one account
  *        lab { userId, enabled, days?, note? }       switch Pro Lab (the solo workspace, on top of Pro) on or off for one account
  *        ai_pass { userId, enabled, days?, note? }   switch the AI Pass (monthly AI credits, any plan) on or off for one account
@@ -38,6 +39,8 @@ import { loadSubscription, usageSummary } from '../lib/usage';
 import { loadAiPass } from '../lib/aipass';
 import { loadLabPass } from '../lib/labpass';
 import { loadCreatorPass } from '../lib/creatorpass';
+import { grantsOf, setGrant } from '../lib/moduleexceptions';
+import { MODULES } from '../lib/modules';
 import { KIT_CACHE } from '../lib/creator';
 import { ADDON_SETUP } from '../lib/addonsetup';
 import { getInterests, resetInterests, topicLabel } from '../lib/interests';
@@ -126,6 +129,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       aiPass: await loadAiPass(env, id, now),
       lab: await loadLabPass(env, id, now),
       creator: await loadCreatorPass(env, id, now),
+      previews: { granted: await grantsOf(env, id), list: MODULES.filter((m) => m.preview).map((m) => ({ id: m.id, name: m.name })) },
       creatorKit: await env.DB.prepare('SELECT slug, published FROM creator_kits WHERE user_id = ?1').bind(id).first<{ slug: string; published: number }>().catch(() => null),
       apiExtra: await apiExtraView(env, id, sub, now),
       earlyBird: { ...(await earlyBirdOf(env, id)), percent: (await getSettings(env)).beta_discount_percent },
@@ -330,6 +334,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     try { await env.DB.prepare('UPDATE creator_kits SET published = 0, updated_at = unixepoch() WHERE user_id = ?1').bind(b.userId).run(); } catch { return fail(409, 'The database does not have the Creator tables yet.'); }
     KIT_CACHE.clear();
     await audit(env, request, 'user.creator_kit_off', user.email);
+    return json({ ok: true });
+  }
+
+  if (b.action === 'module_grant') {
+    if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return fail(400, 'userId is invalid.');
+    if (typeof b.enabled !== 'boolean') return fail(400, 'enabled must be true or false.');
+    if (!MODULES.some((m) => m.preview && m.id === b.module)) return fail(400, 'module must be a closed preview.');
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?1').bind(b.userId).first<{ email: string }>();
+    if (!user) return fail(404, 'User not found.');
+    await setGrant(env, b.userId, b.module as string, b.enabled);
+    await audit(env, request, b.enabled ? 'user.preview_on' : 'user.preview_off', user.email, { module: b.module });
     return json({ ok: true });
   }
 
