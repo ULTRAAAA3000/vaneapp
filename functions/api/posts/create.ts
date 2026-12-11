@@ -17,6 +17,7 @@
  * apart by the "https://" prefix.
  */
 import { tagLinks } from '../lib/utm';
+import { trackStatements, withShortLength } from '../lib/linkclicks';
 import { betaNetworkBlock } from '../lib/beta';
 import { networkInfo, pausedNetworks } from '../lib/networks';
 import type { D1PreparedStatement, PagesFunction } from '@cloudflare/workers-types';
@@ -90,6 +91,8 @@ export interface ValidatedPost {
   now: number;
   /** add utm_source=<network> to every link, per channel */
   utm: boolean;
+  /** swap every link for a vaneapp.dev/l/<code> link that counts the clicks (lib/linkclicks.ts) */
+  track?: boolean;
 }
 
 export const contentFor = (v: Pick<ValidatedPost, 'content' | 'utm'>, type: string): string => (v.utm ? tagLinks(v.content, type) : v.content);
@@ -170,8 +173,10 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
 
   // ── per-platform limits
   const utm = body.utm === true;
+  const track = body.track_links === true || body.trackLinks === true;
   for (const ch of owned) {
-    const content = utm ? tagLinks(contentRaw, ch.type) : contentRaw;
+    const tagged = utm ? tagLinks(contentRaw, ch.type) : contentRaw;
+    const content = track ? withShortLength(tagged, env) : tagged;
     const limit = ch.type === 'telegram' && mediaUrl ? TELEGRAM_CAPTION_LIMIT : CONTENT_LIMIT[ch.type];
     // Bluesky counts what a person sees (an emoji is 1); Mastodon counts every link as 23 characters
     // Threads counts an emoji as the bytes it takes; LinkedIn counts UTF-16 units, which is what `.length` is
@@ -210,7 +215,7 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     }
   }
 
-  return { ok: true, v: { content: contentRaw, mediaUrl, channels: owned, scheduledAt, now, utm } };
+  return { ok: true, v: { content: contentRaw, mediaUrl, channels: owned, scheduledAt, now, utm, track } };
 }
 
 export type InsertResult =
@@ -236,11 +241,20 @@ export async function insertPostGroup(
   );
   const posts = v.channels.map((ch) => ({ id: crypto.randomUUID(), channelId: ch.id, status: 'scheduled' as const }));
 
+  const linkStmts: D1PreparedStatement[] = [];
+  const rows = posts.map((p) => {
+    const type = v.channels.find((c) => c.id === p.channelId)?.type ?? '';
+    let text = contentFor(v, type);
+    if (v.track) {
+      const t = trackStatements(env, userId, groupId, type, v.content, v.now, v.utm);
+      text = t.text;
+      linkStmts.push(...t.stmts);
+    }
+    return insert.bind(p.id, groupId, userId, p.channelId, text, mediaKeys, v.scheduledAt, v.now);
+  });
+
   try {
-    await env.DB.batch([
-      ...posts.map((p) => insert.bind(p.id, groupId, userId, p.channelId, contentFor(v, v.channels.find((c) => c.id === p.channelId)?.type ?? ''), mediaKeys, v.scheduledAt, v.now)),
-      ...extra(groupId, posts),
-    ]);
+    await env.DB.batch([...linkStmts, ...rows, ...extra(groupId, posts)]);
   } catch (err) {
     console.error('post insert failed', err instanceof Error ? err.message : 'unknown');
     return { ok: false };

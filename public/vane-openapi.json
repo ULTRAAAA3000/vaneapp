@@ -746,6 +746,10 @@
           "utm": {
             "type": "boolean",
             "description": "true adds utm_source=<network> and utm_medium=social to every link in the text, separately for each channel (links that already have utm_source are left alone). Default false"
+          },
+          "track_links": {
+            "type": "boolean",
+            "description": "true swaps every link in the text for a short https://vaneapp.dev/l/<code> link that opens the real page and counts the click, separately for each channel. The counts are shown in the Creator media kit and at GET /api/links. Default false"
           }
         }
       },

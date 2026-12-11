@@ -3,6 +3,7 @@
  * Everything is the person's own: rows are always read and written with their user id, and the two public pages (/kit/<slug>, /deal/<token>)
  * show only what the person switched on, as plain escaped text (no script runs on them).
  */
+import { listLinks } from './linkclicks';
 import type { Env } from '../../../types';
 import { EMAIL_RE } from './http';
 import { followerSummary, listPostResults } from './analyticsdata';
@@ -55,14 +56,14 @@ export const KIT_CACHE = new Map<string, { html: string; until: number; uid?: st
 export const RESERVED_SLUGS = ['admin', 'api', 'app', 'kit', 'deal', 'creator', 'new', 'vane', 'login', 'signup', 'settings', 'pricing', 'workspace', 'studio', 'analytics', 'feed'];
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export interface Rate { label: string; price: string; note: string }
-export interface Show { followers: boolean; reach: boolean; engagement: boolean; posts: boolean; top: boolean }
+export interface Show { followers: boolean; reach: boolean; engagement: boolean; posts: boolean; top: boolean; links: boolean }
 export interface Kit {
   slug: string; title: string; tagline: string; bio: string; niche: string; email: string; accent: string;
   rates: Rate[]; show: Show; topPosts: string[]; published: boolean; updatedAt: number;
 }
 interface KitRow { slug: string; title: string; tagline: string; bio: string; niche: string; email: string; accent: string; rates: string; show: string; top_posts: string; published: number; updated_at: number }
 const json = <T>(s: string, d: T): T => { try { const v = JSON.parse(s); return v === null || v === undefined ? d : (v as T); } catch { return d; } };
-export const DEFAULT_SHOW: Show = { followers: true, reach: true, engagement: true, posts: false, top: true };
+export const DEFAULT_SHOW: Show = { followers: true, reach: true, engagement: true, posts: false, top: true, links: false };
 const toKit = (r: KitRow): Kit => {
   const show = json<Partial<Show>>(r.show, {});
   return {
@@ -97,7 +98,7 @@ export async function saveKit(env: Env, userId: string, b: Record<string, unknow
     }
   }
   const sh = typeof b.show === 'object' && b.show !== null ? (b.show as Record<string, unknown>) : {};
-  const show: Show = { followers: sh.followers !== false, reach: sh.reach !== false, engagement: sh.engagement !== false, posts: sh.posts === true, top: sh.top !== false };
+  const show: Show = { followers: sh.followers !== false, reach: sh.reach !== false, engagement: sh.engagement !== false, posts: sh.posts === true, top: sh.top !== false, links: sh.links === true };
   // highlights: only the person's own sent posts, at most 6
   const wanted = Array.isArray(b.topPosts) ? b.topPosts.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 6) : [];
   let topPosts: string[] = [];
@@ -125,7 +126,7 @@ export async function saveKit(env: Env, userId: string, b: Record<string, unknow
   return { ok: true, value: (await getKit(env, userId))! };
 }
 
-export interface PublicKit { kit: Kit; stats: { followers?: number; reach?: number; engagement?: number | null; posts?: number; channels?: { type: string; followers: number }[] }; top: Stats['top']; days: number }
+export interface PublicKit { kit: Kit; stats: { followers?: number; reach?: number; engagement?: number | null; posts?: number; channels?: { type: string; followers: number }[] }; top: Stats['top']; links?: { url: string; clicks: number }[]; days: number }
 
 /** The public view of a kit: only a published kit of a person whose pass is active, and only the numbers the person switched on. */
 export async function publicKit(env: Env, slug: string): Promise<PublicKit | null> {
@@ -152,7 +153,12 @@ export async function publicKit(env: Env, slug: string): Promise<PublicKit | nul
     top = kit.topPosts.map((id) => rows.find((r) => r.id === id)).filter((r): r is (typeof rows)[number] => Boolean(r))
       .map((r) => ({ id: r.id, text: r.content, network: r.type, sentAt: r.sent_at, views: r.views ?? 0, reactions: reactionsOf(r) }));
   }
-  return { kit: { ...kit, email: kit.email }, stats, top, days: 90 };
+  let links: PublicKit['links'];
+  if (kit.show.links) {
+    const l = await listLinks(env, row.user_id, now() - 90 * 86400, 5);
+    links = l.links.filter((x) => x.clicks > 0).map((x) => ({ url: x.url, clicks: x.clicks }));
+  }
+  return { kit: { ...kit, email: kit.email }, stats, top, links, days: 90 };
 }
 
 // ───────────────────────── deals

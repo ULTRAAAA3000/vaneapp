@@ -57,8 +57,20 @@ function shell(title: string, accent: string, body: string, desc = ''): string {
 <style>:root{--a:${a};--a1:rgba(${rgb(a)},.14);--a2:rgba(${rgb(a)},.08)}${CSS}</style></head><body><div class="bg"></div><main class="wrap">${body}<p class="foot">Made with <a href="https://${ROOT_DOMAIN}/">Vane</a></p></main></body></html>`;
 }
 
+/** a link as a brand reads it: host and path, no query or fragment (those can hold tokens) */
+function linkLabel(raw: string): string {
+  try {
+    const u = new URL(raw);
+    const t = (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '');
+    return t.length > 60 ? `${t.slice(0, 57)}…` : t;
+  } catch {
+    return raw.slice(0, 60);
+  }
+}
+
 export function renderKit(k: PublicKit): string {
   const { kit, stats, top } = k;
+  const links = k.links ?? [];
   const s: string[] = [];
   if (stats.followers !== undefined) s.push(`<div class="stat"><b>${num(stats.followers)}</b><span>followers</span></div>`);
   if (stats.reach !== undefined) s.push(`<div class="stat"><b>${num(stats.reach)}</b><span>views in ${k.days} days</span></div>`);
@@ -68,6 +80,7 @@ export function renderKit(k: PublicKit): string {
 <section class="card"><span class="tag">${esc(kit.niche || 'Media kit')}</span><h1>${esc(kit.title)}</h1>${kit.tagline ? `<p class="sub">${esc(kit.tagline)}</p>` : ''}${kit.bio ? `<p class="bio">${esc(kit.bio)}</p>` : ''}${kit.email ? `<p style="margin:18px 0 0"><a class="cta" href="mailto:${esc(encodeURIComponent(kit.email).replace(/%40/g, '@'))}">Work with me</a></p>` : ''}</section>
 ${s.length ? `<section class="card"><h2>Audience</h2><div class="stats">${s.join('')}</div>${stats.channels && stats.channels.length > 1 ? `<p style="margin:14px 0 0;color:#64748b;font-size:.9rem">${stats.channels.map((c) => `${esc(net(c.type))} ${num(c.followers)}`).join(' · ')}</p>` : ''}</section>` : ''}
 ${kit.rates.length ? `<section class="card"><h2>Rates</h2>${kit.rates.map((r) => `<div class="rate"><div><b>${esc(r.label)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</div>${r.price ? `<span class="p">${esc(r.price)}</span>` : ''}</div>`).join('')}</section>` : ''}
+${links.length ? `<section class="card"><h2>Links people open</h2>${links.map((l) => `<div class="rate"><div><b>${esc(linkLabel(l.url))}</b></div><span class="p">${num(l.clicks)} clicks</span></div>`).join('')}<p style="margin:10px 0 0;color:#64748b;font-size:.85rem">Clicks on links in my posts, last ${k.days} days.</p></section>` : ''}
 ${top.length ? `<section class="card"><h2>Posts that worked</h2>${top.map((p) => `<div class="post"><p>${esc(p.text.length > 220 ? `${p.text.slice(0, 217)}…` : p.text)}</p><small>${esc(net(p.network))} · ${num(p.views)} views · ${num(p.reactions)} reactions</small></div>`).join('')}</section>` : ''}`;
   return shell(`${kit.title} · Media kit`, kit.accent, body, kit.tagline || kit.bio);
 }

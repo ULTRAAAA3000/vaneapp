@@ -1409,6 +1409,7 @@
   }, true);
 
   try { $('utmOn').checked = localStorage.getItem('vane.utm') === '1'; } catch (e) { /* private mode */ }
+  try { if ($('trackOn')) { $('trackOn').checked = localStorage.getItem('vane.track') === '1'; $('trackOn').addEventListener('change', function () { try { localStorage.setItem('vane.track', this.checked ? '1' : '0'); } catch (e) { /* private mode */ } }); } } catch (e) { /* private mode */ }
   $('utmOn').addEventListener('change', function () { try { localStorage.setItem('vane.utm', this.checked ? '1' : '0'); } catch (e) { /* private mode */ } });
 
   // submit: Schedule uses the picked time; Post now queues it for the next sender run (it goes out within about a minute)
@@ -1428,6 +1429,7 @@
     };
     if (currentMedia()) body.mediaUrl = currentMedia();
     if ($('utmOn').checked) body.utm = true;
+    if ($('trackOn') && $('trackOn').checked) body.track_links = true;
 
     var r = await Vane.api('POST', '/api/posts', body);
     S.submitting = false;
