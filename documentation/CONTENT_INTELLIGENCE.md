@@ -290,4 +290,4 @@ inbox.vaneapp.dev (its own product, next to Studio, Creator and Analytics; publi
 
 
 ## Own hosts for Creator and Inbox (2026-12-11)
-creator.vaneapp.dev serves Creator at /, inbox.vaneapp.dev serves Inbox at /; /creator and /inbox on any other Vane host forward there; the public /kit and /deal pages stay on vaneapp.dev. Add both as custom domains of the Pages project (Cloudflare → Pages → vaneapp → Custom domains); the sign-in cookie already covers every *.vaneapp.dev host.
+creator.vaneapp.dev serves Creator at /, inbox.vaneapp.dev serves Inbox at /, chat.vaneapp.dev serves the chat (/messages) at /; /creator, /inbox and /messages on any other Vane host forward there; the public /kit and /deal pages stay on vaneapp.dev. Add all three as custom domains of the Pages project (Cloudflare → Pages → vaneapp → Custom domains); the sign-in cookie already covers every *.vaneapp.dev host.

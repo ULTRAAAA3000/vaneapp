@@ -68,7 +68,7 @@ const draft = (extra = {}) => ({ content: 'Autumn menu is live', channelIds: [CH
 import { readFileSync as rf } from 'node:fs';
 console.log('\nHost');
 check('workspace.vaneapp.dev is its own site', hosts.siteOf('workspace.vaneapp.dev') === 'workspace' && hosts.siteOf('post.vaneapp.dev') === 'post');
-check('creator. and inbox. are their own sites, and their cookie covers every Vane host', hosts.siteOf('creator.vaneapp.dev') === 'creator' && hosts.siteOf('inbox.vaneapp.dev') === 'inbox' && hosts.productUrl('inbox') === 'https://inbox.vaneapp.dev/' && hosts.cookieDomain('inbox.vaneapp.dev') === '; Domain=vaneapp.dev');
+check('creator. and inbox. are their own sites, and their cookie covers every Vane host', hosts.siteOf('creator.vaneapp.dev') === 'creator' && hosts.siteOf('inbox.vaneapp.dev') === 'inbox' && hosts.siteOf('chat.vaneapp.dev') === 'chat' && hosts.productUrl('inbox') === 'https://inbox.vaneapp.dev/' && hosts.cookieDomain('inbox.vaneapp.dev') === '; Domain=vaneapp.dev');
 check('its address is built like the other products', hosts.productUrl('workspace') === 'https://workspace.vaneapp.dev/');
 const mw = rf('functions/_middleware.ts', 'utf8');
 check('the host serves /workspace at its root and only its own API', mw.includes("if (path === '/') return rewrite('/workspace')") && /WORKSPACE_API = \[[^\]]*'\/api\/cowork\/'/.test(mw));

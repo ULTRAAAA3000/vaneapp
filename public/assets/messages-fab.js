@@ -10,7 +10,7 @@
   'use strict';
   var link = document.createElement('a');
   link.id = 'messagesOpen';
-  link.href = '/messages';
+  link.href = window.Vane && Vane.productUrl ? Vane.productUrl('chat') : '/messages';
   link.className = 'fixed bottom-4 left-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-black text-white shadow-xl shadow-black/60 ring-1 ring-white/25 transition hover:scale-[1.06] hover:ring-white/50 active:scale-[.96]';
   link.style.bottom = 'max(1rem, env(safe-area-inset-bottom, 0px))';
   link.setAttribute('aria-label', 'Messages');

@@ -17,6 +17,7 @@
     wordpress: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM4.5 8l5 13M9 8h6M13 8l4 11 3-9', automation: 'M13 3L4 14h7l-1 7 9-11h-7z', notion: 'M5 4h14v16H5zM9 8v8M9 8l6 8M15 8v8',
     obsidian: 'M12 2l7 5-2 12-5 3-5-3-2-12z', feeds: 'M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16', shortcuts: 'M4 7h16M4 12h10M4 17h6',
     agents: 'M5 7h14v10H5zM9 11h.01M15 11h.01M12 3v4M9 17v3M15 17v3',
+    chat: 'M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.2A8 8 0 1 1 21 12z',
     inbox: 'M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13h4l1.5 3h5L16 13h4',
     overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', activity: 'M3 12h4l3-8 4 16 3-8h4', posts: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     followers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', insights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z',
@@ -29,7 +30,7 @@
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var home = function () { return (window.Vane && Vane.siteHome) ? Vane.siteHome() : '/'; };
   var url = function (p) { return window.Vane && Vane.productUrl ? Vane.productUrl(p) : '/' + p; };
-  var PRODUCTS = [['post', 'Vane Post'], ['inbox', 'Inbox'], ['workspace', 'Workspace'], ['creator', 'Creator'], ['analytics', 'Analytics'], ['studio', 'Studio'], ['feed', 'Feed']];
+  var PRODUCTS = [['post', 'Vane Post'], ['inbox', 'Inbox'], ['chat', 'Chat'], ['workspace', 'Workspace'], ['creator', 'Creator'], ['analytics', 'Analytics'], ['studio', 'Studio'], ['feed', 'Feed']];
   var product = '';
 
   function mount(p, opts) {
@@ -147,6 +148,6 @@
   }
 
   window.VaneShell = { mount: mount, bar: bar, post: post, analytics: analytics, studio: studio };
-  var start = function () { var k = document.body.getAttribute('data-shell') || 'post'; ({ post: post, analytics: analytics, studio: studio })[k](); };
+  var start = function () { var k = document.body.getAttribute('data-shell') || 'post'; ({ post: post, analytics: analytics, studio: studio, chat: function () { mount('chat'); } })[k](); };
   if (document.body && document.body.classList.contains('vp-body')) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start(); }
 })();

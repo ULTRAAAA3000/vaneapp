@@ -43,6 +43,8 @@ const WORKSPACE_API = ['/api/auth/', '/api/cowork/', '/api/media/', '/api/billin
 const CREATOR_API = ['/api/auth/', '/api/creator', '/api/drafts', '/api/posts', '/api/links', '/api/media/', '/api/billing/plan', '/api/modules'];
 /** What inbox. may call: sign-in and the Inbox API. */
 const INBOX_API = ['/api/auth/', '/api/inbox', '/api/modules'];
+/** What chat. may call: sign-in, the messages, follows and the activity it marks seen, and the media of attachments. */
+const CHAT_API = ['/api/auth/', '/api/messages', '/api/activity', '/api/follows', '/api/media/', '/api/modules'];
 
 const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/blocks', '/api/tags', '/api/activity/new'];
 
@@ -74,6 +76,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
     if (site === 'feed' && !startsWithAny(path, FEED_API)) return fail(404, 'Not found');
     if (site === 'creator' && !startsWithAny(path, CREATOR_API)) return fail(404, 'Not found');
     if (site === 'inbox' && !startsWithAny(path, INBOX_API)) return fail(404, 'Not found');
+    if (site === 'chat' && !startsWithAny(path, CHAT_API)) return fail(404, 'Not found');
     return next();
   }
 
@@ -81,12 +84,14 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
   if (!page) return next();
   // A profile page lives on the main site only. Opened on a product host (a relative link from the dashboard, a pasted address) it would
   // fall through to the landing page, so it goes to the main site instead; the module switch and the 404s are decided there.
-  // Creator and Inbox live on their own hosts: /creator and /inbox anywhere else go there (their own host serves them at /)
+  // Creator, Inbox and Chat live on their own hosts: /creator, /inbox and /messages anywhere else go there (their own host serves them at /)
   if (site !== 'creator' && path === '/creator') return Response.redirect(keepQuery(productUrl('creator')), 308);
   if (site !== 'inbox' && path === '/inbox') return Response.redirect(keepQuery(productUrl('inbox')), 308);
-  if (site === 'creator' || site === 'inbox') {
-    if (path === '/') return rewrite(`/${site}`);
-    if (path === `/${site}`) return Response.redirect(keepQuery(here('/')), 308);
+  if (site !== 'chat' && path === '/messages') return Response.redirect(keepQuery(productUrl('chat')), 308);   // the chat lives on chat.
+  if (site === 'creator' || site === 'inbox' || site === 'chat') {
+    const own = site === 'chat' ? '/messages' : `/${site}`;
+    if (path === '/') return rewrite(own);
+    if (path === own) return Response.redirect(keepQuery(here('/')), 308);
     if (/^\/(kit|deal)\//.test(path)) return Response.redirect(`https://${ROOT_DOMAIN}${path}${url.search}`, 308);   // the public media kit and deal pages stay on the main site
     if (path === '/app') return Response.redirect(keepQuery(productUrl('post')), 308);
     if (path === '/studio') return Response.redirect(keepQuery(productUrl('studio')), 308);
@@ -160,7 +165,7 @@ const route: PagesFunction<Env> = async ({ request, env, next }) => {
 /** Pages of the workspace, the analytics, the client approval and the client report run no inline script, so the browser is told to run none: a missed escape can then never become a stolen session. */
 const STRICT_PATHS = ['/creator', '/inbox', '/workspace', '/approve', '/client-report', '/analytics', '/messages'];
 function strictPages(res: Response, site: string, path: string): Response {
-  const page = ((site === 'workspace' || site === 'analytics' || site === 'creator' || site === 'inbox') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
+  const page = ((site === 'workspace' || site === 'analytics' || site === 'creator' || site === 'inbox' || site === 'chat') && path === '/') || STRICT_PATHS.some((p) => path === p || path === `${p}.html`);
   if (!page || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
   const out = new Response(res.body, res);
   out.headers.append('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");

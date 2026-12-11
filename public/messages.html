@@ -15,6 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
   <link rel="stylesheet" href="/assets/app.css?v=79b5b42306" />
+  <link rel="stylesheet" href="/assets/ws-v2.css?v=cbb469d52c" />
   <style>
     /* ── Messages. The colour comes from the people: every author has a hue worked out from their @handle (the same one the Authors page uses),
        and it shows up in their avatar, the top of their conversation and the glow behind the page. Everything else is quiet dark glass,
@@ -313,7 +314,8 @@
     }
   </style>
 </head>
-<body>
+<body class="vp-body ms-page" data-shell="chat">
+  <nav id="wsRail" class="ws-rail vp-rail" aria-label="Vane products"></nav>
   <div class="ms-bloom" aria-hidden="true"></div>
   <div id="ms" class="ms" data-view="list">
     <aside class="ms-side">
@@ -493,7 +495,8 @@
     </div>
   </dialog>
 
-  <script src="/assets/vane.js?v=2adcfe2e86"></script>
+  <script src="/assets/vane.js?v=34d568c500"></script>
+  <script src="/assets/ws-shell.js?v=edc9ec101b"></script>
   <script src="/assets/messages.js?v=07990320c6"></script>
 </body>
 </html>
