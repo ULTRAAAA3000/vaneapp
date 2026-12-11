@@ -41,10 +41,13 @@
         '<nav class="vr-nav">' + PRODUCTS.map(function (x) {
           return '<a class="vr-item' + (x[0] === p ? ' on' : '') + '" href="' + esc(x[0] === p ? '#/' : url(x[0])) + '" aria-label="' + x[1] + '"' + (x[0] === p ? ' aria-current="page"' : '') + '>' + svg(x[0]) + '<span class="vr-tip">' + x[1] + '</span></a>';
         }).join('') + '</nav>' +
-        '<a class="vr-item vr-help" href="' + esc(home()) + 'about" aria-label="Help">' + svg('help') + '<span class="vr-tip">Help</span></a>';
+        '<a class="vr-item vr-help" href="' + esc(home()) + 'about" aria-label="Help">' + svg('help') + '<span class="vr-tip">Help</span></a>' +
+        '<button type="button" class="vr-me" data-account="1" aria-label="Your account" aria-haspopup="menu"><span>' + esc(initial(meName)) + '</span></button>';
     }
+    loadMe();
     if (opts && opts.search) document.body.classList.add('vr-has-search');
     if (rail && !rail.vrWired) { rail.vrWired = true; wireRail(rail); }
+    headRight();
   }
 
   // Switching product should feel instant: on hover the connection to that host is opened ahead of time, and a click answers at once
@@ -74,13 +77,158 @@
     window.addEventListener('pageshow', function () { document.body.classList.remove('vr-going'); [].forEach.call(rail.querySelectorAll('.going'), function (a) { a.classList.remove('going'); }); });
   }
 
+  // ── your account: the avatar in the rail and in the top bar opens a small menu: your profile, account settings, sign out
+  var meName = '', meEmail = '', meLoaded = false;
+  function initial(v) { return v ? String(v).replace(/^@/, '').charAt(0).toUpperCase() : '·'; }
+  function loadMe() {
+    if (meLoaded || !window.Vane || !Vane.api) return;
+    meLoaded = true;
+    Vane.api('GET', '/api/auth/me', undefined, { noRedirect: true }).then(function (r) {
+      if (!r.ok || !r.data || !r.data.user) return;
+      var u = r.data.user; meEmail = u.email || ''; meName = u.name || u.handle || meEmail;
+      [].forEach.call(document.querySelectorAll('[data-account]'), function (b) { var sp = b.querySelectorAll('span'); if (b.classList.contains('ws-me-btn')) { if (sp[1] && sp[1].textContent === 'Your account') sp[1].textContent = meName; if (sp[0] && sp[0].textContent === '·') sp[0].textContent = initial(meName); return; } (sp[0] || b).textContent = initial(meName); b.title = meName; });
+    });
+  }
+  function closeMenu() { var m = document.getElementById('vAcct'); if (m) m.remove(); document.removeEventListener('keydown', escClose); }
+  function escClose(e) { if (e.key === 'Escape') closeMenu(); }
+  function openMenu(btn) {
+    if (document.getElementById('vAcct')) { closeMenu(); return; }
+    var m = document.createElement('div'); m.id = 'vAcct'; m.className = 'v-acct'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<div class="v-acct-head"><span class="v-acct-av">' + esc(initial(meName)) + '</span><span class="min-w-0"><b>' + esc(meName || 'Your account') + '</b>' + (meEmail && meEmail !== meName ? '<i>' + esc(meEmail) + '</i>' : '') + '</span></div>' +
+      '<a role="menuitem" href="' + esc(home()) + 'profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>Your profile</a>' +
+      '<a role="menuitem" href="' + esc(url('post')) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON.post + '"/></svg>Vane Post dashboard</a>' +
+      '<a role="menuitem" href="' + esc(home()) + 'pricing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON.plans + '"/></svg>Plans and billing</a>' +
+      '<hr /><button type="button" role="menuitem" class="v-acct-out" data-signout="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Sign out</button>';
+    document.body.appendChild(m);
+    var r = btn.getBoundingClientRect(), inRail = !!btn.closest('#wsRail');
+    if (inRail) { m.style.left = (r.right + 10) + 'px'; m.style.bottom = Math.max(8, window.innerHeight - r.bottom) + 'px'; }
+    else { m.style.right = Math.max(8, window.innerWidth - r.right) + 'px'; m.style.top = (r.bottom + 8) + 'px'; }
+    document.addEventListener('keydown', escClose);
+    var first = m.querySelector('a'); if (first) first.focus();
+  }
+  function signOut(b) {
+    b.disabled = true; b.lastChild.textContent = 'Signing out…';
+    var done = function () { location.assign(home()); };
+    if (window.Vane && Vane.api) Vane.api('POST', '/api/auth/logout', {}, { noRedirect: true }).then(done, done); else done();
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target : null; if (!t) return;
+    var acct = t.closest('[data-account]');
+    if (acct) { e.preventDefault(); openMenu(acct); return; }
+    var out = t.closest('[data-signout]');
+    if (out) { e.preventDefault(); signOut(out); return; }
+    if (!t.closest('#vAcct')) closeMenu();
+  });
+
+  // ── one search for every product (Ctrl K, "/", the Search button in the top bar): jump to any product or section, and find
+  //    posts, drafts, snippets, Inbox, Workspace posts, ideas and tasks through /api/search on whatever host you are on
+  var JUMPS = [
+    ['inbox', '', 'Inbox', 'Replies and mentions'],
+    ['post', '#create', 'Vane Post · Create', 'Write and schedule a post'], ['post', '#drafts', 'Vane Post · Drafts', ''], ['post', '#snippets', 'Vane Post · Snippets', ''],
+    ['post', '#library', 'Vane Post · Library', 'Uploaded files'], ['post', '#ai', 'Vane Post · AI tools', ''], ['post', '#agents', 'Vane Post · Agents', 'Live log, Telegram bot'],
+    ['post', '#claude', 'Vane Post · Claude connector', ''], ['post', '#api', 'Vane Post · API keys', ''],
+    ['studio', '', 'Studio', 'Video uploads and publishing'],
+    ['workspace', '#/home', 'Workspace · Home', ''], ['workspace', '#/posts', 'Workspace · Posts', ''], ['workspace', '#/ideas', 'Workspace · Ideas', ''],
+    ['workspace', '#/map', 'Workspace · Mind map', ''], ['workspace', '#/tasks', 'Workspace · Tasks', ''], ['workspace', '#/plan', 'Workspace · Plan', ''],
+    ['workspace', '#/clients', 'Workspace · Clients', ''], ['workspace', '#/library', 'Workspace · Library', ''], ['workspace', '#/insights', 'Workspace · What works', ''],
+    ['workspace', '#/experiments', 'Workspace · Experiments', ''], ['workspace', '#/team', 'Workspace · Team', ''],
+    ['analytics', '#overview', 'Analytics · Overview', ''], ['analytics', '#posts', 'Analytics · Posts', ''], ['analytics', '#followers', 'Analytics · Followers', ''],
+    ['analytics', '#insights', 'Analytics · Insights', ''], ['analytics', '#times', 'Analytics · Best times', ''], ['analytics', '#deep', 'Analytics · Deep dive', 'Records, momentum, hashtags'],
+    ['analytics', '#bot', 'Analytics · Telegram bot', ''],
+    ['chat', '', 'Chat', 'Messages'], ['creator', '#/kit', 'Creator · Media kit', ''], ['creator', '#/deals', 'Creator · Deals', ''], ['creator', '#/coach', 'Creator · Weekly Coach', ''],
+    ['feed', '', 'Feed', 'Posts of authors you follow'],
+    ['~profile', '', 'Your profile', ''], ['~pricing', '', 'Plans and billing', '']
+  ];
+  var Q = { pane: null, sel: 0, shown: [], hits: [], q: '', timer: 0, seq: 0 };
+  function hrefOf(prod, path) {
+    if (prod.charAt(0) === '~') return home() + prod.slice(1);
+    if (prod === product) return path || '#';
+    return url(prod) + (path || '');
+  }
+  function norm(v) { return String(v || '').toLowerCase(); }
+  function qList() {
+    var q = norm(Q.q).trim(), words = q.split(/\s+/).filter(Boolean);
+    var jumps = JUMPS.filter(function (j) { var t = norm(j[2] + ' ' + j[3]); return words.every(function (w) { return t.indexOf(w) !== -1; }); })
+      .slice(0, q ? 6 : 10).map(function (j) { return { k: 'Go to', t: j[2], m: j[3], href: hrefOf(j[0], j[1]), icon: j[0].charAt(0) === '~' ? 'help' : j[0] }; });
+    var found = Q.hits.map(function (h) { return { k: h.kind, t: h.title, m: h.sub, href: hrefOf(h.product, h.path), icon: h.product }; });
+    Q.shown = found.concat(jumps);
+    if (Q.sel >= Q.shown.length) Q.sel = 0;
+    var box = Q.pane.querySelector('.vq-list');
+    var html = '', group = '';
+    Q.shown.forEach(function (x, i) {
+      var g = x.k === 'Go to' ? 'Go to' : 'Found';
+      if (g !== group) { group = g; html += '<p class="vq-g">' + (g === 'Found' ? 'In your content' : 'Go to') + '</p>'; }
+      html += '<a class="vq-r' + (i === Q.sel ? ' on' : '') + '" data-i="' + i + '" href="' + esc(x.href) + '"><span class="vq-ic">' + svg(ICON[x.icon] ? x.icon : 'search') + '</span><span class="vq-t"><b>' + esc(x.t || '(empty)') + '</b>' + (x.m ? '<i>' + esc(x.m) + '</i>' : '') + '</span>' + (x.k !== 'Go to' ? '<span class="vq-k">' + esc(x.k) + '</span>' : '') + '</a>';
+    });
+    if (!Q.shown.length) html = '<p class="vq-none">' + (Q.loading ? 'Searching…' : 'Nothing found for “' + esc(Q.q) + '”.') + '</p>';
+    else if (Q.loading) html = '<p class="vq-g">Searching…</p>' + html;
+    box.innerHTML = html;
+  }
+  function qFetch() {
+    clearTimeout(Q.timer);
+    var q = Q.q.trim();
+    if (q.length < 2 || !window.Vane || !Vane.api) { Q.hits = []; Q.loading = false; qList(); return; }
+    Q.loading = true; qList();
+    var my = ++Q.seq;
+    Q.timer = setTimeout(function () {
+      Vane.api('GET', '/api/search?q=' + encodeURIComponent(q), undefined, { noRedirect: true }).then(function (r) {
+        if (my !== Q.seq || !Q.pane) return;
+        Q.loading = false; Q.hits = r.ok && r.data ? r.data.hits || [] : []; qList();
+      }, function () { if (my === Q.seq && Q.pane) { Q.loading = false; Q.hits = []; qList(); } });
+    }, 180);
+  }
+  function qClose() { if (Q.pane) { Q.pane.remove(); Q.pane = null; } }
+  function qGo(i) {
+    var x = Q.shown[i]; if (!x) return;
+    qClose();
+    if (x.href.charAt(0) === '#') { if (location.hash === x.href) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = x.href; }
+    else location.assign(x.href);
+  }
+  function search() {
+    if (Q.pane) return;
+    closeMenu();
+    Q.sel = 0; Q.q = ''; Q.hits = []; Q.loading = false;
+    var p = document.createElement('div'); p.className = 'vq'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Search Vane');
+    p.innerHTML = '<div class="vq-box"><label class="vq-in">' + svg('search') + '<input type="search" autocomplete="off" spellcheck="false" placeholder="Search every product: posts, drafts, Inbox, ideas, tasks… or jump to a page" aria-label="Search" /><kbd>Esc</kbd></label><div class="vq-list" role="listbox"></div><p class="vq-hint">↑ ↓ to move · Enter to open · searches Vane Post, Inbox and Workspace</p></div>';
+    document.body.appendChild(p); Q.pane = p;
+    var inp = p.querySelector('input');
+    qList(); inp.focus();
+    inp.addEventListener('input', function () { Q.q = inp.value; Q.sel = 0; qFetch(); });
+    p.addEventListener('mousedown', function (e) { if (e.target === p) qClose(); });
+    p.addEventListener('click', function (e) { var a = e.target.closest('[data-i]'); if (a) { e.preventDefault(); qGo(+a.getAttribute('data-i')); } });
+    p.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); qClose(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (Q.shown.length) { Q.sel = (Q.sel + (e.key === 'ArrowDown' ? 1 : Q.shown.length - 1)) % Q.shown.length; qList(); var on = p.querySelector('.vq-r.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); } }
+      else if (e.key === 'Enter') { e.preventDefault(); qGo(Q.sel); }
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!product) return;
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') || e.target.isContentEditable;
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); search(); }
+    else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open], #layer > *')) { e.preventDefault(); e.stopImmediatePropagation(); search(); }
+  }, true);
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-search]'); if (b && product) { e.preventDefault(); e.stopImmediatePropagation(); var sd = document.getElementById('wsSide'); if (sd) sd.classList.remove('open'); var sc = document.getElementById('wsScrim'); if (sc) sc.classList.remove('open'); search(); } }, true);
+
   /** crumbs: [label, label…]; the last one is the page you are on */
+  function rightSearch() { return '<button type="button" class="vb-search" data-search="1">' + svg('search') + '<span>Search Vane</span><kbd>Ctrl K</kbd></button>'; }
+  /** The pages with their own header (Vane Post, Studio, Analytics): the same search and account button go next to their crumbs. */
+  function headRight() {
+    var crumbs = document.getElementById('vpCrumbs');
+    if (!crumbs || document.getElementById('vpRight')) return;
+    var r = document.createElement('div'); r.id = 'vpRight'; r.className = 'vb-right vp-right';
+    r.innerHTML = rightSearch() + '<button type="button" class="vb-me" data-account="1" aria-label="Your account" aria-haspopup="menu"><span>' + esc(initial(meName)) + '</span></button>';
+    crumbs.parentNode.insertBefore(r, crumbs.nextSibling);
+    document.body.classList.add('vp-unified');
+  }
   function bar(crumbs, me) {
     var el = document.getElementById('wsBar');
     if (!el) return;
     el.innerHTML = '<div class="vb-crumbs">' + crumbs.map(function (c, i) { return (i ? '<span class="vb-sep">/</span>' : '') + '<span class="' + (i === crumbs.length - 1 ? 'vb-here' : 'vb-up') + '">' + esc(c) + '</span>'; }).join('') + '</div>' +
-      '<div class="vb-right">' + (document.body.classList.contains('vr-has-search') ? '<button type="button" class="vb-search" data-search="1">' + svg('search') + '<span>Search</span><kbd>Ctrl K</kbd></button>' : '') +
-      (me ? '<span class="vb-me" title="' + esc(me) + '">' + esc(me.charAt(0).toUpperCase()) + '</span>' : '') + '</div>';
+      '<div class="vb-right">' + rightSearch() +
+      '<button type="button" class="vb-me" data-account="1" aria-label="Your account" aria-haspopup="menu" title="' + esc(me || meName || 'Your account') + '">' + esc(initial(me || meName)) + '</button></div>';
+    if (me && !meName) meName = me;
+    loadMe();
   }
 
   /** Vane Post's dashboard: the rail, and "Vane Post / <tab>" in its own header, kept in step with the tab that is open */

@@ -92,7 +92,7 @@
       '<nav class="ws-nav">' + CR.sections.map(link).join('') + '<div class="ws-sep"></div>' +
       '<a class="ws-link" href="' + Vane.productUrl('analytics') + '">' + CR.icon('analytics') + '<span>Analytics</span>' + CR.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' +
       '<a class="ws-link" href="' + Vane.productUrl('post') + '">' + CR.icon('posts') + '<span>Vane Post</span>' + CR.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a></nav>' +
-      '<div class="ws-me">' + '<span class="min-w-0 truncate">Creator</span></div>';
+      '<button type="button" class="ws-me ws-me-btn" data-account="1" aria-haspopup="menu" title="Your profile, sign out"><span class="ws-av">' + esc((CR.S.name || '?').charAt(0).toUpperCase()) + '</span><span class="min-w-0 truncate">' + esc(CR.S.name || 'Your account') + '</span></button>';
   }
   $('wsSide').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-go]') : null; if (b) CR.go(b.getAttribute('data-go')); });
   $('wsMenu').addEventListener('click', function () { var o = $('wsSide').classList.toggle('open'); $('wsScrim').classList.toggle('open', o); $('wsMenu').setAttribute('aria-expanded', String(o)); });

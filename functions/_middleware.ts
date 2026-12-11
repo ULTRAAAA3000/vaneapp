@@ -32,21 +32,21 @@ import { creatorPage } from './api/lib/creatorpages';
 const VIDEO_API = ['/api/video/', '/api/v1/video/'];
 
 /** What studio. may call: the video API, sign-in/out, and API keys (the video dashboard creates cvid_ keys). */
-const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/keys', '/api/billing/plan', '/api/cowork/inbox'];
+const STUDIO_API = [...VIDEO_API, '/api/auth/', '/api/search', '/api/keys', '/api/billing/plan', '/api/cowork/inbox'];
 
-const ANALYTICS_API = ['/api/auth/', '/api/waitlist', '/api/analytics/', '/api/cowork/inbox'];
+const ANALYTICS_API = ['/api/auth/', '/api/search', '/api/waitlist', '/api/analytics/', '/api/cowork/inbox'];
 
 /** What workspace. may call: sign-in, the whole Cowork API, the media files of posts and the plan state. */
-const WORKSPACE_API = ['/api/auth/', '/api/cowork/', '/api/media/', '/api/billing/plan', '/api/analytics/'];
+const WORKSPACE_API = ['/api/auth/', '/api/search', '/api/cowork/', '/api/media/', '/api/billing/plan', '/api/analytics/'];
 
 /** What creator. may call: sign-in, Creator's own API, the drafts and posts its weekly coach makes, link clicks and uploads. */
-const CREATOR_API = ['/api/auth/', '/api/creator', '/api/drafts', '/api/posts', '/api/links', '/api/media/', '/api/billing/plan', '/api/modules'];
+const CREATOR_API = ['/api/auth/', '/api/search', '/api/creator', '/api/drafts', '/api/posts', '/api/links', '/api/media/', '/api/billing/plan', '/api/modules'];
 /** What inbox. may call: sign-in and the Inbox API. */
-const INBOX_API = ['/api/auth/', '/api/inbox', '/api/modules'];
+const INBOX_API = ['/api/auth/', '/api/search', '/api/inbox', '/api/modules'];
 /** What chat. may call: sign-in, the messages, follows and the activity it marks seen, and the media of attachments. */
-const CHAT_API = ['/api/auth/', '/api/messages', '/api/activity', '/api/follows', '/api/media/', '/api/modules'];
+const CHAT_API = ['/api/auth/', '/api/search', '/api/messages', '/api/activity', '/api/follows', '/api/media/', '/api/modules'];
 
-const FEED_API = ['/api/auth/', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/blocks', '/api/tags', '/api/activity/new'];
+const FEED_API = ['/api/auth/', '/api/search', '/api/feed', '/api/profile/like', '/api/profile/comments', '/api/profile/repost', '/api/follows', '/api/blocks', '/api/tags', '/api/activity/new'];
 
 /** The page of one hashtag: /tag/<tag>. What counts as a tag is decided by the page and the API (a wrong one shows "not a hashtag"). */
 const TAG_PAGE = /^\/tag\/[^/]{1,200}\/?$/;

@@ -130,7 +130,7 @@
       '<nav class="ws-nav"><button type="button" class="ws-link ws-search" data-search="1">' + WS.icon('search') + '<span>Search</span><kbd>Ctrl K</kbd></button>' + items.map(function (s2) { var g = GROUP[s2.id] || '', out = g && g !== lastGroup ? '<p class="ws-group">' + g + '</p>' : ''; lastGroup = g || lastGroup; return out + link(s2); }).join('') + '<div class="ws-sep"></div>' +
       (S.analytics ? '<a class="ws-link" href="' + WS.productUrl('analytics') + '?from=workspace' + (S.role === 'owner' ? '' : '&team=1') + '#overview" data-ext="analytics">' + WS.icon('analytics') + '<span>Analytics</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a>' : '') +
       '<a class="ws-link" href="' + WS.productUrl('post') + '">' + WS.icon('posts') + '<span>Vane Post</span>' + WS.icon('ext', 'ml-auto !h-3.5 !w-3.5 opacity-60') + '</a></nav>' +
-      '<div class="ws-me">' + WS.avatar(S.me || '') + '<span class="min-w-0 truncate">' + esc(S.me || '') + '</span></div>';
+      '<button type="button" class="ws-me ws-me-btn" data-account="1" aria-haspopup="menu" title="Your profile, sign out">' + WS.avatar(S.me || '') + '<span class="min-w-0 truncate">' + esc(S.me || '') + '</span></button>';
   }
   $('wsSide').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-go]') : null; if (b) WS.go(b.getAttribute('data-go')); });
   $('wsMenu').addEventListener('click', function () { var o = $('wsSide').classList.toggle('open'); $('wsScrim').classList.toggle('open', o); $('wsMenu').setAttribute('aria-expanded', String(o)); });

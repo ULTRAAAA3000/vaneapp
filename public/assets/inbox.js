@@ -78,7 +78,7 @@
       link('data-net', 'bluesky', S.net === 'bluesky', badge('bluesky'), 'Bluesky', n('bluesky')) + link('data-net', 'mastodon', S.net === 'mastodon', badge('mastodon'), 'Mastodon', n('mastodon')) + link('data-net', 'other', S.net === 'other', dot('#ff6600'), 'Watched (HN, dev.to, GitHub)', n('other')) +
       '<p class="ws-group">Channels</p>' + (S.channels.length ? S.channels.map(function (c) { return '<div class="ibx-ch">' + badge(c.type) + '<span class="min-w-0 flex-1 truncate">' + esc(c.name) + '</span>' + (c.error ? '<i title="' + esc(c.error) + '" class="ibx-cherr">!</i>' : '<i class="ibx-chok"></i>') + '</div>'; }).join('') : '<p class="ibx-chnone">No Bluesky or Mastodon channel yet.</p>') +
       '<a class="ws-link" href="' + (window.Vane && Vane.productUrl ? Vane.productUrl('post') : '/app') + '">' + dot('#8b8d98') + '<span>Connect a channel</span></a>' +
-      '</nav><div class="ws-me"><span class="min-w-0 truncate">Keys: j / k · e done · r reply</span></div>';
+      '</nav><p class="ws-keys">Keys: j / k · e done · r reply</p><button type="button" class="ws-me ws-me-btn" data-account="1" aria-haspopup="menu" title="Your profile, sign out"><span class="ws-av">·</span><span class="min-w-0 truncate">Your account</span></button>';
     if (window.VaneShell) VaneShell.bar(['Inbox', S.status === 'open' ? 'Open' : S.status === 'done' ? 'Done' : 'All'], '');
   }
 

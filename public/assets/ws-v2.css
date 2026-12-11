@@ -544,3 +544,57 @@ body.vr-going::after { content: ''; position: fixed; left: 0; top: 0; z-index: 9
 @keyframes ws-grab { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
 .wm-node.ws-held { transform: translate(-50%, -50%) scale(1.06); z-index: 5; transition: transform .15s, box-shadow .15s; }
 @media (prefers-reduced-motion: reduce) { .ws-cursor.grab::before { animation: none; } }
+
+/* ── your account: avatar at the bottom of the rail, in the top bar and in the sidebar → profile, settings, sign out */
+.vr-me { margin-top: 6px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; font-size: .8rem; font-weight: 700; color: #fff; background: linear-gradient(150deg, var(--v-acc), var(--v-acc2)); box-shadow: 0 0 0 2px #060709, 0 0 0 3px rgba(255,255,255,.08); transition: transform .15s, box-shadow .15s; cursor: pointer; }
+.vr-me:hover, .vb-me:hover { transform: translateY(-1px); box-shadow: 0 0 0 2px #060709, 0 0 0 3px rgba(255,255,255,.25); }
+.vb-me { cursor: pointer; border: 0; transition: transform .15s, box-shadow .15s; }
+.ws-me-btn { width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-bottom: 0; cursor: pointer; border-radius: 0 0 10px 10px; }
+.ws-me-btn:hover { color: var(--v-ink); background: rgba(255,255,255,.03); }
+.ws-keys { margin: 8px 6px 0; font-size: .72rem; color: var(--v-dim); }
+.v-acct { position: fixed; z-index: 1000; width: 250px; padding: 6px; border-radius: 14px; background: #121318; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05); animation: v-acct-in .14s ease-out; }
+@keyframes v-acct-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+.v-acct-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 10px; border-bottom: 1px solid rgba(255,255,255,.07); margin-bottom: 4px; }
+.v-acct-head b { display: block; font-size: .85rem; font-weight: 650; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-acct-head i { display: block; font-style: normal; font-size: .74rem; color: rgba(255,255,255,.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-acct-av { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; font-weight: 700; color: #fff; background: linear-gradient(150deg, var(--v-acc), var(--v-acc2)); }
+.v-acct a, .v-acct button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; font-size: .84rem; color: rgba(255,255,255,.8); background: none; border: 0; text-align: left; cursor: pointer; }
+.v-acct a:hover, .v-acct button:hover, .v-acct a:focus-visible, .v-acct button:focus-visible { background: rgba(255,255,255,.06); color: #fff; outline: none; }
+.v-acct svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+.v-acct hr { margin: 4px 6px; border: 0; border-top: 1px solid rgba(255,255,255,.07); }
+.v-acct .v-acct-out { color: #fca5a5; }
+.v-acct .v-acct-out:hover { background: rgba(252,165,165,.08); color: #fecaca; }
+
+/* ── one header for every product: the search and your account sit at the top right of Post, Studio and Analytics too */
+.vp-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.vp-right .vb-search { min-width: 210px; }
+@media (min-width: 901px) {
+  body.vp-unified #accountChip, body.vp-unified #logoutBtn, body.vp-unified a[href="#api"].btn { display: none !important; }
+}
+@media (max-width: 900px) {
+  .vp-right .vb-search { min-width: 0; padding: 0; width: 34px; justify-content: center; }
+  .vp-right .vb-search span, .vp-right .vb-search kbd, .vp-right .vb-me { display: none; }
+}
+
+/* ── the search over every product (ws-shell.js) */
+.vq { position: fixed; inset: 0; z-index: 1100; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: rgba(3,4,6,.62); backdrop-filter: blur(6px); animation: v-acct-in .12s ease-out; }
+.vq-box { width: min(640px, 100%); max-height: 70vh; display: flex; flex-direction: column; border-radius: 16px; background: #111216; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.05); overflow: hidden; }
+.vq-in { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.vq-in svg { width: 18px; height: 18px; flex: none; fill: none; stroke: rgba(255,255,255,.5); stroke-width: 1.8; stroke-linecap: round; }
+.vq-in input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: #fff; font-size: .95rem; }
+.vq-in input::placeholder { color: rgba(255,255,255,.35); }
+.vq-in input::-webkit-search-cancel-button { display: none; }
+.vq-in kbd { font: inherit; font-size: .66rem; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.45); }
+.vq-list { overflow-y: auto; padding: 6px; }
+.vq-g { margin: 8px 10px 4px; font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.35); }
+.vq-r { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; color: rgba(255,255,255,.85); text-decoration: none; }
+.vq-r.on, .vq-r:hover { background: rgba(255,255,255,.07); }
+.vq-r.on { box-shadow: inset 2px 0 0 var(--v-acc); }
+.vq-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.05); }
+.vq-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.vq-t { min-width: 0; flex: 1; }
+.vq-t b { display: block; font-size: .86rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vq-t i { display: block; font-style: normal; font-size: .74rem; color: rgba(255,255,255,.42); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vq-k { flex: none; font-size: .68rem; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.06); color: rgba(255,255,255,.55); }
+.vq-none { padding: 26px 10px; text-align: center; font-size: .86rem; color: rgba(255,255,255,.5); }
+.vq-hint { padding: 8px 14px; border-top: 1px solid rgba(255,255,255,.06); font-size: .7rem; color: rgba(255,255,255,.35); }
