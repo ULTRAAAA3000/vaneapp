@@ -14,7 +14,7 @@
     post:        { title: 'Publish your first post', hint: 'From the editor, or by asking Claude or Notion. It counts once the post has been sent.', cta: 'Write a post', go: function () { if (location.hash && location.hash !== '#create') location.hash = '#create'; var t = document.getElementById('text'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.focus({ preventScroll: true }); } } },
     integration: { title: 'Connect an integration', hint: 'Claude, Notion, Obsidian, Make… post without opening the dashboard.', links: [['Claude', '#claude'], ['Notion', '#notion'], ['Obsidian', '#obsidian']] }
   };
-  var ORDER = ['channel', 'key', 'post', 'integration'];
+  var ORDER = ['channel', 'post', 'key', 'integration'];   // the first post comes before the API key: a new person wants to publish, not to read about keys
 
   var root = document.getElementById('onboarding');
   if (!root) return;
