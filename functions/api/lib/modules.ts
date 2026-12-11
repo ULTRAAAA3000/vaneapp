@@ -45,6 +45,7 @@ export async function disabledModules(env: Env): Promise<string[]> {
 
 export function moduleOfPath(path: string): string | null {
   const p = path.replace(/\/+$/, '');
+  if (p.startsWith('/api/notifier/hook/')) return null;   // Telegram's webhook has no session: the secret in the address is its key, so the Agents switch must not turn it away
   return MODULES.find((m) => m.api.some((a) => p === a || p.startsWith(`${a}/`)))?.id ?? null;
 }
 

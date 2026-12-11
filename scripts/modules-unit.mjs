@@ -45,6 +45,7 @@ check('ids are unique', new Set(modules.MODULES.map((m) => m.id)).size === modul
 check('API prefixes belong to one module each', modules.MODULES.flatMap((m) => m.api).length === new Set(modules.MODULES.flatMap((m) => m.api)).size);
 check('paths map to their module', modules.moduleOfPath('/api/video/upload') === 'studio' && modules.moduleOfPath('/api/v1/video/x') === 'studio' && modules.moduleOfPath('/api/analytics/bot') === 'analytics' && modules.moduleOfPath('/api/ai') === 'ai' && modules.moduleOfPath('/api/library/assets/') === 'library');
 check('lookalike paths do not', modules.moduleOfPath('/api/airplane') === null && modules.moduleOfPath('/api/posts') === null && modules.moduleOfPath('/api/admin/modules') === null && modules.moduleOfPath('/api/modules') === null && modules.moduleOfPath('/api/v1/posts') === null);
+check('the Telegram webhook is never gated by the Agents switch, the page API still is', modules.moduleOfPath('/api/notifier/hook/abc') === null && modules.moduleOfPath('/api/notifier') === 'agents');
 
 console.log('\nThe switch');
 {
