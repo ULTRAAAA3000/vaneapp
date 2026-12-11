@@ -126,6 +126,40 @@ export async function sendReport(env: Env, workspaceId: string, ownerId: string,
   return { email, telegram };
 }
 
+// ── the digest for each member: what is waiting for THEM (not a report about the team)
+export interface Digest { returned: number; open: number; late: number; dueSoon: number }
+export async function memberDigest(env: Env, workspaceId: string, userId: string, now: number): Promise<Digest> {
+  const today = new Date(now * 1000).toISOString().slice(0, 10), soon = new Date((now + 3 * 86400) * 1000).toISOString().slice(0, 10);
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM workspace_items WHERE workspace_id = ?1 AND author_id = ?2 AND status = 'returned'").bind(workspaceId, userId).first<{ n: number }>();
+  let open = 0, late = 0, dueSoon = 0;
+  try {
+    const t = await env.DB.prepare("SELECT due FROM workspace_tasks WHERE workspace_id = ?1 AND assignee_id = ?2 AND status != 'done' LIMIT 200").bind(workspaceId, userId).all<{ due: string | null }>();
+    for (const x of t.results) { open++; if (x.due && x.due < today) late++; else if (x.due && x.due <= soon) dueSoon++; }
+  } catch { /* tasks are not set up yet */ }
+  return { returned: r?.n ?? 0, open, late, dueSoon };
+}
+export const digestText = (d: Digest, name: string): string | null => {
+  if (!d.returned && !d.open) return null;   // nothing waits for them: no mail
+  const lines = [`${name}: what is waiting for you`, ''];
+  if (d.returned) lines.push(`${d.returned} of your posts ${d.returned === 1 ? 'was' : 'were'} returned and need${d.returned === 1 ? 's' : ''} a change.`);
+  if (d.open) lines.push(`${d.open} open task${d.open === 1 ? '' : 's'}${d.late ? `, ${d.late} late` : ''}${d.dueSoon ? `, ${d.dueSoon} due in the next 3 days` : ''}.`);
+  return lines.join('\n');
+};
+/** Editors and viewers get their own short list on Monday, only when something waits for them. */
+export async function sendMemberDigests(env: Env, workspaceId: string, ownerId: string, name: string, now: number): Promise<number> {
+  const { results } = await env.DB.prepare('SELECT user_id FROM workspace_members WHERE workspace_id = ?1 AND user_id != ?2 LIMIT 50').bind(workspaceId, ownerId).all<{ user_id: string }>();
+  let sent = 0;
+  for (const m of results) {
+    const text = digestText(await memberDigest(env, workspaceId, m.user_id, now), name);
+    if (!text) continue;
+    const [r] = await recipientsFor(env, workspaceId, ownerId, m.user_id, null, 'approved');   // only that person, with what they chose
+    if (!r) continue;
+    await deliver(env, r, `Your week in ${name}`, text);
+    sent++;
+  }
+  return sent;
+}
+
 /** The cron: on Monday from 9:00 in the owner's time zone, every owner of a workspace gets last week's report once. A quiet week sends nothing. */
 export async function runCoworkReports(env: Env, now: number, limit = 200): Promise<number> {
   const { results } = await env.DB
@@ -139,6 +173,7 @@ export async function runCoworkReports(env: Env, now: number, limit = 200): Prom
       const claim = await env.DB.prepare('UPDATE workspaces SET report_sent_at = ?2 WHERE id = ?1 AND (report_sent_at IS NULL OR report_sent_at < ?3)').bind(w.id, now, now - 6 * 86400).run();
       if (!claim.meta.changes) continue;
       if (await isFrozen(env, w.owner_id)) continue;
+      await sendMemberDigests(env, w.id, w.owner_id, w.name, now).catch(() => 0);
       if (!hasActivity(await buildReport(env, w.id, 7, now))) continue;
       await sendReport(env, w.id, w.owner_id, w.name, 7, now);
       sent++;

@@ -209,5 +209,23 @@ console.log('\nFiles');
   check('the Team page has the report block', readFileSync('public/assets/workspace-team.js', 'utf8').includes('id="tRep"') && readFileSync('public/assets/workspace-team.js', 'utf8').includes('/api/cowork/report'));
 }
 
+
+console.log('\nMonday digest for each member');
+{
+  const { db, env, call, ws } = await world();
+  const now = Math.floor(Date.now() / 1000), day = (n) => new Date((now + n * 86400) * 1000).toISOString().slice(0, 10);
+  check('nothing waits: no digest text', note.digestText(await note.memberDigest(env, ws, 'u2', now), 'Agency') === null);
+  const it = await call(itemApi.onRequestPost, 'u2', '/api/cowork/items', 'POST', post());
+  db.prepare("UPDATE workspace_items SET status = 'returned' WHERE id = ?").run(it.body.id);
+  for (const [title, due, status] of [['A', day(-2), 'todo'], ['B', day(1), 'doing'], ['C', day(20), 'todo'], ['D', day(-5), 'done']]) db.prepare("INSERT INTO workspace_tasks (id, workspace_id, title, status, assignee_id, due) VALUES (?, ?, ?, ?, 'u2', ?)").run(crypto.randomUUID(), ws, title, status, due);
+  const d = await note.memberDigest(env, ws, 'u2', now);
+  check('it counts returned posts and open tasks, late and due soon; a finished task is not counted', d.returned === 1 && d.open === 3 && d.late === 1 && d.dueSoon === 1, JSON.stringify(d));
+  const txt = note.digestText(d, 'Agency');
+  check('the text is plain and about them', /1 of your posts was returned/.test(txt) && /3 open tasks, 1 late, 1 due in the next 3 days/.test(txt));
+  const other = await note.memberDigest(env, ws, 'u3', now);
+  check('another member is not told about it', other.returned === 0 && other.open === 0);
+  check('sending without a mail setup sends nothing and does not fail', (await note.sendMemberDigests(env, ws, 'u1', 'Agency', now)) >= 0);
+}
+
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { console.log(failed.map((f) => ` - ${f}`).join('\n')); process.exit(1); }

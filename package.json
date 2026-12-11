@@ -48,6 +48,7 @@
     "db:migrate:workspace-plan": "wrangler d1 execute vane-db --remote --file=./migrations/0032-workspace-tasks-plan.sql",
     "db:migrate:workspace-settings": "wrangler d1 execute vane-db --remote --file=./migrations/0033-workspace-settings.sql",
     "db:migrate:workspace-playbook": "wrangler d1 execute vane-db --remote --file=./migrations/0034-workspace-playbook.sql",
+    "db:migrate:workspace-experiments": "wrangler d1 execute vane-db --remote --file=./migrations/0035-workspace-experiments.sql",
     "db:migrate:workspace-ideas": "wrangler d1 execute vane-db --remote --file=./migrations/0031-workspace-ideas.sql",
     "db:migrate:login-exempt": "wrangler d1 execute vane-db --remote --file=./migrations/0029-login-exempt.sql",
     "db:migrate:cowork-launch": "wrangler d1 execute vane-db --remote --file=./migrations/0028-cowork-launch.sql",
