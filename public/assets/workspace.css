@@ -241,3 +241,28 @@
 .ws-stat { position: relative; overflow: hidden; }
 .ws-stat b { background: linear-gradient(180deg, #fff, #c7d2fe); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @media (prefers-reduced-motion: reduce) { .ws-h1ico, .ws-skel, .ws-brand-warn { animation: none !important; } .ws-link:hover svg, .ws-app .btn:hover { transform: none !important; } }
+
+/* ── live presence */
+.ws-live-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.6); animation: ws-live 1.8s infinite; vertical-align: 1px; }
+@keyframes ws-live { 70% { box-shadow: 0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+.ws-peers { margin: 6px 4px 0; padding: 10px; border: 1px solid var(--ws-line); border-radius: 14px; background: rgba(255,255,255,.03); }
+.ws-peer { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: .76rem; }
+.ws-peer .ws-av { box-shadow: 0 0 0 2px var(--pc); }
+.ws-peer b { display: block; font-weight: 600; color: #e5e7eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-peer i { display: block; font-style: normal; color: var(--ws-dim); font-size: .68rem; }
+.ws-stack { display: inline-flex; } .ws-stack .ws-av + .ws-av { margin-left: -7px; box-shadow: 0 0 0 2px #0a0a0c; }
+.ws-cursors { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 40; pointer-events: none; }
+.ws-cursor { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: left .75s linear, top .75s linear; will-change: left, top; }
+.ws-cursor svg { display: block; fill: var(--pc); stroke: #fff; stroke-width: 1.2; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+.ws-cursor span { position: absolute; left: 14px; top: 16px; padding: 2px 8px; border-radius: 999px 999px 999px 4px; background: var(--pc); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.ws-cursor.typing span::after { content: ' ✎'; }
+.ws-held, .ws-editing { outline: 2px solid var(--pc) !important; outline-offset: 3px; }
+.ws-editing:not(.wm-node):not(.wi-note) { position: relative; }
+.ws-held::after, .ws-editing::after { content: attr(data-peer); position: absolute; left: -2px; top: -22px; z-index: 6; padding: 1px 8px; border-radius: 6px 6px 6px 0; background: var(--pc); color: #fff; font-size: 10.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.ws-held { transition: left .35s linear, top .35s linear; }
+.ws-peerbar { margin: -4px 0 14px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--pc, #818cf8); background: rgba(129,140,248,.1); font-size: .8rem; color: #e5e7eb; }
+.ws-peerbar em { display: block; margin-top: 2px; font-style: normal; color: #fbbf24; font-size: .74rem; }
+@media (prefers-reduced-motion: reduce) { .ws-live-dot { animation: none; } .ws-cursor { transition: none; } }
+.ws-side { overflow-y: auto; scrollbar-width: none; } .ws-side::-webkit-scrollbar { display: none; }
+.ws-peers { flex: none; }
+.ws-editing:not(.wm-node):not(.wi-note)::after { top: auto; bottom: -9px; left: auto; right: 12px; }

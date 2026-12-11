@@ -198,3 +198,6 @@ Insight {
 - Brand rules (Library → Brand rules): tone, banned words and required hashtags per workspace. Owner edits; the post editor warns only and never blocks. Table `workspace_brand` (migration 0036, `npm run db:migrate:workspace-brand`).
 - Author-deletion handover: when a member deletes their account, their posts and approval links pass to the workspace owner (`handOverWorkspaceWork`).
 - Interface polish: grouped sidebar, section icon tiles, button/focus/input/card refinements.
+
+## Live work (2026-12-11)
+Everyone in the workspace sees who is online, where their pointer is on the Ideas board and the mind map (with name), which node or sticky they are dragging (it moves live for the others), which post they have open or are typing in (badge on the card, bar in the post drawer), and the board reloads itself when a teammate changes something (never while you are typing or dragging). Table `workspace_presence` (migration 0037, `npm run db:migrate:workspace-presence`), endpoint `/api/cowork/presence`, client `workspace-presence.js`. It is polling (about 0.7 s with company, 4 s alone), not sockets: positions glide between updates; true multi-cursor text editing would need Durable Objects.

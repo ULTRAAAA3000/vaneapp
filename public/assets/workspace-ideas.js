@@ -17,6 +17,12 @@
       '<b>' + esc(i.title) + '</b>' + (i.body ? '<p>' + esc(i.body) + '</p>' : '') +
       '<footer><button type="button" class="wi-vote' + (i.voted ? ' on' : '') + '" data-vote="' + esc(i.id) + '" aria-label="Vote" aria-pressed="' + i.voted + '">▲ ' + i.votes + '</button><span title="Comments">💬 ' + i.comments + '</span>' + (i.status !== 'new' ? '<span class="wi-tag">' + STATUS[i.status] + '</span>' : '') + '</footer></div>';
   }
+  var SURF = {
+    id: 'ideas', plane: function () { return $('iPlane'); }, scale: function () { return I.zoom; },
+    toBoard: function (cx, cy) { var r = $('iPlane').getBoundingClientRect(); return { x: (cx - r.left) / I.zoom, y: (cy - r.top) / I.zoom }; },
+    move: function (id, x, y) { if (drag && drag.idea.id === id) return; var el = $('iPlane') && $('iPlane').querySelector('.wi-note[data-id="' + id + '"]'); if (el) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transition = 'left .35s linear, top .35s linear'; } },
+    nodeSel: function (id) { return '.wi-note[data-id="' + id + '"]'; }
+  };
   function paintBoard() {
     var list = shown(), box = $('iBody');
     if (!box) return;
@@ -116,10 +122,10 @@
       if (!drag.may) return;
       drag.moved = true; drag.n.classList.add('drag');
       drag.idea.x = Math.max(0, Math.round(drag.ox + dx)); drag.idea.y = Math.max(0, Math.round(drag.oy + dy));
-      drag.n.style.left = drag.idea.x + 'px'; drag.n.style.top = drag.idea.y + 'px'; drag.n.style.transform = 'rotate(0deg) scale(1.04)';
+      drag.n.style.left = drag.idea.x + 'px'; drag.n.style.top = drag.idea.y + 'px'; drag.n.style.transform = 'rotate(0deg) scale(1.04)'; WS.live.node = drag.idea.id; WS.live.nx = drag.idea.x; WS.live.ny = drag.idea.y;
     });
     function end() {
-      if (!drag) return; var d = drag; drag = null; d.n.classList.remove('drag'); d.n.style.transform = 'rotate(' + tilt(d.idea.id) + 'deg)';
+      if (!drag) return; var d = drag; drag = null; WS.live.node = ''; d.n.classList.remove('drag'); d.n.style.transform = 'rotate(' + tilt(d.idea.id) + 'deg)';
       if (!d.moved) return openIdea(d.idea.id);
       WS.api('PATCH', '/api/cowork/ideas', { id: d.idea.id, x: d.idea.x, y: d.idea.y }).then(function (r) { if (!r.ok) { WS.toast(r.error || 'Could not move it.', true); load().then(paintBoard); } });
     }
@@ -128,7 +134,7 @@
 
   WS.register({
     id: 'ideas', label: 'Ideas', icon: 'ideas', order: 20,
-    render: function (v, sub) { view = v; I.ideas = []; shell(); wire(); load().then(function () { shell(); if (/^[0-9a-f-]{36}$/.test(sub[0] || '')) openIdea(sub[0]); }); },
+    render: function (v, sub) { WS.live.surface = SURF; view = v; I.ideas = []; shell(); wire(); load().then(function () { shell(); if (/^[0-9a-f-]{36}$/.test(sub[0] || '')) openIdea(sub[0]); }); },
     update: function () { if (view && !drag && !$('ws-pane')) load().then(paintBoard); }
   });
 })();

@@ -49,6 +49,12 @@
       '<div class="wm-help">Drag to pan · scroll to zoom · double-click to add · select a node for actions</div>' +
       '<div class="wm-hud"><button class="btn btn-ghost btn-sm" data-z="-1" aria-label="Zoom out">−</button><button class="btn btn-ghost btn-sm" id="mZoom" data-z="0" aria-label="Fit to screen">100%</button><button class="btn btn-ghost btn-sm" data-z="1" aria-label="Zoom in">+</button></div></div>';
     paint(); if (!M.fitted && M.nodes.length) { fit(); M.fitted = true; } else applyCam();
+    WS.live.surface = {
+      id: 'map', plane: function () { return $('mWorld'); }, scale: function () { return M.cam.k; },
+      toBoard: function (cx, cy) { return toWorld(cx, cy); },
+      move: function (id, x, y) { var n = byId(id); if (!n || (act && act.n && act.n.id === id)) return; n.x = x; n.y = y; var el = stage().querySelector('.wm-node[data-id="' + id + '"]'); if (el) { el.style.left = x + 'px'; el.style.top = y + 'px'; paintEdges(); } },
+      nodeSel: function (id) { return '.wm-node[data-id="' + id + '"]'; }
+    };
   }
 
   // ── actions
@@ -103,13 +109,13 @@
       var dx = (e.clientX - act.sx) / M.cam.k, dy = (e.clientY - act.sy) / M.cam.k;
       if (!act.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
       if (!canEdit()) return;
-      act.moved = true; act.el.classList.add('drag'); act.n.x = Math.round(act.ox + dx); act.n.y = Math.round(act.oy + dy);
+      act.moved = true; act.el.classList.add('drag'); act.n.x = Math.round(act.ox + dx); act.n.y = Math.round(act.oy + dy); WS.live.node = act.n.id; WS.live.nx = act.n.x; WS.live.ny = act.n.y;
       act.el.style.left = act.n.x + 'px'; act.el.style.top = act.n.y + 'px'; paintEdges(); var t = $('mTools'); if (t) t.remove();
     });
     function end(e) {
       delete pts[e.pointerId]; var a = act; if (Object.keys(pts).length === 0) act = null; else if (a && a.type === 'pinch') act = null;
       st.classList.remove('panning');
-      if (a && a.type === 'node') { a.el.classList.remove('drag'); if (a.moved) patch(a.n.id, { x: a.n.x, y: a.n.y }); tools(); }
+      if (a && a.type === 'node') { WS.live.node = ''; a.el.classList.remove('drag'); if (a.moved) patch(a.n.id, { x: a.n.x, y: a.n.y }); tools(); }
     }
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('dblclick', function (e) {

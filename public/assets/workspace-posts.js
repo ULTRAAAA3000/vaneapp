@@ -91,6 +91,7 @@
   }
   // brand rules warn, never block: the issues of a text, shown under it
   function brandHtml(issues) {
+    issues = issues || [];
     return issues.length ? '<div class="ws-brand-warn" role="status"><b>Brand check</b>' + issues.map(function (i) { return '<span>' + (i.type === 'banned' ? 'Avoid “' + esc(i.word) + '”' : 'Add ' + esc(i.tag)) + '</span>'; }).join('') + '</div>' : '';
   }
   function checkBrand(text, box) {

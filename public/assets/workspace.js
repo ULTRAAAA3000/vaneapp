@@ -19,6 +19,8 @@
 
   // ── small helpers
   var COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#ef4444'];
+  WS.colorOf = function (label) { var s = String(label || '?'), h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; };
+  WS.live = { surface: null, node: '', nx: null, ny: null };   // sections tell the presence layer what board is on screen and what is being held
   WS.avatar = function (label, size) { var s = String(label || '?'), h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; var ini = s.replace(/@.*/, '').slice(0, 2).toUpperCase() || '?'; return '<span class="ws-av" style="background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size / 2.5) + 'px' : '') + '" title="' + esc(s) + '">' + esc(ini) + '</span>'; };
   WS.when = function (sec) { return sec ? new Date(sec * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'no time set'; };
   WS.ago = function (sec) { var d = Math.max(0, Math.floor(Date.now() / 1000) - sec); if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; return Math.floor(d / 86400) + ' d ago'; };

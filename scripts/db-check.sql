@@ -43,6 +43,7 @@ WITH expected(name, fix) AS (VALUES
   ('workspace_settings', 'migrations/0033-workspace-settings.sql'),
   ('workspace_playbook', 'migrations/0034-workspace-playbook.sql'),
   ('workspace_brand', 'migrations/0036-workspace-brand.sql'),
+  ('workspace_presence', 'migrations/0037-workspace-presence.sql'),
   ('workspace_experiments', 'migrations/0035-workspace-experiments.sql'),
   ('workspace_experiment_items', 'migrations/0035-workspace-experiments.sql'),
   ('web_views', 'its CREATE TABLE in schema.sql'),
