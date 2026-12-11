@@ -503,6 +503,13 @@ INSERT OR IGNORE INTO plans (id, name, tagline, price_cents, features, limits, i
    '["Full dashboard with calendar and Kanban","Unlimited workspaces and channels","1,000 posts a month","180 API posts a month","30 AI credits a month","100 MB media library on Cloudflare R2","Priority dispatch: posts leave on the second you chose","Advanced MCP tools for Claude and Notion: results, best times, series"]',
    '{"postsPerMonth":1000,"apiPostsPerMonth":180,"aiCredits":30,"storageMb":100,"apiAccess":1,"overagePostUsd":0.015,"overageAiPostUsd":0.045}', 0, 35);
 
+-- Guest: "Continue as a guest" on the login page (functions/api/lib/guest.ts), no sign-up. Deliberately tiny and never for sale (is_public 0,
+-- price 0); every number is edited in /admin → Plans like any other plan, and which modules a guest may use at all in /admin → Guests.
+INSERT OR IGNORE INTO plans (id, name, tagline, price_cents, features, limits, is_public, sort) VALUES
+  ('guest', 'Guest', 'Try Vane with no sign-up.', 0,
+   '["5 posts to try it out","Up to 2 connected channels","Create and schedule posts only"]',
+   '{"channels":2,"postsLifetime":5,"aiCredits":0,"storageMb":10,"apiAccess":0}', 0, 5);
+
 -- ───────────────────────── Library ─────────────────────────
 -- Every file a person uploads for their posts (POST /api/media/upload) leaves a row here, so the Library tab can list, reuse and delete
 -- it and the storage can be counted against the plan's `storageMb`. Studio videos are NOT here: they have their own table, `videos`.

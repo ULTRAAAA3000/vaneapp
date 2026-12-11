@@ -159,11 +159,13 @@ export function validatePlanInput(body: Record<string, unknown>, creating: boole
 
 /**
  * Connected channels: the plan's `channels` limit, applied only while the "enforce_limits" switch is on
- * (off by default, so the Free Trial's 2 channels do not stop you while testing). Posts are metered by the engine itself.
+ * (off by default, so the Free Trial's 2 channels do not stop you while testing) — except for a guest account (lib/guest.ts),
+ * whose limit is the whole point and always applies.
  */
 export async function checkChannelQuota(env: Env, userId: string): Promise<Response | null> {
-  if (!(await getSettings(env)).enforce_limits) return null;
-  const spec = specOf((await loadSubscription(env, userId)).plan);
+  const sub = await loadSubscription(env, userId);
+  if (sub.plan !== 'guest' && !(await getSettings(env)).enforce_limits) return null;   // 'guest' = GUEST_PLAN_ID (lib/guest.ts); inlined to avoid a circular import
+  const spec = specOf(sub.plan);
   const max = spec.channels;
   if (typeof max !== 'number') return null;
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM channels WHERE user_id = ?1 AND type != \'vane\'').bind(userId).first<{ n: number }>();

@@ -21,6 +21,8 @@ export interface Settings {
   beta_earlybird: boolean;      // accounts created while Beta mode is on become Beta testers: they keep the Early Bird price (beta_discount_percent off) for life
   beta_discount_percent: number; // the Early Bird price of a Beta tester, in percent off the plan's price at checkout
   beta_off: string;             // comma-separated keys of what the Beta plan does NOT include (module:<id>, integration:<id>, network:<id>), set in /admin → Beta
+  guest_days: number;           // how many days a guest account's session/plan lasts before it quietly falls back to the Free Trial
+  guest_off: string;            // comma-separated module:<id> keys a guest account may NOT use, set in /admin → Guests (see lib/guest.ts)
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,6 +45,9 @@ export const DEFAULT_SETTINGS: Settings = {
   beta_earlybird: true,
   beta_discount_percent: 20,
   beta_off: '',
+  guest_days: 30,
+  // Default: a guest account can only create and schedule posts. Every other module is locked until the admin opens one in /admin → Guests.
+  guest_off: 'module:studio,module:analytics,module:ai,module:library,module:snippets,module:drafts,module:agents,module:feeds,module:profile,module:messages,module:shortcuts,module:claude,module:notion,module:wordpress,module:automation,module:obsidian,module:cowork',
 };
 
 /** [min, max, decimals allowed] */
@@ -53,6 +58,7 @@ const RANGES: Partial<Record<keyof Settings, [number, number, boolean?]>> = {
   ai_budget_usd: [0, 1_000_000, true],
   beta_days: [1, 3650],
   beta_discount_percent: [1, 90],
+  guest_days: [1, 365],
 };
 
 const TTL_MS = 15_000;
