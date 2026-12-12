@@ -222,6 +222,7 @@
             <tr><td>vane_oauth (cookie)</td><td>Protects “Sign in with GitHub / Google” from forged returns. Strictly necessary; HttpOnly; set only while you sign in.</td><td>10 minutes</td></tr>
             <tr><td>vane_age, vane_minor (cookies)</td><td>Age check at sign-up. <i>vane_age</i> lets a new GitHub / Google sign-up continue after you entered a date of birth that is old enough; <i>vane_minor</i> stops a repeat attempt after one that was not. Strictly necessary; HttpOnly; they never contain the date.</td><td>30 minutes / 1 day</td></tr>
             <tr><td>Cloudflare Turnstile</td><td>Bot check on sign-in and sign-up; strictly necessary for security.</td><td>Session / short</td></tr>
+            <tr><td>gn_consent (cookie)</td><td>Remembers your cookie choice on our public pages. Set by the Gladnod consent banner (gladnod.cc), which receives a random consent id, your choice, the page path, whether Global Privacy Control is on and the names of the cookies on the page.</td><td>182 days</td></tr>
             <tr><td>vane_vid, vane_sid (browser storage)</td><td>Anonymous browser and visit ids for our own analytics. Not used when Do Not Track or Global Privacy Control is on.</td><td>Browser id until cleared; visit id 30 minutes</td></tr>
             <tr><td>vane:draft, vane:emoji and similar (browser storage)</td><td>Remembers an unsent draft, recent emoji and an interrupted video upload on your device. Never sent to us until you submit.</td><td>Until you clear it, the draft until you schedule or sign out</td></tr>
           </tbody>
@@ -254,5 +255,6 @@
     </footer>
   </div>
   <script src="/assets/nav-auth.js?v=55ffbab035"></script>
+  <script src="https://cdn.gladnod.cc/s/g7wbm47eaz.js"></script>
 </body>
 </html>
