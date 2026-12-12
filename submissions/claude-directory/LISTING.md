@@ -38,3 +38,8 @@ Examples: "Show my Vane channels." "Post 'We shipped link clicks' to Bluesky and
 - Server URL: https://vaneapp.dev/api/v1/mcp
 - Logo: submissions/_shared/vane-logo-512.png
 - Appeal text, if it is refused again: "Vane Post (vaneapp.dev) is operated by AKERR-SHY s.r.o. It is a social media scheduler and has no relation to the open-source search project of a similar name. The listing now carries the full product name and the company as the author."
+
+## Second review: "Undescribed server tools that send or delete" (12.12.2026)
+Fixed in the files the directory reads: integrations/claude-plugin/README.md and integrations/claude-mcp/README.md now list every tool by what it can do (read, publish, change/delete, message the owner's own Telegram bot), and plugin.json says so in one line. Before resubmitting after 12 December 2026 08:36 UTC, make sure the repo you submit has these commits (main) and add to the long description:
+
+"Tools that publish: create post, schedule draft, create series. Tools that change or delete: update post, cancel post (preview until confirmed), delete draft. Optional: send a message to your own Telegram bot. Nothing runs unless you ask Claude for it."
