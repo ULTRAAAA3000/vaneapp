@@ -25,6 +25,7 @@ const SESSION_TTL = 90 * 60;            // Bluesky access tokens live about two 
 export const SYNC_EVERY = 9 * 60;       // the cron runs every 10 minutes; Refresh may sync sooner, but not more than once a minute
 const PER_RUN_USERS = 8;
 const B = 'https://bsky.social/xrpc/';
+const BIG = 1_500_000;                  // notification and status lists are far bigger than the 64 KB default of callJson
 
 export interface InboxItem {
   id: string; channelId: string | null; network: string; kind: string; author: string; authorName: string; avatar: string;
@@ -111,20 +112,20 @@ async function syncBluesky(env: Env, userId: string, ch: { id: string; credentia
   let s = await bskySession(env, userId, ch.id, ch.credentials);
   if ('error' in s) return { items: 0, fresh: [], error: s.error };
   const H = (jwt: string): Record<string, string> => ({ Authorization: `Bearer ${jwt}` });
-  let r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt) });
+  let r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt), maxBytes: BIG });
   if (!r.ok && (r.status === 400 || r.status === 401)) {   // the cached session expired early: open a new one once
     s = await bskySession(env, userId, ch.id, ch.credentials, true);
     if ('error' in s) return { items: 0, fresh: [], error: s.error };
-    r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt) });
+    r = await callJson<{ notifications?: BskyNotif[] }>(`${B}app.bsky.notification.listNotifications?limit=50`, { headers: H(s.jwt), maxBytes: BIG });
   }
   if (!r.ok) return { items: 0, fresh: [], error: 'Bluesky did not answer. Inbox tries again in a few minutes.' };
   const me = s.did, since = now() - LOOKBACK;
-  const list = (r.data.notifications ?? []).filter((n) => ['reply', 'mention', 'quote'].includes(n.reason) && n.author?.did !== me && Date.parse(n.indexedAt) / 1000 > since);
+  const list = (r.data?.notifications ?? []).filter((n) => ['reply', 'mention', 'quote'].includes(n.reason) && n.author?.did !== me && Date.parse(n.indexedAt) / 1000 > since);
   // the posts they answer, in one call, for the "on your post" line
   const parents = [...new Set(list.map((n) => n.record?.reply?.parent.uri).filter((u): u is string => !!u))].slice(0, 25);
   const texts: Record<string, string> = {};
   if (parents.length) {
-    const p = await callJson<{ posts?: { uri: string; record?: { text?: string } }[] }>(`${B}app.bsky.feed.getPosts?${parents.map((u) => `uris=${encodeURIComponent(u)}`).join('&')}`, { headers: H(s.jwt) });
+    const p = await callJson<{ posts?: { uri: string; record?: { text?: string } }[] }>(`${B}app.bsky.feed.getPosts?${parents.map((u) => `uris=${encodeURIComponent(u)}`).join('&')}`, { headers: H(s.jwt), maxBytes: BIG });
     if (p.ok) for (const x of p.data.posts ?? []) texts[x.uri] = x.record?.text ?? '';
   }
   const items = list.map((n) => {
@@ -154,12 +155,12 @@ async function syncMastodon(env: Env, userId: string, ch: { id: string; credenti
   const c = await loadMastodonCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return { items: 0, fresh: [], error: 'The Mastodon sign-in of this channel cannot be read. Connect the channel again.' };
   const A = `https://${c.instance}/api/v1/`, since = now() - LOOKBACK;
-  const st = await callJson<MStatus[]>(`${A}accounts/${c.accountId}/statuses?limit=40`);
+  const st = await callJson<MStatus[]>(`${A}accounts/${c.accountId}/statuses?limit=40`, { maxBytes: BIG });
   if (!st.ok || !Array.isArray(st.data)) return { items: 0, fresh: [], error: 'Mastodon did not answer. Inbox tries again in a few minutes.' };
   const mine = st.data.filter((x) => (x.replies_count ?? 0) > 0 && Date.parse(x.created_at) / 1000 > since).slice(0, 12);
   const items: NewItem[] = [];
   for (const s of mine) {
-    const ctx = await callJson<{ descendants?: MStatus[] }>(`${A}statuses/${s.id}/context`);
+    const ctx = await callJson<{ descendants?: MStatus[] }>(`${A}statuses/${s.id}/context`, { maxBytes: BIG });
     if (!ctx.ok) continue;
     for (const d of ctx.data.descendants ?? []) {
       if (d.in_reply_to_id !== s.id || d.account?.id === c.accountId) continue;

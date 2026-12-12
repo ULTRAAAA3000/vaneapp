@@ -38,6 +38,7 @@ export type NetReply = { ok: true; url: string } | { ok: false; error: string };
 
 const UA = 'Vane-Inbox/1.0 (+https://vaneapp.dev)';
 const POSTS = 10, PER_POST = 25;
+const BIG = 1_500_000;   // callJson reads 64 KB by default; a list of posts with their comments is bigger
 const now = (): number => Math.floor(Date.now() / 1000);
 const time = (v: unknown): number => {
   if (typeof v === 'number') return v > 1e11 ? Math.floor(v / 1000) : Math.floor(v);
@@ -65,12 +66,12 @@ async function syncThreads(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadThreadsCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('threads');
   const H = { Authorization: `Bearer ${c.accessToken}` };
-  const mine = await callJson<{ data?: { id?: string; text?: string }[] }>(`${TH}/me/threads?${new URLSearchParams({ fields: 'id,text,permalink', limit: String(POSTS) })}`, { headers: H });
+  const mine = await callJson<{ data?: { id?: string; text?: string }[] }>(`${TH}/me/threads?${new URLSearchParams({ fields: 'id,text,permalink', limit: String(POSTS) })}`, { headers: H, maxBytes: BIG });
   if (!mine.ok) return denied(mine) ? reconnect('threads') : unreachable('threads');
   const items: NewItem[] = [];
   for (const p of (mine.data?.data ?? []).slice(0, POSTS)) {
     if (!p.id) continue;
-    const r = await callJson<{ data?: ThReply[] }>(`${TH}/${encodeURIComponent(p.id)}/replies?${new URLSearchParams({ fields: 'id,text,username,timestamp,permalink', limit: String(PER_POST) })}`, { headers: H });
+    const r = await callJson<{ data?: ThReply[] }>(`${TH}/${encodeURIComponent(p.id)}/replies?${new URLSearchParams({ fields: 'id,text,username,timestamp,permalink', limit: String(PER_POST) })}`, { headers: H, maxBytes: BIG });
     if (!r.ok) { if (denied(r)) return reconnect('threads'); continue; }
     for (const d of r.data?.data ?? []) {
       if (!d.id || !d.text || d.username === c.username) continue;
@@ -87,7 +88,7 @@ async function replyThreads(env: Env, ch: Ch, ref: { id: string }, text: string)
   if (!made.ok || !made.data?.id) return { ok: false, error: denied(made) ? 'Threads has not allowed answering yet. Reconnect the channel to allow it.' : 'Threads did not take the reply. Try again in a moment.' };
   const pub = await callJson<{ id?: string }>(`${TH}/${c.userId}/threads_publish`, { method: 'POST', headers: H, form: { creation_id: made.data.id } });
   if (!pub.ok) return { ok: false, error: 'Threads did not take the reply. Try again in a moment.' };
-  const link = pub.data?.id ? await callJson<{ permalink?: string }>(`${TH}/${pub.data.id}?fields=permalink`, { headers: H }) : null;
+  const link = pub.data?.id ? await callJson<{ permalink?: string }>(`${TH}/${pub.data.id}?fields=permalink`, { headers: H, maxBytes: BIG }) : null;
   return { ok: true, url: link?.ok ? str(link.data?.permalink, 600) : '' };
 }
 
@@ -98,12 +99,12 @@ async function syncInstagram(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadInstagramCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('instagram');
   const H = { Authorization: `Bearer ${c.accessToken}` };
-  const mine = await callJson<{ data?: { id?: string; caption?: string; permalink?: string }[] }>(`${IG}/${c.userId}/media?${new URLSearchParams({ fields: 'id,caption,permalink', limit: String(POSTS) })}`, { headers: H });
+  const mine = await callJson<{ data?: { id?: string; caption?: string; permalink?: string }[] }>(`${IG}/${c.userId}/media?${new URLSearchParams({ fields: 'id,caption,permalink', limit: String(POSTS) })}`, { headers: H, maxBytes: BIG });
   if (!mine.ok) return denied(mine) ? reconnect('instagram') : unreachable('instagram');
   const items: NewItem[] = [];
   for (const p of (mine.data?.data ?? []).slice(0, POSTS)) {
     if (!p.id) continue;
-    const r = await callJson<{ data?: IgComment[] }>(`${IG}/${encodeURIComponent(p.id)}/comments?${new URLSearchParams({ fields: 'id,text,username,timestamp', limit: String(PER_POST) })}`, { headers: H });
+    const r = await callJson<{ data?: IgComment[] }>(`${IG}/${encodeURIComponent(p.id)}/comments?${new URLSearchParams({ fields: 'id,text,username,timestamp', limit: String(PER_POST) })}`, { headers: H, maxBytes: BIG });
     if (!r.ok) { if (denied(r)) return reconnect('instagram'); continue; }
     for (const d of r.data?.data ?? []) {
       if (!d.id || !d.text || d.username === c.username) continue;
@@ -127,7 +128,7 @@ async function syncFacebook(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadFacebookCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('facebook');
   const fields = `id,message,permalink_url,comments.limit(${PER_POST}){id,message,created_time,permalink_url,from{id,name}}`;
-  const r = await callJson<{ data?: { id?: string; message?: string; permalink_url?: string; comments?: { data?: FbComment[] } }[] }>(`${FB}/${c.pageId}/posts?${new URLSearchParams({ fields, limit: String(POSTS) })}`, { headers: { Authorization: `Bearer ${c.accessToken}` } });
+  const r = await callJson<{ data?: { id?: string; message?: string; permalink_url?: string; comments?: { data?: FbComment[] } }[] }>(`${FB}/${c.pageId}/posts?${new URLSearchParams({ fields, limit: String(POSTS) })}`, { headers: { Authorization: `Bearer ${c.accessToken}` }, maxBytes: BIG });
   if (!r.ok) return denied(r) ? reconnect('facebook') : unreachable('facebook');
   const items: NewItem[] = [];
   for (const p of r.data?.data ?? []) {
@@ -160,14 +161,14 @@ async function syncReddit(env: Env, ch: Ch): Promise<NetSync> {
   const token = await redditToken(env, c);
   if (!token) return { items: [], error: 'Reddit no longer accepts the sign-in of this channel. Connect the channel again.' };
   const H = { Authorization: `Bearer ${token}`, 'User-Agent': UA };
-  const mine = await callJson<RdListing>(`${RD}/user/${encodeURIComponent(c.username)}/submitted?limit=${POSTS}&raw_json=1`, { headers: H });
+  const mine = await callJson<RdListing>(`${RD}/user/${encodeURIComponent(c.username)}/submitted?limit=${POSTS}&raw_json=1`, { headers: H, maxBytes: BIG });
   if (!mine.ok) return denied(mine) ? reconnect('reddit') : unreachable('reddit');
   const items: NewItem[] = [];
   for (const p of (mine.data?.data?.children ?? []).slice(0, POSTS)) {
     const post = p.data ?? {};
     const pid = str(post.id, 20);
     if (!pid || !Number(post.num_comments)) continue;
-    const r = await callJson<RdListing[]>(`${RD}/comments/${encodeURIComponent(pid)}?depth=2&limit=${PER_POST}&raw_json=1`, { headers: H });
+    const r = await callJson<RdListing[]>(`${RD}/comments/${encodeURIComponent(pid)}?depth=2&limit=${PER_POST}&raw_json=1`, { headers: H, maxBytes: BIG });
     if (!r.ok || !Array.isArray(r.data)) { if (!r.ok && denied(r)) return reconnect('reddit'); continue; }
     for (const k of r.data[1]?.data?.children ?? []) {
       const d = k.data ?? {};
@@ -196,7 +197,7 @@ async function syncDevto(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadDevtoCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('devto');
   const H = { 'api-key': c.apiKey, Accept: 'application/vnd.forem.api-v1+json', 'User-Agent': UA };
-  const mine = await callJson<{ id?: number; title?: string; url?: string; comments_count?: number }[]>(`${DEVTO_API}/articles/me/published?per_page=${POSTS}`, { headers: H });
+  const mine = await callJson<{ id?: number; title?: string; url?: string; comments_count?: number }[]>(`${DEVTO_API}/articles/me/published?per_page=${POSTS}`, { headers: H, maxBytes: BIG });
   if (!mine.ok || !Array.isArray(mine.data)) return denied(mine) ? { items: [], error: 'Dev.to no longer accepts the saved key. Reconnect the account with a new key.' } : unreachable('devto');
   const items: NewItem[] = [];
   const walk = (list: DtComment[], art: { title?: string; url?: string }, depth: number): void => {
@@ -210,7 +211,7 @@ async function syncDevto(env: Env, ch: Ch): Promise<NetSync> {
   };
   for (const a of mine.data.slice(0, POSTS)) {
     if (typeof a.id !== 'number' || !a.comments_count) continue;
-    const r = await callJson<DtComment[]>(`${DEVTO_API}/comments?a_id=${a.id}`, { headers: H });
+    const r = await callJson<DtComment[]>(`${DEVTO_API}/comments?a_id=${a.id}`, { headers: H, maxBytes: BIG });
     if (r.ok && Array.isArray(r.data)) walk(r.data, a, 0);
   }
   return { items };
@@ -223,7 +224,7 @@ interface HnAnswer { data?: { publication?: { posts?: { edges?: { node?: { id?: 
 async function syncHashnode(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadHashnodeCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('hashnode');
-  const r = await callHashnode<HnAnswer>({ method: 'POST', headers: { Authorization: c.apiKey, 'User-Agent': UA }, json: { query: HN_READ, variables: { id: c.publicationId, n: POSTS, c: 15 } }, timeoutMs: 20_000 });
+  const r = await callHashnode<HnAnswer>({ method: 'POST', headers: { Authorization: c.apiKey, 'User-Agent': UA }, json: { query: HN_READ, variables: { id: c.publicationId, n: POSTS, c: 15 } }, timeoutMs: 20_000, maxBytes: BIG });
   if (!r.ok) return denied(r) ? { items: [], error: 'Hashnode no longer accepts the saved token. Reconnect the blog with a new token.' } : unreachable('hashnode');
   const code = r.data?.errors?.[0]?.extensions?.code;
   if (code === 'UNAUTHENTICATED' || code === 'FORBIDDEN') return { items: [], error: 'Hashnode no longer accepts the saved token. Reconnect the blog with a new token.' };

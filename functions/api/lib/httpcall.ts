@@ -9,7 +9,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 export type CallOk<T> = { ok: true; status: number; data: T; headers: Headers };
 export type CallErr = { ok: false; status: number; data: unknown; headers: Headers | null; retryAfter?: number; network?: boolean };
 
-async function readCapped(res: Response): Promise<unknown> {
+async function readCapped(res: Response, max = MAX_BODY_BYTES): Promise<unknown> {
   const reader = res.body?.getReader();
   if (!reader) return null;
   const parts: Uint8Array[] = [];
@@ -19,7 +19,7 @@ async function readCapped(res: Response): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > max) {
         await reader.cancel();
         return null;
       }
@@ -50,6 +50,8 @@ export interface CallInit {
   form?: Record<string, string>;
   body?: BodyInit;
   timeoutMs?: number;
+  /** how much of the answer may be read (default 64 KB); lists of posts and notifications are bigger */
+  maxBytes?: number;
 }
 
 export async function callJson<T = unknown>(url: string, init: CallInit = {}): Promise<CallOk<T> | CallErr> {
@@ -72,7 +74,7 @@ export async function callJson<T = unknown>(url: string, init: CallInit = {}): P
     await res.body?.cancel().catch(() => undefined);
     return { ok: false, status: res.status, data: null, headers: res.headers };
   }
-  const data = await readCapped(res);
+  const data = await readCapped(res, init.maxBytes);
   if (res.ok) return { ok: true, status: res.status, data: data as T, headers: res.headers };
   return { ok: false, status: res.status, data, headers: res.headers, retryAfter: waitFrom(res) };
 }

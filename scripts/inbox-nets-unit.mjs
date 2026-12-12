@@ -54,7 +54,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.includes('graph.instagram.com') && u.includes('/2002/media')) return igDenied ? J({ error: { message: 'x', code: 10 } }, 400) : J({ data: [{ id: 'M1', caption: 'A reel', permalink: 'https://instagram.com/p/M1' }] });
   if (u.includes('/M1/comments')) return J({ data: [{ id: 'K1', text: 'Love it', username: 'cara', timestamp: recent }] });
   if (u.includes('/K1/replies') && init.method === 'POST') return J({ id: 'K2' });
-  if (u.includes('graph.facebook.com') && u.includes('/30303/posts')) return J({ data: [{ id: '30303_1', message: 'Page post', permalink_url: 'https://fb.com/p/1', comments: { data: [{ id: 'F1', message: 'Great', created_time: '2026-12-12T07:00:00+0000', from: { id: '9', name: 'Dan' } }, { id: 'F2', message: 'ours', created_time: recent, from: { id: '30303', name: 'Anna Page' } }, badFb ? { id: 'F3', message: 'odd', created_time: 'not a date', from: { id: '8', name: 'Eve' } } : null].filter(Boolean) } }] });
+  if (u.includes('graph.facebook.com') && u.includes('/30303/posts')) return J({ data: [{ id: '30303_1', message: 'Page post ' + 'x'.repeat(90000), permalink_url: 'https://fb.com/p/1', comments: { data: [{ id: 'F1', message: 'Great', created_time: '2026-12-12T07:00:00+0000', from: { id: '9', name: 'Dan' } }, { id: 'F2', message: 'ours', created_time: recent, from: { id: '30303', name: 'Anna Page' } }, badFb ? { id: 'F3', message: 'odd', created_time: 'not a date', from: { id: '8', name: 'Eve' } } : null].filter(Boolean) } }] });
   if (u.includes('/F1/comments') && init.method === 'POST') return J({ id: 'F9' });
   if (u.includes('oauth.reddit.com/user/anna/submitted')) return J({ data: { children: [{ data: { id: 'abc', title: 'Reddit post', num_comments: 2 } }] } });
   if (u.includes('oauth.reddit.com/comments/abc')) return J([{}, { data: { children: [{ data: { name: 't1_x1', author: 'fred', body: 'Why?', permalink: '/r/test/comments/abc/_/x1/', created_utc: Math.floor(Date.now() / 1000) - 600 } }, { data: { name: 't1_x2', author: 'anna', body: 'mine', permalink: '/r/test/x2' } }] } }]);
@@ -81,6 +81,7 @@ check('Facebook: the comment lands, the Page\'s own does not, the +0000 time is 
 check('Reddit: a comment under your post, not yours', of('reddit').length === 1 && of('reddit')[0].author === 'u/fred' && of('reddit')[0].url === 'https://www.reddit.com/r/test/comments/abc/_/x1/');
 check('Dev.to: read, answers to yourself skipped, HTML removed, read-only', of('devto').length === 1 && of('devto')[0].text === 'Great post' && !of('devto')[0].canReply);
 check('Hashnode: the comment under the blog post', of('hashnode').length === 1 && of('hashnode')[0].author === '@hal' && of('hashnode')[0].canReply);
+check('an answer bigger than 64 KB is still read (a long list of posts)', of('facebook')[0].onText.startsWith('Page post'));
 check('no sign-in appears in a stored item or a log line', !JSON.stringify(items).includes('"tt"') && !items.some((i) => /Bearer|api-key/.test(JSON.stringify(i))));
 
 console.log('\nAnswering');
