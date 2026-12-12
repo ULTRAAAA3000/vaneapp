@@ -9,7 +9,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../types';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from './lib/http';
 import { requireUser } from './lib/auth';
-import { counts, listInbox, markOpened, reply, setStatus, syncUser } from './lib/inbox';
+import { NETWORKS, counts, listInbox, markOpened, reply, setStatus, syncUser } from './lib/inbox';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -21,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   try {
     await markOpened(env, a.userId);
     const chans = (await env.DB.prepare(`SELECT c.id, c.type, c.name, s.synced_at AS syncedAt, s.error FROM channels c LEFT JOIN inbox_sync s ON s.channel_id = c.id AND s.user_id = c.user_id
-      WHERE c.user_id = ?1 AND c.is_active = 1 AND c.type IN ('bluesky', 'mastodon')`).bind(a.userId).all()).results ?? [];
+      WHERE c.user_id = ?1 AND c.is_active = 1 AND c.type IN (${NETWORKS.map((n) => `'${n}'`).join(', ')})`).bind(a.userId).all()).results ?? [];
     return json({ ok: true, items: await listInbox(env, a.userId, status), counts: await counts(env, a.userId), channels: chans }, 200, NO_STORE);
   } catch {
     return failCode(503, 'inbox_setup', 'Inbox needs one database update (npm run db:migrate:inbox).');

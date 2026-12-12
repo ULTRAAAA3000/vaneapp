@@ -86,6 +86,8 @@ export interface Env {
   REDDIT_CLIENT_SECRET?: string;    // secret
   FACEBOOK_APP_ID?: string;         // plain var
   FACEBOOK_APP_SECRET?: string;     // secret
+  /** '1': the Meta connect buttons (Threads, Facebook, Instagram) also ask for the permissions Inbox needs to read and answer comments. Turn it on once the Meta app review has approved them. */
+  INBOX_SOCIAL_SCOPES?: string;     // plain var
   PINTEREST_APP_ID?: string;        // plain var
   PINTEREST_APP_SECRET?: string;    // secret
   /** Vane Studio → Instagram Reels (Meta app with Instagram API / Instagram Login): the connect button is off until both are set */

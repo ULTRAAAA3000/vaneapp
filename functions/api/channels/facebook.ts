@@ -19,12 +19,12 @@ export const FACEBOOK_TEXT_LIMIT = 5000;
 const VERSION = 'v21.0';
 const GRAPH = `https://graph.facebook.com/${VERSION}`;
 
-export interface FacebookEnv { FACEBOOK_APP_ID?: string; FACEBOOK_APP_SECRET?: string }
+export interface FacebookEnv { FACEBOOK_APP_ID?: string; FACEBOOK_APP_SECRET?: string; INBOX_SOCIAL_SCOPES?: string }
 export const facebookConfigured = (env: FacebookEnv): boolean => Boolean(env.FACEBOOK_APP_ID && env.FACEBOOK_APP_SECRET);
 
 export function authorizeUrl(env: FacebookEnv, redirectUri: string, state: string): string {
   return `https://www.facebook.com/${VERSION}/dialog/oauth?${new URLSearchParams({
-    client_id: env.FACEBOOK_APP_ID ?? '', redirect_uri: redirectUri, state, response_type: 'code', scope: 'pages_show_list,pages_manage_posts,pages_read_engagement',
+    client_id: env.FACEBOOK_APP_ID ?? '', redirect_uri: redirectUri, state, response_type: 'code', scope: env.INBOX_SOCIAL_SCOPES === '1' ? 'pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_engagement' : 'pages_show_list,pages_manage_posts,pages_read_engagement',
   }).toString()}`;
 }
 

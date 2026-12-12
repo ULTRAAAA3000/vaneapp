@@ -3,13 +3,13 @@
  * (the person names it when connecting; the same account can have several channels, one per subreddit).
  *
  *   redditConfigured(env)                      REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET set? (the connect button is off until they are)
- *   authorizeUrl(env, redirectUri, state)      where the person presses "Allow" (permanent duration, scopes identity + submit only)
+ *   authorizeUrl(env, redirectUri, state)      where the person presses "Allow" (permanent duration, scopes identity + submit + read: read lets Inbox see the comments under your posts)
  *   exchangeCode(env, redirectUri, code, now)  code → access token (1 hour) + refresh token (does not expire until revoked)
  *   readProfile(accessToken)                   "who is this?" → username
  *   refreshRedditToken(env, creds, now)        refresh token → a new access token
  *   sendRedditPost(creds, content, mediaUrl)   POST /api/submit as a text post: the first line is the title, the rest the body
  *
- * Security: scopes are only `identity` and `submit`; tokens are stored encrypted (AES-GCM) and never logged. Reddit requires a
+ * Security: scopes are only `identity`, `submit` and `read`; tokens are stored encrypted (AES-GCM) and never logged. Reddit requires a
  * descriptive User-Agent on every call. This file is NOT a route.
  */
 import { decryptToken } from '../lib/crypto';
@@ -41,7 +41,7 @@ export function splitPost(content: string): { title: string; text: string } {
 }
 
 export function authorizeUrl(env: RedditEnv, redirectUri: string, state: string): string {
-  return `${AUTH}?${new URLSearchParams({ client_id: env.REDDIT_CLIENT_ID ?? '', response_type: 'code', state, redirect_uri: redirectUri, duration: 'permanent', scope: 'identity submit' }).toString()}`;
+  return `${AUTH}?${new URLSearchParams({ client_id: env.REDDIT_CLIENT_ID ?? '', response_type: 'code', state, redirect_uri: redirectUri, duration: 'permanent', scope: 'identity submit read' }).toString()}`;
 }
 
 export interface RedditTokens { accessToken: string; refreshToken: string; expiresAt: number }

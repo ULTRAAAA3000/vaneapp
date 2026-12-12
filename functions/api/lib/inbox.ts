@@ -4,6 +4,7 @@
  *             and quotes; the answer is a post with a reply reference.
  *   Mastodon  replies to your recent statuses (public context of each, read on your own instance); the answer is a status with
  *             in_reply_to_id, sent with the channel's write token.
+ *   Threads, Instagram, Facebook Pages, Reddit, Dev.to, Hashnode   the comments under your newest posts (lib/inboxnets.ts)
  *   Watched   accounts your Telegram bot watches with /watch (lib/replywatch.ts) also land here, read-only ("Open" to answer there).
  * Only people who opened Inbox are synced (inbox_users), by the cron every 10 minutes or by "Refresh". The first sync of a channel fills
  * the list quietly; later new items also go to the person's own Telegram bot, if one is connected.
@@ -14,8 +15,11 @@ import { decryptToken, encryptToken } from './crypto';
 import { loadBlueskyCreds, openBlueskySession, buildFacets, BLUESKY_TEXT_LIMIT } from '../channels/bluesky';
 import { loadMastodonCreds, MASTODON_TEXT_LIMIT } from '../channels/mastodon';
 import { escHtml, sendRaw } from './notifier';
+import { NET_INFO, OTHER_NETWORKS, replyNet, syncNet } from './inboxnets';
 
-export const NETWORKS = ['bluesky', 'mastodon'];
+export const NETWORKS = ['bluesky', 'mastodon', ...OTHER_NETWORKS];
+const NETWORK_SQL = NETWORKS.map((n) => `'${n}'`).join(', ');
+export const networkName = (n: string): string => (n === 'bluesky' ? 'Bluesky' : n === 'mastodon' ? 'Mastodon' : NET_INFO[n]?.name ?? n);
 const LOOKBACK = 14 * 86400;
 const SESSION_TTL = 90 * 60;            // Bluesky access tokens live about two hours; renew a little early
 export const SYNC_EVERY = 9 * 60;       // the cron runs every 10 minutes; Refresh may sync sooner, but not more than once a minute
@@ -67,14 +71,19 @@ export interface NewItem { key: string; replyRef: string; kind: string; author: 
 /** stores items; returns the ids of the ones that were new */
 export async function storeItems(env: Env, userId: string, channelId: string | null, network: string, items: NewItem[]): Promise<string[]> {
   const fresh: string[] = [];
+  let bad: unknown = null, ok = 0;
   for (const it of items) {
-    const id = crypto.randomUUID();
-    const r = await env.DB.prepare(
-      `INSERT OR IGNORE INTO inbox_items (id, user_id, channel_id, network, ext_key, kind, author, author_name, avatar, text, url, on_text, reply_ref, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
-    ).bind(id, userId, channelId, network, it.key, it.kind, clip(it.author, 120), clip(it.authorName, 120), it.avatar.slice(0, 500), it.text.slice(0, 4000), it.url.slice(0, 600), clip(it.onText, 300), it.replyRef, it.createdAt).run();
-    if (r.meta?.changes) fresh.push(id);
+    try {
+      const id = crypto.randomUUID();
+      const r = await env.DB.prepare(
+        `INSERT OR IGNORE INTO inbox_items (id, user_id, channel_id, network, ext_key, kind, author, author_name, avatar, text, url, on_text, reply_ref, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
+      ).bind(id, userId, channelId, network, it.key, it.kind, clip(it.author, 120), clip(it.authorName ?? '', 120), (it.avatar ?? '').slice(0, 500), (it.text ?? '').slice(0, 4000), (it.url ?? '').slice(0, 600), clip(it.onText ?? '', 300), it.replyRef ?? '', Number.isFinite(it.createdAt) ? it.createdAt : now()).run();
+      ok++;
+      if (r.meta?.changes) fresh.push(id);
+    } catch (e) { bad = e; }   // one odd item must not hide the rest of the channel
   }
+  if (bad && !ok) throw bad;   // nothing could be stored: say why instead of showing an empty list
   return fresh;
 }
 
@@ -171,9 +180,12 @@ async function replyMastodon(env: Env, ch: { credentials: string }, ref: string,
 }
 
 // ───────────────────────── sync and reply ─────────────────────────
+/** a short, safe reason for a failed read: the error's name and the start of its message (ours or the database's, never a sign-in) */
+const reason = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).replace(/[\u0000-\u001f]/g, ' ').slice(0, 140);
+
 interface ChRow { id: string; type: string; name: string; credentials: string }
 const channelsOf = async (env: Env, userId: string): Promise<ChRow[]> =>
-  ((await env.DB.prepare(`SELECT id, type, name, credentials FROM channels WHERE user_id = ?1 AND is_active = 1 AND type IN ('bluesky', 'mastodon') LIMIT 20`).bind(userId).all<ChRow>()).results ?? []);
+  ((await env.DB.prepare(`SELECT id, type, name, credentials FROM channels WHERE user_id = ?1 AND is_active = 1 AND type IN (${NETWORK_SQL}) LIMIT 30`).bind(userId).all<ChRow>()).results ?? []);
 
 export interface SyncReport { channels: { id: string; name: string; type: string; items: number; error?: string }[]; fresh: number }
 
@@ -183,8 +195,15 @@ export async function syncUser(env: Env, userId: string, ping = true): Promise<S
   for (const ch of await channelsOf(env, userId)) {
     const prev = await env.DB.prepare('SELECT primed FROM inbox_sync WHERE user_id = ?1 AND channel_id = ?2').bind(userId, ch.id).first<{ primed: number }>();
     let r: { items: number; fresh: string[]; error?: string };
-    try { r = ch.type === 'bluesky' ? await syncBluesky(env, userId, ch) : await syncMastodon(env, userId, ch); }
-    catch { r = { items: 0, fresh: [], error: 'Could not read this channel right now.' }; }
+    try {
+      if (ch.type === 'bluesky') r = await syncBluesky(env, userId, ch);
+      else if (ch.type === 'mastodon') r = await syncMastodon(env, userId, ch);
+      else {
+        const n = await syncNet(env, ch);
+        r = { items: n.items.length, fresh: n.error ? [] : await storeItems(env, userId, ch.id, ch.type, n.items), ...(n.error ? { error: n.error } : {}) };
+      }
+    }
+    catch (e) { r = { items: 0, fresh: [], error: `Could not read this channel right now (${reason(e)}).` }; }
     await env.DB.prepare(`INSERT INTO inbox_sync (user_id, channel_id, primed, synced_at, error) VALUES (?1, ?2, 1, ?3, ?4)
       ON CONFLICT(user_id, channel_id) DO UPDATE SET primed = 1, synced_at = excluded.synced_at, error = excluded.error`).bind(userId, ch.id, now(), r.error ?? '').run();
     out.channels.push({ id: ch.id, name: ch.name, type: ch.type, items: r.items, ...(r.error ? { error: r.error } : {}) });
@@ -198,7 +217,7 @@ async function pingBot(env: Env, userId: string, ids: string[]): Promise<void> {
   for (const id of ids) {
     const it = await env.DB.prepare('SELECT network, author, text, url, on_text FROM inbox_items WHERE id = ?1').bind(id).first<{ network: string; author: string; text: string; url: string; on_text: string }>();
     if (!it) continue;
-    const text = [`📥 <b>Inbox · ${it.network === 'bluesky' ? 'Bluesky' : 'Mastodon'}</b>`, `<b>${escHtml(it.author)}</b>: ${escHtml(clip(it.text, 500))}`, it.on_text ? `<i>на твоё: «${escHtml(clip(it.on_text, 140))}»</i>` : ''].filter(Boolean).join('\n');
+    const text = [`📥 <b>Inbox · ${escHtml(networkName(it.network))}</b>`, `<b>${escHtml(it.author)}</b>: ${escHtml(clip(it.text, 500))}`, it.on_text ? `<i>на твоё: «${escHtml(clip(it.on_text, 140))}»</i>` : ''].filter(Boolean).join('\n');
     const r = await sendRaw(env, userId, { text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Открыть ↗', url: it.url }]] } });
     if (r === 'not_set' || r === 'limit') return;
   }
@@ -211,11 +230,14 @@ export async function reply(env: Env, userId: string, id: string, rawText: unkno
   const it = await env.DB.prepare('SELECT channel_id, network, reply_ref FROM inbox_items WHERE id = ?1 AND user_id = ?2').bind(id, userId).first<{ channel_id: string | null; network: string; reply_ref: string }>();
   if (!it) return { ok: false, status: 404, error: 'This item is not in your Inbox.' };
   if (!it.channel_id || !it.reply_ref) return { ok: false, status: 409, error: 'This one is answered on its own site: use Open.' };
-  const limit = it.network === 'bluesky' ? BLUESKY_TEXT_LIMIT : MASTODON_TEXT_LIMIT;
-  if ([...text].length > limit) return { ok: false, status: 400, error: `Too long for ${it.network === 'bluesky' ? 'Bluesky' : 'Mastodon'}: at most ${limit} characters.` };
-  const ch = await env.DB.prepare('SELECT id, credentials FROM channels WHERE id = ?1 AND user_id = ?2 AND is_active = 1').bind(it.channel_id, userId).first<{ id: string; credentials: string }>();
+  const limit = it.network === 'bluesky' ? BLUESKY_TEXT_LIMIT : it.network === 'mastodon' ? MASTODON_TEXT_LIMIT : NET_INFO[it.network]?.limit ?? 0;
+  if (!limit) return { ok: false, status: 409, error: 'This one is answered on its own site: use Open.' };
+  if ([...text].length > limit) return { ok: false, status: 400, error: `Too long for ${networkName(it.network)}: at most ${limit} characters.` };
+  const ch = await env.DB.prepare('SELECT id, type, credentials FROM channels WHERE id = ?1 AND user_id = ?2 AND is_active = 1').bind(it.channel_id, userId).first<{ id: string; type: string; credentials: string }>();
   if (!ch) return { ok: false, status: 409, error: 'The channel this came to is not connected any more.' };
-  const r = it.network === 'bluesky' ? await replyBluesky(env, userId, ch, it.reply_ref, text) : await replyMastodon(env, ch, it.reply_ref, text, `inbox-${id}`);
+  const r = it.network === 'bluesky' ? await replyBluesky(env, userId, ch, it.reply_ref, text)
+    : it.network === 'mastodon' ? await replyMastodon(env, ch, it.reply_ref, text, `inbox-${id}`)
+    : await replyNet(env, ch, it.reply_ref, text);
   if (!r.ok) return { ok: false, status: 502, error: r.error };
   await env.DB.prepare(`UPDATE inbox_items SET status = 'done', replied_at = ?1, reply_text = ?2 WHERE id = ?3 AND user_id = ?4`).bind(now(), text, id, userId).run();
   return r;

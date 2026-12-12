@@ -26,12 +26,12 @@ const GRAPH = 'https://graph.instagram.com/v21.0';
 const RENEW_BEFORE = 20 * 24 * 3600;
 const POLLS = 30;
 
-type IgEnv = Pick<Env, 'INSTAGRAM_APP_ID' | 'INSTAGRAM_APP_SECRET'>;
+type IgEnv = Pick<Env, 'INSTAGRAM_APP_ID' | 'INSTAGRAM_APP_SECRET'> & { INBOX_SOCIAL_SCOPES?: string };
 const creds = (env: IgEnv): { id: string; secret: string } | null => (env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET } : null);
 export const instagramConfigured = (env: IgEnv): boolean => creds(env) !== null;
 
 export const instagramAuthorizeUrl = (env: IgEnv, redirectUri: string, state: string): string =>
-  'https://www.instagram.com/oauth/authorize?' + new URLSearchParams({ client_id: creds(env)!.id, redirect_uri: redirectUri, response_type: 'code', scope: INSTAGRAM_SCOPE, state }).toString();
+  'https://www.instagram.com/oauth/authorize?' + new URLSearchParams({ client_id: creds(env)!.id, redirect_uri: redirectUri, response_type: 'code', scope: env.INBOX_SOCIAL_SCOPES === '1' ? `${INSTAGRAM_SCOPE},instagram_business_manage_comments` : INSTAGRAM_SCOPE, state }).toString();
 
 export interface InstagramCreds { userId: string; username: string; accessToken: string; expiresAt: number }
 export type IgExchanged = { ok: true; creds: InstagramCreds } | { ok: false; code: 'failed' | 'no_publish' };

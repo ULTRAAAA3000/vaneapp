@@ -33,7 +33,7 @@ const API = 'https://graph.threads.net';
 const CONTAINER_POLLS = 8;
 const CONTAINER_POLL_MS = 2000;
 
-export interface ThreadsEnv { THREADS_APP_ID?: string; THREADS_APP_SECRET?: string }
+export interface ThreadsEnv { THREADS_APP_ID?: string; THREADS_APP_SECRET?: string; INBOX_SOCIAL_SCOPES?: string }
 
 export const threadsConfigured = (env: ThreadsEnv): boolean => Boolean(env.THREADS_APP_ID && env.THREADS_APP_SECRET);
 
@@ -41,7 +41,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ───────────────────────── sign-in ─────────────────────────
 export function authorizeUrl(env: ThreadsEnv, redirectUri: string, state: string): string {
-  const q = new URLSearchParams({ client_id: env.THREADS_APP_ID ?? '', redirect_uri: redirectUri, scope: THREADS_SCOPES, response_type: 'code', state });
+  const q = new URLSearchParams({ client_id: env.THREADS_APP_ID ?? '', redirect_uri: redirectUri, scope: env.INBOX_SOCIAL_SCOPES === '1' ? `${THREADS_SCOPES},threads_read_replies,threads_manage_replies` : THREADS_SCOPES, response_type: 'code', state });
   return `${AUTHORIZE}?${q.toString()}`;
 }
 
