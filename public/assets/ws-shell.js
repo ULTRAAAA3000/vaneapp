@@ -18,6 +18,7 @@
     obsidian: 'M12 2l7 5-2 12-5 3-5-3-2-12z', feeds: 'M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16', shortcuts: 'M4 7h16M4 12h10M4 17h6',
     agents: 'M5 7h14v10H5zM9 11h.01M15 11h.01M12 3v4M9 17v3M15 17v3',
     chat: 'M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.2A8 8 0 1 1 21 12z',
+    menu: 'M4 7h16M4 12h16M4 17h16', more: 'M5 12h.01M12 12h.01M19 12h.01', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-3v3M17 13.5h.01',
     inbox: 'M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13h4l1.5 3h5L16 13h4',
     overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', activity: 'M3 12h4l3-8 4 16 3-8h4', posts: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     followers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', insights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z',
@@ -45,6 +46,7 @@
         '<button type="button" class="vr-me" data-account="1" aria-label="Your account" aria-haspopup="menu"><span>' + esc(initial(meName)) + '</span></button>';
     }
     loadMe();
+    mobileChrome();
     if (opts && opts.search) document.body.classList.add('vr-has-search');
     if (rail && !rail.vrWired) { rail.vrWired = true; wireRail(rail); }
     headRight();
@@ -62,18 +64,18 @@
     } catch (e) { /* a bad href: nothing to warm */ }
   }
   function wireRail(rail) {
-    var onHover = function (e) { var a = e.target.closest && e.target.closest('a.vr-item'); if (a) warm(a.href); };
+    var onHover = function (e) { var a = e.target.closest && e.target.closest('a.vr-item, a.v-tab'); if (a) warm(a.href); };
     rail.addEventListener('pointerover', onHover);
     rail.addEventListener('focusin', onHover);
     rail.addEventListener('touchstart', onHover, { passive: true });
     rail.addEventListener('click', function (e) {
-      var a = e.target.closest && e.target.closest('a.vr-item');
+      var a = e.target.closest && e.target.closest('a.vr-item, a.v-tab');
       if (!a || a.classList.contains('on') || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
       a.classList.add('going'); document.body.classList.add('vr-going');
     });
     // idle time: warm every product, so even the first click skips the handshakes
     var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
-    idle(function () { [].forEach.call(rail.querySelectorAll('a.vr-item'), function (a) { warm(a.href); }); });
+    idle(function () { [].forEach.call(rail.querySelectorAll('a.vr-item, a.v-tab'), function (a) { warm(a.href); }); });
     window.addEventListener('pageshow', function () { document.body.classList.remove('vr-going'); [].forEach.call(rail.querySelectorAll('.going'), function (a) { a.classList.remove('going'); }); });
   }
 
@@ -113,8 +115,16 @@
   }
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest('.v-burger, .v-title')) { e.preventDefault(); drawer(); return; }
+    if (t.closest('[data-more]')) { e.preventDefault(); openSheet(); return; }
+    if (t.closest('#vScrim')) { drawer(false); return; }
+    var hereLink = t.closest('[data-here]');
+    if (hereLink) { e.preventDefault(); closeSheet(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    var sh = t.closest('#vSheet');
+    if (sh && (t === sh || t.closest('a, [data-signout]'))) { if (!t.closest('[data-signout]')) closeSheet(); }
+    if (t.closest('.vp-side a, #wsSide a, #wsSide .ws-link')) setTimeout(function () { drawer(false); }, 0);
     var acct = t.closest('[data-account]');
-    if (acct) { e.preventDefault(); openMenu(acct); return; }
+    if (acct) { e.preventDefault(); if (phone()) openSheet(); else openMenu(acct); return; }
     var out = t.closest('[data-signout]');
     if (out) { e.preventDefault(); signOut(out); return; }
     if (!t.closest('#vAcct')) closeMenu();
@@ -211,6 +221,67 @@
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-search]'); if (b && product) { e.preventDefault(); e.stopImmediatePropagation(); var sd = document.getElementById('wsSide'); if (sd) sd.classList.remove('open'); var sc = document.getElementById('wsScrim'); if (sc) sc.classList.remove('open'); search(); } }, true);
 
   /** crumbs: [label, label…]; the last one is the page you are on */
+  // ── phones (900px and under): the same frame in a phone's shape, the way Cloudflare's app does it. A top bar (menu, where you are,
+  //    search, account), the products as a tab bar at the bottom (the others, your account and Sign out in a sheet that slides up),
+  //    and the sections of the product as a drawer from the left. Wider screens hide all of it (ws-v2.css).
+  var TAB_PRODUCTS = ['inbox', 'post', 'workspace', 'analytics'];
+  var phone = function () { return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches); };
+  var nameOf = function (id) { var x = PRODUCTS.filter(function (y) { return y[0] === id; })[0]; return x ? x[1] : 'Vane'; };
+  function sideEl() { return document.getElementById('wsSide') || document.querySelector('.vp-side'); }
+  function setTitle() {
+    var t = document.getElementById('vTitle'); if (!t) return;
+    var src = document.querySelector('#wsBar .vb-crumbs') || document.getElementById('vpCrumbs');
+    var up = src && src.querySelector('.vb-up'), here = src && src.querySelector('.vb-here');
+    var main = here && here.textContent ? here.textContent : nameOf(product), sub = up && up.textContent && up.textContent !== main ? up.textContent : '';
+    t.innerHTML = (sub ? '<small>' + esc(sub) + '</small>' : '') + '<b>' + esc(main) + '</b>';
+  }
+  function mobileChrome() {
+    if (document.getElementById('vTop')) return;
+    var b = document.body;
+    b.classList.add('v-mobile');
+    if (document.getElementById('wsSide')) b.classList.add('ws-has-side');
+    var top = document.createElement('header'); top.id = 'vTop'; top.className = 'v-top';
+    top.innerHTML = '<button type="button" class="v-ic v-burger" aria-label="Open the sections" aria-expanded="false">' + svg('menu') + '</button>' +
+      '<button type="button" class="v-title" id="vTitle"></button>' +
+      '<button type="button" class="v-ic" data-search="1" aria-label="Search">' + svg('search') + '</button>' +
+      '<button type="button" class="v-me" data-account="1" aria-label="Your account" aria-haspopup="dialog"><span>' + esc(initial(meName)) + '</span></button>';
+    b.appendChild(top);
+    var bot = document.createElement('nav'); bot.id = 'vBottom'; bot.className = 'v-bottom'; bot.setAttribute('aria-label', 'Vane products');
+    bot.innerHTML = TAB_PRODUCTS.map(function (id) {
+      var here = id === product;
+      return '<a class="v-tab' + (here ? ' on' : '') + '" href="' + esc(here ? '#/' : url(id)) + '"' + (here ? ' aria-current="page" data-here="1"' : '') + '>' + svg(id) + '<span>' + esc(nameOf(id).replace('Vane ', '')) + '</span></a>';
+    }).join('') + '<button type="button" class="v-tab' + (TAB_PRODUCTS.indexOf(product) < 0 ? ' on' : '') + '" data-more="1" aria-haspopup="dialog">' + svg('more') + '<span>More</span></button>';
+    b.appendChild(bot);
+    var scrim = document.createElement('div'); scrim.id = 'vScrim'; scrim.className = 'v-scrim'; b.appendChild(scrim);
+    wireRail(bot);
+    setTitle();
+    ['wsBar', 'vpCrumbs'].forEach(function (id) { var n = document.getElementById(id); if (n) try { new MutationObserver(setTitle).observe(n, { childList: true, subtree: true, characterData: true }); } catch (e) { /* the title stays as first drawn */ } });
+  }
+  function drawer(open) {
+    var s2 = sideEl(); if (!s2) return;
+    var o = open === undefined ? !s2.classList.contains('open') : open;
+    s2.classList.toggle('open', o); document.body.classList.toggle('v-drawer', o);
+    var bu = document.querySelector('.v-burger'); if (bu) bu.setAttribute('aria-expanded', String(o));
+  }
+  function closeSheet() { var m = document.getElementById('vSheet'); if (m) m.remove(); }
+  function openSheet() {
+    if (document.getElementById('vSheet')) return;
+    drawer(false); closeMenu();
+    var more = PRODUCTS.filter(function (x) { return TAB_PRODUCTS.indexOf(x[0]) < 0; });
+    var bal = document.getElementById('balancePill'), balVal = document.getElementById('balanceVal');
+    var row = function (href, icon, label, extra) { return '<a class="v-row" href="' + esc(href) + '">' + svg(icon) + '<span>' + label + '</span>' + (extra || '') + '</a>'; };
+    var sh = document.createElement('div'); sh.id = 'vSheet'; sh.className = 'v-sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', 'More');
+    sh.innerHTML = '<div class="v-sheet-box"><span class="v-grab" aria-hidden="true"></span>' +
+      '<div class="v-acct-head"><span class="v-acct-av">' + esc(initial(meName)) + '</span><span class="min-w-0"><b>' + esc(meName || 'Your account') + '</b>' + (meEmail && meEmail !== meName ? '<i>' + esc(meEmail) + '</i>' : '') + '</span></div>' +
+      '<div class="v-apps">' + more.map(function (x) { var here = x[0] === product; return '<a class="v-app' + (here ? ' on' : '') + '" href="' + esc(here ? '#/' : url(x[0])) + '"' + (here ? ' data-here="1"' : '') + '><span>' + svg(x[0]) + '</span>' + esc(x[1]) + '</a>'; }).join('') + '</div>' +
+      '<div class="v-rows">' + (bal && !bal.hidden && balVal ? row(home() + 'topup', 'wallet', 'Balance', '<em>' + esc(balVal.textContent) + '</em>') : '') +
+      row(home() + 'profile', 'user', 'Your profile') + row(home() + 'pricing', 'plans', 'Plans and billing') + row(home() + 'about', 'help', 'Help') +
+      '<button type="button" class="v-row v-out" data-signout="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON.logout + '"/></svg>Sign out</button></div></div>';
+    document.body.appendChild(sh);
+  }
+  window.addEventListener('hashchange', function () { drawer(false); closeSheet(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { drawer(false); closeSheet(); } });
+
   function rightSearch() { return '<button type="button" class="vb-search" data-search="1">' + svg('search') + '<span>Search Vane</span><kbd>Ctrl K</kbd></button>'; }
   /** The pages with their own header (Vane Post, Studio, Analytics): the same search and account button go next to their crumbs. */
   function headRight() {

@@ -598,3 +598,73 @@ body.vr-going::after { content: ''; position: fixed; left: 0; top: 0; z-index: 9
 .vq-k { flex: none; font-size: .68rem; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.06); color: rgba(255,255,255,.55); }
 .vq-none { padding: 26px 10px; text-align: center; font-size: .86rem; color: rgba(255,255,255,.5); }
 .vq-hint { padding: 8px 14px; border-top: 1px solid rgba(255,255,255,.06); font-size: .7rem; color: rgba(255,255,255,.35); }
+
+/* ── phones: top bar, tab bar with the products, a drawer for the sections, a sheet for the rest (ws-shell.js, "phones") ─────────── */
+.v-top, .v-bottom, .v-scrim, .v-sheet { display: none; }
+@media (max-width: 900px) {
+  body.v-mobile { padding-top: calc(54px + env(safe-area-inset-top)); padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  body.v-drawer { overflow: hidden; }
+  /* the old per-page headers and menu buttons give way to the one frame */
+  body.v-mobile .ws-top, body.v-mobile #wsScrim, body.v-mobile .vp-head, body.v-mobile.vp-body > header:not(.v-top), body.v-mobile #messagesOpen, body.v-mobile .ws-link.ws-search { display: none !important; }
+  body.v-mobile.vp-has-side #dashTabs, body.v-mobile.vp-an-side #tabs { display: none !important; }
+  body.v-mobile.vp-has-side.vp-sub #app > *:has(~ #dashTabs) { display: none !important; }
+  body.v-mobile.vp-has-side.vp-sub #app { padding-top: 22px; }
+  body.v-mobile #app > section:has(> .handoff) { display: none !important; }
+  body.v-mobile .ws-main { padding-top: 18px; }
+  body.v-mobile .ws-app { z-index: auto; }   /* no stacking context of its own, so the drawer inside it can sit above the scrim */
+  body.v-mobile .ws-aurora { z-index: -1; }
+  body.v-mobile.an-page #dash, body.v-mobile.vp-body main#app { padding-top: 22px; }
+
+  .v-top { position: fixed; z-index: 48; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; height: calc(54px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 6px; background: rgba(8,9,11,.88); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid var(--v-line); }
+  .v-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; color: var(--v-dim); background: none; border: 0; }
+  .v-ic:active, .v-ic:hover { background: rgba(255,255,255,.07); color: #fff; }
+  .v-ic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .v-burger { display: none; }
+  body.vp-has-side .v-burger, body.ws-has-side .v-burger { display: grid; }
+  .v-title { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 6px; text-align: left; background: none; border: 0; color: #fff; cursor: pointer; }
+  body:not(.vp-has-side):not(.ws-has-side) .v-title { padding-left: 14px; cursor: default; }
+  .v-title small { font-size: .68rem; line-height: 1.1; color: var(--v-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v-title b { font-size: 1rem; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v-me { display: grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: 2px; border-radius: 10px; font-size: .82rem; font-weight: 700; color: #fff; border: 0; background: linear-gradient(150deg, var(--v-acc), var(--v-acc2)); }
+
+  .v-bottom { position: fixed; z-index: 48; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(8,9,11,.92); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border-top: 1px solid var(--v-line); }
+  .v-tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 0 5px; border-radius: 12px; font-size: .66rem; font-weight: 560; color: #7b7d88; background: none; border: 0; transition: background .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+  .v-tab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .v-tab:active { background: rgba(255,255,255,.06); }
+  .v-tab.on { color: #fff; background: color-mix(in srgb, var(--v-acc) 15%, transparent); }
+  .v-tab.on svg { stroke: color-mix(in srgb, var(--v-acc) 65%, #fff); }
+  .v-tab.on::before { content: ''; position: absolute; top: -7px; left: 30%; right: 30%; height: 2px; border-radius: 0 0 2px 2px; background: var(--v-acc); }
+  .v-tab.going svg { animation: vr-pulse .8s ease-in-out infinite; }
+
+  /* the sections of the product: a drawer from the left */
+  .vp-side { position: fixed; z-index: 60; left: 0; top: 0; bottom: 0; width: min(304px, 86vw); display: flex; flex-direction: column; gap: 1px; padding: calc(16px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; background: #0a0b0d; border-right: 1px solid var(--v-line); transform: translateX(-105%); transition: transform .28s cubic-bezier(.2,.8,.2,1); visibility: hidden; }
+  .vp-side.open { transform: none; visibility: visible; box-shadow: 0 0 90px rgba(0,0,0,.8); }
+  .vp-side .vs-link { padding: 11px 12px; font-size: .92rem; }
+  .ws-side { z-index: 60 !important; width: min(304px, 86vw) !important; padding-top: calc(18px + env(safe-area-inset-top)) !important; padding-bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
+  .ws-side .ws-link { padding-top: 11px; padding-bottom: 11px; }
+  .v-scrim { display: block; position: fixed; z-index: 55; inset: 0; background: rgba(0,0,0,.58); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  body.v-drawer .v-scrim { opacity: 1; pointer-events: auto; }
+
+  /* More: the other products, the account, Sign out */
+  .v-sheet { display: flex; align-items: flex-end; position: fixed; z-index: 70; inset: 0; background: rgba(0,0,0,.6); animation: v-sheet-bg .2s ease-out; }
+  @keyframes v-sheet-bg { from { opacity: 0; } }
+  .v-sheet-box { width: 100%; max-height: 86vh; overflow-y: auto; padding: 8px 14px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #101114; border: 1px solid var(--v-line2); border-bottom: 0; box-shadow: 0 -20px 60px rgba(0,0,0,.6); animation: v-sheet-up .26s cubic-bezier(.2,.8,.2,1); }
+  @keyframes v-sheet-up { from { transform: translateY(40px); opacity: .4; } }
+  .v-grab { display: block; width: 38px; height: 4px; margin: 4px auto 10px; border-radius: 4px; background: rgba(255,255,255,.18); }
+  .v-sheet .v-acct-head { padding: 6px 4px 14px; }
+  .v-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+  .v-app { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 14px; font-size: .74rem; font-weight: 550; color: rgba(255,255,255,.82); background: rgba(255,255,255,.04); border: 1px solid var(--v-line); }
+  .v-app span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(255,255,255,.05); }
+  .v-app svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .v-app.on { color: #fff; border-color: color-mix(in srgb, var(--v-acc) 45%, transparent); background: color-mix(in srgb, var(--v-acc) 14%, transparent); }
+  .v-rows { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--v-line); }
+  .v-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 8px; border-radius: 11px; font-size: .92rem; color: rgba(255,255,255,.85); background: none; border: 0; text-align: left; }
+  .v-row:active { background: rgba(255,255,255,.06); }
+  .v-row svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+  .v-row em { margin-left: auto; font-style: normal; font-weight: 650; color: #fff; }
+  .v-row.v-out { color: #fca5a5; }
+
+  /* pages: the bottom bar is part of the screen, so floating things and full-height panes keep clear of it */
+  body.v-mobile .vq { padding-top: calc(env(safe-area-inset-top) + 14px); }
+  body.v-mobile .ibx-list { max-height: none; }
+}
