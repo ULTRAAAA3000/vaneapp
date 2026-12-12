@@ -94,7 +94,7 @@ async function replyThreads(env: Env, ch: Ch, ref: { id: string }, text: string)
 
 // ───────────────────────── Instagram ─────────────────────────
 const IG = 'https://graph.instagram.com/v21.0';
-interface IgComment { id?: string; text?: string; username?: string; timestamp?: string }
+interface IgComment { id?: string; text?: string; username?: string; timestamp?: string; replies?: { data?: { username?: string }[] } }
 async function syncInstagram(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadInstagramCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('instagram');
@@ -104,11 +104,11 @@ async function syncInstagram(env: Env, ch: Ch): Promise<NetSync> {
   const items: NewItem[] = [];
   for (const p of (mine.data?.data ?? []).slice(0, POSTS)) {
     if (!p.id) continue;
-    const r = await callJson<{ data?: IgComment[] }>(`${IG}/${encodeURIComponent(p.id)}/comments?${new URLSearchParams({ fields: 'id,text,username,timestamp', limit: String(PER_POST) })}`, { headers: H, maxBytes: BIG });
+    const r = await callJson<{ data?: IgComment[] }>(`${IG}/${encodeURIComponent(p.id)}/comments?${new URLSearchParams({ fields: 'id,text,username,timestamp,replies{username}', limit: String(PER_POST) })}`, { headers: H, maxBytes: BIG });
     if (!r.ok) { if (denied(r)) return reconnect('instagram'); continue; }
     for (const d of r.data?.data ?? []) {
       if (!d.id || !d.text || d.username === c.username) continue;
-      items.push({ key: `instagram:${d.id}`, kind: 'reply', author: '@' + str(d.username, 60), authorName: '', avatar: '', text: str(d.text), url: str(p.permalink, 600), onText: str(p.caption, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.timestamp) });
+      items.push({ key: `instagram:${d.id}`, kind: 'reply', author: '@' + str(d.username, 60), authorName: '', avatar: '', text: str(d.text), url: str(p.permalink, 600), onText: str(p.caption, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.timestamp), answered: !!d.replies?.data?.some((x) => x.username === c.username) });
     }
   }
   return { items };
@@ -123,18 +123,18 @@ async function replyInstagram(env: Env, ch: Ch, ref: { id: string }, text: strin
 
 // ───────────────────────── Facebook Pages ─────────────────────────
 const FB = 'https://graph.facebook.com/v21.0';
-interface FbComment { id?: string; message?: string; created_time?: string; permalink_url?: string; from?: { id?: string; name?: string } }
+interface FbComment { id?: string; message?: string; created_time?: string; permalink_url?: string; from?: { id?: string; name?: string }; comments?: { data?: { from?: { id?: string } }[] } }
 async function syncFacebook(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadFacebookCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('facebook');
-  const fields = `id,message,permalink_url,comments.limit(${PER_POST}){id,message,created_time,permalink_url,from{id,name}}`;
+  const fields = `id,message,permalink_url,comments.limit(${PER_POST}){id,message,created_time,permalink_url,from{id,name},comments.limit(10){from{id}}}`;
   const r = await callJson<{ data?: { id?: string; message?: string; permalink_url?: string; comments?: { data?: FbComment[] } }[] }>(`${FB}/${c.pageId}/posts?${new URLSearchParams({ fields, limit: String(POSTS) })}`, { headers: { Authorization: `Bearer ${c.accessToken}` }, maxBytes: BIG });
   if (!r.ok) return denied(r) ? reconnect('facebook') : unreachable('facebook');
   const items: NewItem[] = [];
   for (const p of r.data?.data ?? []) {
     for (const d of p.comments?.data ?? []) {
       if (!d.id || !d.message || d.from?.id === c.pageId) continue;
-      items.push({ key: `facebook:${d.id}`, kind: 'reply', author: str(d.from?.name, 80) || 'Facebook user', authorName: '', avatar: '', text: str(d.message), url: str(d.permalink_url, 600) || str(p.permalink_url, 600), onText: str(p.message, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.created_time) });
+      items.push({ key: `facebook:${d.id}`, kind: 'reply', author: str(d.from?.name, 80) || 'Facebook user', authorName: '', avatar: '', text: str(d.message), url: str(d.permalink_url, 600) || str(p.permalink_url, 600), onText: str(p.message, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.created_time), answered: !!d.comments?.data?.some((x) => x.from?.id === c.pageId) });
     }
   }
   return { items };
@@ -155,6 +155,9 @@ async function redditToken(env: Env, c: RedditCreds): Promise<string | null> {
   const r = await refreshRedditToken(env, c, now());
   return r.ok ? r.creds.accessToken : null;
 }
+/** a Reddit comment's `replies` is a listing (or an empty string): did the person answer in it? */
+const repliedByMe = (replies: unknown, me: string): boolean =>
+  !!(replies as RdListing | null)?.data?.children?.some((k) => String(k.data?.author ?? '').toLowerCase() === me.toLowerCase());
 async function syncReddit(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadRedditCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('reddit');
@@ -174,7 +177,7 @@ async function syncReddit(env: Env, ch: Ch): Promise<NetSync> {
       const d = k.data ?? {};
       const name = str(d.name, 24), author = str(d.author, 40), body = str(d.body);
       if (!name.startsWith('t1_') || !body || !author || author === '[deleted]' || author.toLowerCase() === c.username.toLowerCase()) continue;
-      items.push({ key: `reddit:${name}`, kind: 'reply', author: 'u/' + author, authorName: '', avatar: '', text: body, url: 'https://www.reddit.com' + str(d.permalink, 400), onText: str(post.title, 300), replyRef: JSON.stringify({ id: name }), createdAt: time(d.created_utc) });
+      items.push({ key: `reddit:${name}`, kind: 'reply', author: 'u/' + author, authorName: '', avatar: '', text: body, url: 'https://www.reddit.com' + str(d.permalink, 400), onText: str(post.title, 300), replyRef: JSON.stringify({ id: name }), createdAt: time(d.created_utc), answered: repliedByMe(d.replies, c.username) });
     }
   }
   return { items };
@@ -204,7 +207,7 @@ async function syncDevto(env: Env, ch: Ch): Promise<NetSync> {
     for (const d of list) {
       if (d.id_code && d.user?.username && d.user.username.toLowerCase() !== c.username.toLowerCase()) {
         const text = stripHtml(str(d.body_html, 8000));
-        if (text) items.push({ key: `devto:${d.id_code}`, kind: 'reply', author: '@' + d.user.username, authorName: str(d.user.name, 80), avatar: str(d.user.profile_image_90, 500), text: text.slice(0, 4000), url: `${str(art.url, 500)}/comments/${d.id_code}`, onText: str(art.title, 300), replyRef: '', createdAt: time(d.created_at) });
+        if (text) items.push({ key: `devto:${d.id_code}`, kind: 'reply', author: '@' + d.user.username, authorName: str(d.user.name, 80), avatar: str(d.user.profile_image_90, 500), text: text.slice(0, 4000), url: `${str(art.url, 500)}/comments/${d.id_code}`, onText: str(art.title, 300), replyRef: '', createdAt: time(d.created_at), answered: !!d.children?.some((x) => x.user?.username?.toLowerCase() === c.username.toLowerCase()) });
       }
       if (depth < 3 && d.children?.length) walk(d.children, art, depth + 1);
     }
@@ -218,9 +221,9 @@ async function syncDevto(env: Env, ch: Ch): Promise<NetSync> {
 }
 
 // ───────────────────────── Hashnode ─────────────────────────
-const HN_READ = `query($id: ObjectId!, $n: Int!, $c: Int!) { publication(id: $id) { posts(first: $n) { edges { node { id title url comments(first: $c) { edges { node { id dateAdded content { markdown } author { username name profilePicture } } } } } } } } }`;
+const HN_READ = `query($id: ObjectId!, $n: Int!, $c: Int!) { publication(id: $id) { posts(first: $n) { edges { node { id title url comments(first: $c) { edges { node { id dateAdded content { markdown } author { username name profilePicture } replies(first: 10) { edges { node { author { username } } } } } } } } } } } }`;
 const HN_REPLY = `mutation($input: AddReplyInput!) { addReply(input: $input) { reply { id } } }`;
-interface HnAnswer { data?: { publication?: { posts?: { edges?: { node?: { id?: string; title?: string; url?: string; comments?: { edges?: { node?: { id?: string; dateAdded?: string; content?: { markdown?: string }; author?: { username?: string; name?: string; profilePicture?: string } } }[] } } }[] } } }; errors?: { message?: string; extensions?: { code?: string } }[] }
+interface HnAnswer { data?: { publication?: { posts?: { edges?: { node?: { id?: string; title?: string; url?: string; comments?: { edges?: { node?: { id?: string; dateAdded?: string; content?: { markdown?: string }; author?: { username?: string; name?: string; profilePicture?: string }; replies?: { edges?: { node?: { author?: { username?: string } } }[] } } }[] } } }[] } } }; errors?: { message?: string; extensions?: { code?: string } }[] }
 async function syncHashnode(env: Env, ch: Ch): Promise<NetSync> {
   const c = await loadHashnodeCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return noSignIn('hashnode');
@@ -234,7 +237,7 @@ async function syncHashnode(env: Env, ch: Ch): Promise<NetSync> {
     for (const k of post?.comments?.edges ?? []) {
       const d = k.node;
       if (!d?.id || !d.content?.markdown || d.author?.username?.toLowerCase() === c.username.toLowerCase()) continue;
-      items.push({ key: `hashnode:${d.id}`, kind: 'reply', author: '@' + str(d.author?.username, 60), authorName: str(d.author?.name, 80), avatar: str(d.author?.profilePicture, 500), text: str(d.content.markdown), url: str(post?.url, 600), onText: str(post?.title, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.dateAdded) });
+      items.push({ key: `hashnode:${d.id}`, kind: 'reply', author: '@' + str(d.author?.username, 60), authorName: str(d.author?.name, 80), avatar: str(d.author?.profilePicture, 500), text: str(d.content.markdown), url: str(post?.url, 600), onText: str(post?.title, 300), replyRef: JSON.stringify({ id: d.id }), createdAt: time(d.dateAdded), answered: !!d.replies?.edges?.some((x) => x.node?.author?.username?.toLowerCase() === c.username.toLowerCase()) });
     }
   }
   return { items };

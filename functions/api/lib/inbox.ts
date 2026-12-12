@@ -68,7 +68,7 @@ export async function markOpened(env: Env, userId: string): Promise<void> {
   await env.DB.prepare('INSERT INTO inbox_users (user_id) VALUES (?1) ON CONFLICT(user_id) DO NOTHING').bind(userId).run();
 }
 
-export interface NewItem { key: string; replyRef: string; kind: string; author: string; authorName: string; avatar: string; text: string; url: string; onText: string; createdAt: number }
+export interface NewItem { key: string; replyRef: string; kind: string; author: string; authorName: string; avatar: string; text: string; url: string; onText: string; createdAt: number; answered?: boolean }
 /** stores items; returns the ids of the ones that were new */
 export async function storeItems(env: Env, userId: string, channelId: string | null, network: string, items: NewItem[]): Promise<string[]> {
   const fresh: string[] = [];
@@ -81,7 +81,10 @@ export async function storeItems(env: Env, userId: string, channelId: string | n
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
       ).bind(id, userId, channelId, network, it.key, it.kind, clip(it.author, 120), clip(it.authorName ?? '', 120), (it.avatar ?? '').slice(0, 500), (it.text ?? '').slice(0, 4000), (it.url ?? '').slice(0, 600), clip(it.onText ?? '', 300), it.replyRef ?? '', Number.isFinite(it.createdAt) ? it.createdAt : now()).run();
       ok++;
-      if (r.meta?.changes) fresh.push(id);
+      if (it.answered) {
+        // already answered on the network itself (from its own app): done, and never sent to the bot
+        await env.DB.prepare(`UPDATE inbox_items SET status = 'done', replied_at = COALESCE(replied_at, ?1) WHERE user_id = ?2 AND ext_key = ?3 AND status = 'open'`).bind(now(), userId, it.key).run();
+      } else if (r.meta?.changes) fresh.push(id);
     } catch (e) { bad = e; }   // one odd item must not hide the rest of the channel
   }
   if (bad && !ok) throw bad;   // nothing could be stored: say why instead of showing an empty list
@@ -128,12 +131,16 @@ async function syncBluesky(env: Env, userId: string, ch: { id: string; credentia
     const p = await callJson<{ posts?: { uri: string; record?: { text?: string } }[] }>(`${B}app.bsky.feed.getPosts?${parents.map((u) => `uris=${encodeURIComponent(u)}`).join('&')}`, { headers: H(s.jwt), maxBytes: BIG });
     if (p.ok) for (const x of p.data.posts ?? []) texts[x.uri] = x.record?.text ?? '';
   }
+  // what the person has already answered, from their own app: the posts their replies point at
+  const answered = new Set<string>();
+  const mineFeed = await callJson<{ feed?: { post?: { author?: { did?: string }; record?: { reply?: { parent?: { uri?: string } } } } }[] }>(`${B}app.bsky.feed.getAuthorFeed?${new URLSearchParams({ actor: me, filter: 'posts_with_replies', limit: '50' })}`, { headers: H(s.jwt), maxBytes: BIG });
+  if (mineFeed.ok) for (const f of mineFeed.data?.feed ?? []) if (f.post?.author?.did === me && f.post.record?.reply?.parent?.uri) answered.add(f.post.record.reply.parent.uri);
   const items = list.map((n) => {
     const root = n.record?.reply?.root ?? { uri: n.uri, cid: n.cid };
     return {
       key: `bsky:${n.uri}`, kind: n.reason, author: '@' + n.author.handle, authorName: n.author.displayName ?? '', avatar: n.author.avatar ?? '',
       text: n.record?.text ?? '', url: bskyUrl(n.author.handle, n.uri), onText: n.record?.reply ? texts[n.record.reply.parent.uri] ?? '' : '',
-      replyRef: JSON.stringify({ root, parent: { uri: n.uri, cid: n.cid } }), createdAt: Math.floor(Date.parse(n.indexedAt) / 1000),
+      replyRef: JSON.stringify({ root, parent: { uri: n.uri, cid: n.cid } }), createdAt: Math.floor(Date.parse(n.indexedAt) / 1000), answered: answered.has(n.uri),
     };
   });
   return { items: items.length, fresh: await storeItems(env, userId, ch.id, 'bluesky', items) };
@@ -162,9 +169,10 @@ async function syncMastodon(env: Env, userId: string, ch: { id: string; credenti
   for (const s of mine) {
     const ctx = await callJson<{ descendants?: MStatus[] }>(`${A}statuses/${s.id}/context`, { maxBytes: BIG });
     if (!ctx.ok) continue;
+    const mineIds = new Set((ctx.data.descendants ?? []).filter((x) => x.account?.id === c.accountId && x.in_reply_to_id).map((x) => x.in_reply_to_id as string));
     for (const d of ctx.data.descendants ?? []) {
       if (d.in_reply_to_id !== s.id || d.account?.id === c.accountId) continue;
-      items.push({ key: `masto:${d.uri}`, kind: 'reply', author: '@' + (d.account?.acct ?? '?'), authorName: d.account?.display_name ?? '', avatar: d.account?.avatar ?? '', text: stripHtml(d.content ?? ''), url: d.url ?? d.uri, onText: stripHtml(s.content ?? ''), replyRef: JSON.stringify({ id: d.id, acct: d.account?.acct ?? '' }), createdAt: Math.floor(Date.parse(d.created_at) / 1000) });
+      items.push({ key: `masto:${d.uri}`, kind: 'reply', author: '@' + (d.account?.acct ?? '?'), authorName: d.account?.display_name ?? '', avatar: d.account?.avatar ?? '', text: stripHtml(d.content ?? ''), url: d.url ?? d.uri, onText: stripHtml(s.content ?? ''), replyRef: JSON.stringify({ id: d.id, acct: d.account?.acct ?? '' }), createdAt: Math.floor(Date.parse(d.created_at) / 1000), answered: mineIds.has(d.id) });
     }
   }
   return { items: items.length, fresh: await storeItems(env, userId, ch.id, 'mastodon', items) };

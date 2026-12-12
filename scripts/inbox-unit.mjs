@@ -42,11 +42,13 @@ let notifs = [{ uri: 'at://did:bob/app.bsky.feed.post/r1', cid: 'c1', reason: 'r
   { uri: 'at://did:cat/app.bsky.feed.post/l', cid: 'c2', reason: 'like', indexedAt: recent, author: { did: 'did:cat', handle: 'cat.bsky.social' }, record: {} }];
 const calls = [];
 let sessions = 0;
+let authorFeed = [];
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
   const body = init.body ? JSON.parse(init.body) : null;
   calls.push({ u, body, auth: init.headers && (init.headers.Authorization || init.headers.authorization) });
   if (u.includes('createSession')) { sessions++; return J({ accessJwt: 'jwt1', did: 'did:me', handle: 'anna.bsky.social' }); }
+  if (u.includes('getAuthorFeed')) return J({ feed: authorFeed });
   if (u.includes('listNotifications')) return J({ notifications: notifs });
   if (u.includes('getPosts')) return J({ posts: [{ uri: 'at://did:me/app.bsky.feed.post/p1', record: { text: 'Shipped link clicks' } }] });
   if (u.includes('createRecord')) return J({ uri: 'at://did:me/app.bsky.feed.post/new' });
@@ -103,5 +105,13 @@ check('nothing is kept for someone who never opened Inbox', (await ib.listInbox(
 check('the cron skips people synced in the last minutes', (await ib.runInboxSync(env)) === 0);
 check('a database without the tables does not break the cron', (await ib.runInboxSync({ DB: { prepare: () => { throw new Error('no such table'); } } })) === 0);
 
+console.log('\nAnswered in the network\'s own app');
+const pingsBefore = calls.filter((x) => x.u.includes('api.telegram.org')).length;
+notifs = [{ uri: 'at://did:eve/app.bsky.feed.post/r9', cid: 'c9', reason: 'reply', indexedAt: recent, author: { did: 'did:eve', handle: 'eve.bsky.social' }, record: { text: 'Question you already answered in the Bluesky app', reply: { root: { uri: 'at://did:me/app.bsky.feed.post/p1', cid: 'cp' }, parent: { uri: 'at://did:me/app.bsky.feed.post/p1', cid: 'cp' } } } }, ...notifs];
+authorFeed = [{ post: { author: { did: 'did:me' }, record: { reply: { parent: { uri: 'at://did:eve/app.bsky.feed.post/r9' } } } } }];
+db.prepare('UPDATE inbox_sync SET synced_at = 0').run();
+await ib.syncUser(env, 'u1');
+const eve = (await ib.listInbox(env, 'u1', 'all')).find((i) => i.author === '@eve.bsky.social');
+check('a Bluesky reply you already answered in the app is done and the bot is not pinged for it', !!eve && eve.status === 'done' && calls.filter((x) => x.u.includes('api.telegram.org')).length === pingsBefore);
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) { for (const f of failed) console.log(` FAILED: ${f}`); process.exit(1); }

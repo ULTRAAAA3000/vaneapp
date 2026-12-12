@@ -42,7 +42,7 @@ await add('hn', 'hashnode', 'anna.hashnode.dev', { apiKey: 'B'.repeat(36), publi
 
 const recent = new Date(Date.now() - 3600e3).toISOString();
 const posts = [];
-let igDenied = false, badFb = false;
+let igDenied = false, badFb = false, answeredMode = false;
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
   posts.push({ u, m: init.method ?? 'GET', body: init.body ? String(init.body) : '' });
@@ -57,7 +57,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.includes('graph.facebook.com') && u.includes('/30303/posts')) return J({ data: [{ id: '30303_1', message: 'Page post ' + 'x'.repeat(90000), permalink_url: 'https://fb.com/p/1', comments: { data: [{ id: 'F1', message: 'Great', created_time: '2026-12-12T07:00:00+0000', from: { id: '9', name: 'Dan' } }, { id: 'F2', message: 'ours', created_time: recent, from: { id: '30303', name: 'Anna Page' } }, badFb ? { id: 'F3', message: 'odd', created_time: 'not a date', from: { id: '8', name: 'Eve' } } : null].filter(Boolean) } }] });
   if (u.includes('/F1/comments') && init.method === 'POST') return J({ id: 'F9' });
   if (u.includes('oauth.reddit.com/user/anna/submitted')) return J({ data: { children: [{ data: { id: 'abc', title: 'Reddit post', num_comments: 2 } }] } });
-  if (u.includes('oauth.reddit.com/comments/abc')) return J([{}, { data: { children: [{ data: { name: 't1_x1', author: 'fred', body: 'Why?', permalink: '/r/test/comments/abc/_/x1/', created_utc: Math.floor(Date.now() / 1000) - 600 } }, { data: { name: 't1_x2', author: 'anna', body: 'mine', permalink: '/r/test/x2' } }] } }]);
+  if (u.includes('oauth.reddit.com/comments/abc')) return J([{}, { data: { children: [{ data: { name: 't1_x1', author: 'fred', body: 'Why?', permalink: '/r/test/comments/abc/_/x1/', created_utc: Math.floor(Date.now() / 1000) - 600 } }, { data: { name: 't1_x2', author: 'anna', body: 'mine', permalink: '/r/test/x2' } }, ...(answeredMode ? [{ data: { name: 't1_x3', author: 'gus', body: 'Already answered', permalink: '/r/test/x3', created_utc: Math.floor(Date.now() / 1000) - 300, replies: { data: { children: [{ data: { author: 'anna' } }] } } } }] : [])] } }]);
   if (u.includes('oauth.reddit.com/api/comment')) return J({ json: { errors: [], data: { things: [{ data: { permalink: '/r/test/comments/abc/_/new/' } }] } } });
   if (u.includes('dev.to/api/articles/me/published')) return J([{ id: 77, title: 'My article', url: 'https://dev.to/anna/my-article', comments_count: 2 }]);
   if (u.includes('dev.to/api/comments?a_id=77')) return J([{ id_code: 'dc1', body_html: '<p>Great <b>post</b></p>', created_at: recent, user: { username: 'gina', name: 'Gina' }, children: [{ id_code: 'dc2', body_html: '<p>thanks</p>', created_at: recent, user: { username: 'anna' }, children: [] }] }]);
@@ -92,8 +92,18 @@ const rf = await sent('facebook'); check('Facebook: answers the comment', rf.ok 
 const rr = await sent('reddit'); check('Reddit: answers with the comment name', rr.ok && rr.url.endsWith('/new/') && posts.some((p) => p.u.includes('/api/comment') && p.body.includes('thing_id=t1_x1')));
 const rh = await sent('hashnode'); check('Hashnode: answers the comment', rh.ok && posts.some((p) => p.u.includes('gql.hashnode.com') && p.body.includes('hc1')));
 const rd = await sent('devto'); check('Dev.to: cannot be answered from here and says so', !rd.ok && rd.status === 409 && /own site/.test(rd.error));
-check('answered items are done with the reply kept', (await ib.listInbox(env, 'u1', 'done')).length === 5);
+check('answered items are done with the reply kept (and the Dev.to comment you answered on the site is done too)', (await ib.listInbox(env, 'u1', 'done')).length === 6);
 const tl = await ib.reply(env, 'u1', of('threads')[0].id, 'x'.repeat(501)); check('over the network limit is refused', !tl.ok && /Threads/.test(tl.error));
+
+console.log('\nAlready answered on the network');
+answeredMode = true;
+db.prepare('UPDATE inbox_sync SET synced_at = 0').run();
+await ib.syncUser(env, 'u1', true);
+const x3 = (await ib.listInbox(env, 'u1', 'all')).find((i) => i.text === 'Already answered');
+check('a comment you answered in the network\'s own app arrives as done, not open', !!x3 && x3.status === 'done' && !!x3.repliedAt);
+const pre = await ib.storeItems(env, 'u1', 'th', 'threads', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1 }]);
+const again = await ib.storeItems(env, 'u1', 'th', 'threads', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }, { key: 'old2', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }]);
+check('one that was open turns done when you answered it later, and an answered one is never "new" (so no bot ping)', pre.length === 1 && again.length === 0 && (await ib.listInbox(env, 'u1', 'done')).some((i) => i.id === pre[0]));
 
 console.log('\nWhen it does not work');
 igDenied = true; badFb = true;
