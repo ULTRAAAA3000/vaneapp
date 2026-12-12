@@ -9,7 +9,7 @@ Reason from the review: the name or author is another company's brand, too close
 3. Vane Post for Social Channels
 
 ## Author / publisher
-AKERR-SHY s.r.o. (the company on vaneapp.dev/terms and vaneapp.dev/privacy), website https://vaneapp.dev, support support@vaneapp.dev
+AKERR-SHY s.r.o. (the company on vaneapp.dev/terms and vaneapp.dev/privacy), website https://vaneapp.dev, support info.vaneapp@gmail.com
 
 ## Tagline (one line)
 Schedule and publish social posts to Telegram, Bluesky, Mastodon, Discord, Slack and more.
@@ -34,7 +34,7 @@ Examples: "Show my Vane channels." "Post 'We shipped link clicks' to Bluesky and
 - "Free forever" (the free start is a 30 post trial). X/Twitter is not supported.
 
 ## Fields
-- Website: https://vaneapp.dev  Privacy: https://vaneapp.dev/privacy  Terms: https://vaneapp.dev/terms  Support: support@vaneapp.dev
+- Website: https://vaneapp.dev  Privacy: https://vaneapp.dev/privacy  Terms: https://vaneapp.dev/terms  Support: info.vaneapp@gmail.com
 - Server URL: https://vaneapp.dev/api/v1/mcp
 - Logo: submissions/_shared/vane-logo-512.png
 - Appeal text, if it is refused again: "Vane Post (vaneapp.dev) is operated by AKERR-SHY s.r.o. It is a social media scheduler and has no relation to the open-source search project of a similar name. The listing now carries the full product name and the company as the author."

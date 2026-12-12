@@ -11,7 +11,7 @@
 **Category:** Marketing (Social Media)
 **Description (short):** Schedule and publish social media posts to Telegram, Bluesky, Mastodon, Discord, Slack and more.
 **Description (long):** Vane is a social media scheduler. Connect your channels once, then create, list, cancel and watch posts from your scenarios. Publish a post right away or at a time you choose, read what is scheduled or sent, and react when a post is published or fails.
-**Support URL / email:** https://vaneapp.dev/developers · support@vaneapp.dev
+**Support URL / email:** https://vaneapp.dev/developers · info.vaneapp@gmail.com
 **Documentation URL:** https://vaneapp.dev/developers
 **Privacy / Terms:** https://vaneapp.dev/privacy · https://vaneapp.dev/terms
 **Connection:** «Vane API key» (`cpost_live_…`; тестовый `cpost_test_…` проверяет без публикации). Где взять: the API keys page of the Vane dashboard.

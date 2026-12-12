@@ -50,7 +50,7 @@
 **Plugin name:** Vane Social Scheduler  **Slug:** `vane-social-scheduler`
 **Short description (readme, ≤150):** Write and schedule social posts from your admin, and cross-post every new article to Telegram, Bluesky, Mastodon and more with Vane.
 **Tags (макс. 5):** social media, schedule, cross-post, telegram, bluesky
-**Support:** support@vaneapp.dev (после создания ящика); форум плагина на wordpress.org появится после одобрения.
+**Support:** info.vaneapp@gmail.com (после создания ящика); форум плагина на wordpress.org появится после одобрения.
 
 **Если ревьюер спросит про внешний сервис (ответ):**
 > Vane Social Scheduler is a client for the Vane service (https://vaneapp.dev), a social media scheduler. The plugin does nothing on its own: the site owner creates a free Vane account, pastes an API key into the plugin settings and the plugin then sends the post text, optional image URL and chosen schedule time to the Vane API (https://vaneapp.dev/api/v1) so that Vane can publish it to the owner's connected social channels. The same happens, only if the owner switches it on, for the title, link and excerpt of a newly published article. Nothing is sent otherwise, there is no tracking or telemetry, and no code is loaded from remote servers. The API key is stored in the options table, is never printed into the admin page or sent to the browser (the dashboard only talks to WordPress REST routes that check `manage_options` / the plugin capability), and is removed on uninstall. Terms: https://vaneapp.dev/terms, Privacy: https://vaneapp.dev/privacy. A test key (prefix `cpost_test_`) can be used to review every feature without posting anything.

@@ -21,7 +21,7 @@
 | ☐ | Аккаунт Notion с доступом к порталу разработчиков (notion.com/my-integrations) и воркспейс, где можно включить кастомные MCP-серверы |
 | ☐ | **Один раз проверить подключение в живом Notion** (раздел 3): мы проверили всю цепочку кодом, но на настоящем Notion её ещё не прогоняли |
 | ☐ | Создать тестовый аккаунт для ревьюера (раздел 4) |
-| ☐ | Убедиться, что `support@vaneapp.dev` принимает почту: этот адрес указан в наших документах для партнёров, а на сайте публично не показан |
+| ☐ | Убедиться, что `info.vaneapp@gmail.com` принимает почту: этот адрес указан в наших документах для партнёров, а на сайте публично не показан |
 | ☐ | Снять 1–2 скриншота внутри Notion (агент пользуется Vane): их я снять не могу |
 | ☐ | Отправить заявку в портале и вставить тексты из раздела 5 |
 
@@ -116,7 +116,7 @@ A free Vane account (Free Trial: 30 posts in total) and at least one connected c
 - Terms: https://vaneapp.dev/terms
 - Security: https://vaneapp.dev/security
 - Data deletion: https://vaneapp.dev/data-deletion
-- Support: support@vaneapp.dev *(confirm it is monitored)*
+- Support: info.vaneapp@gmail.com *(confirm it is monitored)*
 
 **Company**
 AKERR-SHY s.r.o., Solec 10, 294 02 Kněžmost, Czech Republic (IČO 04346360). Product: Vane (vaneapp.dev).

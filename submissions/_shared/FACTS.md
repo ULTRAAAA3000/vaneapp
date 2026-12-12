@@ -16,7 +16,7 @@
 | Страница WordPress | https://vaneapp.dev/wordpress |
 | Тарифы | https://vaneapp.dev/pricing |
 | Список сетей | https://vaneapp.dev/networks |
-| Поддержка | support@vaneapp.dev ⚠ **ящик надо завести и проверить, что он принимает почту; на сайте его нигде нет** |
+| Поддержка | info.vaneapp@gmail.com |
 | API base | https://vaneapp.dev/api/v1 |
 | Авторизация API | API-ключ (`Authorization: Bearer …`). `cpost_test_…` проверяет всё и ничего не публикует, `cpost_live_…` публикует (нужен тариф с доступом к API) |
 | Бесплатный старт | Free Trial: 30 постов всего (подтверждено в документации Notion-подачи) |

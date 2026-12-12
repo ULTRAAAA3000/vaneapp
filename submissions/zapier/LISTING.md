@@ -25,14 +25,14 @@
 **Homepage:** https://vaneapp.dev
 **Category:** Social Media Accounts  **Brand color:** `#0a0a0b`
 **Intended audience:** Public (everyone)
-**Support email:** support@vaneapp.dev  **Privacy policy:** https://vaneapp.dev/privacy
+**Support email:** info.vaneapp@gmail.com  **Privacy policy:** https://vaneapp.dev/privacy
 **Auth:** API key (Zapier: Custom). Подсказка для поля: «Create a key on the API keys page of the Vane dashboard. Use a key starting with `cpost_live_` to publish, or `cpost_test_` to try without posting.»
 
 **Заметки для ревьюера (Publishing request notes):**
 > Vane is a social media scheduler (https://vaneapp.dev). Authentication is an API key because Vane has no per-user OAuth for third-party apps. Keys starting with `cpost_test_` check every call and post nothing, keys starting with `cpost_live_` publish for real. The test account integration-testing@zapier.com has a plan with API access and one test channel. Triggers use REST hooks (subscribe/unsubscribe), so there are no static webhooks. API reference: https://vaneapp.dev/developers.
 
 ## Порядок действий
-1. Создать ящик `support@vaneapp.dev` и личный `@vaneapp.dev` для участника команды Zapier.
+1. Создать ящик `info.vaneapp@gmail.com` и личный `@vaneapp.dev` для участника команды Zapier.
 2. Создать в Vane аккаунт `integration-testing@zapier.com`, выдать тариф с API без срока и с платными функциями, подключить тестовый Telegram-канал, выпустить live-ключ.
 3. Запустить workflow **Zapier → push** (или `cd integrations/zapier && npx zapier-platform push`), затем **Run Validation**.
 4. Собрать по Zap'у на каждый шаг: `New Published Post` → любое действие, `New Failed Post`, `Create Social Post`; включить, получить успешные запуски, **не удалять**.
