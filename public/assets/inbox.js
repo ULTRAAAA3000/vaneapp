@@ -4,7 +4,7 @@
   'use strict';
   var box = document.getElementById('viewInbox');
   if (!box || !window.Vane) return;
-  var S = { items: [], counts: { open: 0, done: 0 }, channels: [], status: 'open', net: 'all', sel: null, busy: false, loaded: false };
+  var S = { items: [], counts: { open: 0, done: 0 }, channels: [], bot: null, status: 'open', net: 'all', sel: null, busy: false, loaded: false };
   var LIMIT = { bluesky: 300, mastodon: 500, threads: 500, instagram: 2200, facebook: 8000, reddit: 10000, hashnode: 5000 };
   // the networks Inbox reads, in the order of the list; dev.to is read-only (answered on its own site)
   var NETS = ['bluesky', 'mastodon', 'threads', 'instagram', 'facebook', 'reddit', 'hashnode', 'devto'];
@@ -42,7 +42,7 @@
     return Vane.api('GET', '/api/inbox?status=' + S.status).then(function (r) {
       S.loaded = true;
       if (!r.ok) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; } box.innerHTML = '<div class="ws-card text-sm text-white/60">' + esc(r.status === 503 && r.data && r.data.code === 'module_disabled' ? 'Inbox is not open for this account yet. The admin can open it in Admin → Users → this account → Closed previews.' : (r.error || 'Inbox is not available right now.')) + '</div>'; return; }
-      S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels;
+      S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels; S.bot = r.data.bot || null;
       if (!cur()) S.sel = shown()[0] ? shown()[0].id : null;
       paint();
     });
@@ -83,6 +83,28 @@
 
   // the page of its own (vaneapp.dev/inbox): rail, top bar and a sidebar with the views, the networks and the channels
   var PAGE = document.body.classList.contains('ibx-page');
+  // Telegram alerts: the person's own bot, or the Vane Inbox bot (Connect opens it in Telegram, Start links this account)
+  function botHtml(link, dot) {
+    var b = S.bot;
+    if (!b || (!b.configured && !b.own)) return '';
+    var head = '<p class="ws-group">Telegram alerts</p>';
+    if (b.own) return head + '<div class="ibx-ch"><span class="min-w-0 flex-1 truncate">Sent to your bot @' + esc(b.own) + '</span><i class="ibx-chok"></i></div>';
+    if (!b.linked) return head + link('data-bot', 'connect', false, dot('#2aabee'), 'Get new replies in Telegram', 0);
+    return head + link('data-bot', 'toggle', false, dot(b.alerts ? 'var(--t-green)' : 'var(--t-gray)'), 'Alerts are ' + (b.alerts ? 'on · turn off' : 'off · turn on'), 0) + link('data-bot', 'test', false, dot('#8b8d98'), 'Send a test message', 0);
+  }
+  function botAct(what) {
+    if (what === 'connect') {
+      var w = window.open('about:blank', '_blank');
+      return Vane.api('POST', '/api/inbox', { action: 'bot_link' }).then(function (r) {
+        if (!r.ok) { if (w) w.close(); return Vane.toast('err', r.error || 'Could not start.'); }
+        if (w) w.location.href = r.data.url; else location.href = r.data.url;
+        Vane.toast('ok', 'Press Start in Telegram, then come back here.');
+        var n = 0, t = setInterval(function () { n++; load().then(function () { if ((S.bot && S.bot.linked) || n > 30) clearInterval(t); }); }, 4000);
+      });
+    }
+    if (what === 'toggle') return Vane.api('POST', '/api/inbox', { action: 'bot_alerts', enabled: !(S.bot && S.bot.alerts) }).then(function (r) { if (!r.ok) return Vane.toast('err', r.error || 'Could not change.'); load(); });
+    if (what === 'test') return Vane.api('POST', '/api/inbox', { action: 'bot_test' }).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? 'Sent. Check Telegram.' : (r.error || 'Could not send.')); });
+  }
   function side() {
     var el = document.getElementById('wsSide');
     if (!PAGE || !el) return;
@@ -97,7 +119,7 @@
       NETS.map(function (k) { return link('data-net', k, S.net === k, badge(k), NET[k].name, n(k)); }).join('') + link('data-net', 'other', S.net === 'other', dot('#ff6600'), 'Watched (HN, dev.to, GitHub)', n('other')) +
       '<p class="ws-group">Channels</p>' + (S.channels.length ? S.channels.map(function (c) { return '<div class="ibx-ch">' + badge(c.type) + '<span class="min-w-0 flex-1 truncate">' + esc(c.name) + '</span>' + (c.error ? '<i title="' + esc(c.error) + '" class="ibx-cherr">!</i>' : '<i class="ibx-chok"></i>') + '</div>'; }).join('') : '<p class="ibx-chnone">No channel Inbox can read yet.</p>') +
       '<a class="ws-link" href="' + (window.Vane && Vane.productUrl ? Vane.productUrl('post') : '/app') + '">' + dot('#8b8d98') + '<span>Connect a channel</span></a>' +
-      '</nav><p class="ws-keys">Keys: j / k · e done · r reply</p><button type="button" class="ws-me ws-me-btn" data-account="1" aria-haspopup="menu" title="Your profile, sign out"><span class="ws-av">·</span><span class="min-w-0 truncate">Your account</span></button>';
+      botHtml(link, dot) + '</nav><p class="ws-keys">Keys: j / k · e done · r reply</p><button type="button" class="ws-me ws-me-btn" data-account="1" aria-haspopup="menu" title="Your profile, sign out"><span class="ws-av">·</span><span class="min-w-0 truncate">Your account</span></button>';
     if (window.VaneShell) VaneShell.bar(['Inbox', S.status === 'open' ? 'Open' : S.status === 'done' ? 'Done' : 'All'], '');
   }
 
@@ -151,11 +173,12 @@
   }
 
   function onClick(e) {
-    var t = e.target.closest ? e.target.closest('[data-id],[data-st],[data-net],[data-done],#ibRefresh') : null;
+    var t = e.target.closest ? e.target.closest('[data-id],[data-st],[data-net],[data-done],[data-bot],#ibRefresh') : null;
     if (!t) return;
     if (t.hasAttribute('data-id')) { S.sel = t.getAttribute('data-id'); return paint(); }
     if (t.hasAttribute('data-st')) { S.status = t.getAttribute('data-st'); S.sel = null; return load(); }
     if (t.hasAttribute('data-net')) { S.net = t.getAttribute('data-net'); if (!shown().some(function (i) { return i.id === S.sel; })) S.sel = shown()[0] ? shown()[0].id : null; return paint(); }
+    if (t.hasAttribute('data-bot')) return botAct(t.getAttribute('data-bot'));
     if (t.hasAttribute('data-done')) return toggleDone(t.getAttribute('data-done'));
     if (t.id === 'ibRefresh' && !S.busy) {
       S.busy = true; paint();

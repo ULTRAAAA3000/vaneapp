@@ -51,6 +51,9 @@ export interface Env {
   SYSTEM_BOT_TOKEN?: string;        // token of the shared Vane bot used by Quick Connect
   ANALYTICS_BOT_TOKEN?: string;     // token of the Vane Analytics bot (BotFather); without it the bot tab says "coming soon"
   ANALYTICS_BOT_SECRET?: string;    // proves webhook calls for that bot really come from Telegram
+  INBOX_BOT_TOKEN?: string;         // token of the Vane Inbox bot (BotFather); it tells every account about new replies
+  INBOX_BOT_SECRET?: string;        // proves webhook calls for that bot really come from Telegram
+  INBOX_BOT_USERNAME?: string;      // its username without @ (default: VaneInboxBot)
   ANALYTICS_BOT_USERNAME?: string;  // its username without @ (default: VaneAnalyticsBot)
   TELEGRAM_WEBHOOK_SECRET?: string; // proves webhook calls really come from Telegram
 
@@ -342,6 +345,7 @@ export interface CronEnv {
   ENCRYPTION_KEY?: string;   // MUST be the same value as on the Pages project
   SYSTEM_BOT_TOKEN?: string; // MUST be the same as on Pages: needed to publish to Quick Connect channels
   ANALYTICS_BOT_TOKEN?: string; // the same secret as on Pages: lets the cron send Analytics bot alerts
+  INBOX_BOT_TOKEN?: string;     // the same secret as on Pages: lets the cron send Inbox alerts
   APP_URL?: string;          // public origin, used to turn stored R2 keys into URLs
   LINKEDIN_CLIENT_ID?: string;     // only to renew a LinkedIn sign-in that came with a refresh token
   LINKEDIN_CLIENT_SECRET?: string;

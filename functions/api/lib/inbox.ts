@@ -16,6 +16,7 @@ import { loadBlueskyCreds, openBlueskySession, buildFacets, BLUESKY_TEXT_LIMIT }
 import { loadMastodonCreds, MASTODON_TEXT_LIMIT } from '../channels/mastodon';
 import { escHtml, sendRaw } from './notifier';
 import { NET_INFO, OTHER_NETWORKS, replyNet, syncNet } from './inboxnets';
+import { alertFor, alertUser } from './inboxbot';
 
 export const NETWORKS = ['bluesky', 'mastodon', ...OTHER_NETWORKS];
 const NETWORK_SQL = NETWORKS.map((n) => `'${n}'`).join(', ');
@@ -222,13 +223,16 @@ export async function syncUser(env: Env, userId: string, ping = true): Promise<S
   return out;
 }
 
+/** a new item goes to the person's own bot when they connected one, otherwise to the Vane Inbox bot chat they linked (if the alerts are on) */
 async function pingBot(env: Env, userId: string, ids: string[]): Promise<void> {
   for (const id of ids) {
     const it = await env.DB.prepare('SELECT network, author, text, url, on_text FROM inbox_items WHERE id = ?1').bind(id).first<{ network: string; author: string; text: string; url: string; on_text: string }>();
     if (!it) continue;
-    const text = [`📥 <b>Inbox · ${escHtml(networkName(it.network))}</b>`, `<b>${escHtml(it.author)}</b>: ${escHtml(clip(it.text, 500))}`, it.on_text ? `<i>на твоё: «${escHtml(clip(it.on_text, 140))}»</i>` : ''].filter(Boolean).join('\n');
-    const r = await sendRaw(env, userId, { text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Открыть ↗', url: it.url }]] } });
-    if (r === 'not_set' || r === 'limit') return;
+    const own = alertFor(it, networkName(it.network), 'ru');
+    const r = await sendRaw(env, userId, { text: own.text, parse_mode: 'HTML', ...(own.markup ? { reply_markup: own.markup } : {}) });
+    if (r === 'limit') return;
+    if (r !== 'not_set') continue;
+    if (!(await alertUser(env, userId, it, networkName(it.network)))) return;
   }
 }
 

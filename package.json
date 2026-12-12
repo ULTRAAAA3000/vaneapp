@@ -57,6 +57,7 @@
     "db:migrate:notifier": "wrangler d1 execute vane-db --remote --file=./migrations/0046-notifier.sql",
     "db:migrate:agent-schedule": "wrangler d1 execute vane-db --remote --file=./migrations/0048-agent-schedule.sql",
     "db:migrate:inbox": "wrangler d1 execute vane-db --remote --file=./migrations/0050-inbox.sql",
+    "db:migrate:inbox-bot": "wrangler d1 execute vane-db --remote --file=./migrations/0052-inbox-bot.sql",
     "db:migrate:module-grants": "wrangler d1 execute vane-db --remote --file=./migrations/0051-module-grants.sql",
     "db:migrate:reply-watch": "wrangler d1 execute vane-db --remote --file=./migrations/0049-reply-watch.sql",
     "db:migrate:agent-requests": "wrangler d1 execute vane-db --remote --file=./migrations/0047-agent-requests.sql",
