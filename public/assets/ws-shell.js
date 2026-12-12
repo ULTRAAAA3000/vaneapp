@@ -132,22 +132,31 @@
 
   // ── one search for every product (Ctrl K, "/", the Search button in the top bar): jump to any product or section, and find
   //    posts, drafts, snippets, Inbox, Workspace posts, ideas and tasks through /api/search on whatever host you are on
+  // [product, address, name, words people may type]: the search finds functions and tabs first, so "wordpress" or "api" is one Enter away
   var JUMPS = [
-    ['inbox', '', 'Inbox', 'Replies and mentions'],
-    ['post', '#create', 'Vane Post · Create', 'Write and schedule a post'], ['post', '#drafts', 'Vane Post · Drafts', ''], ['post', '#snippets', 'Vane Post · Snippets', ''],
-    ['post', '#library', 'Vane Post · Library', 'Uploaded files'], ['post', '#ai', 'Vane Post · AI tools', ''], ['post', '#agents', 'Vane Post · Agents', 'Live log, Telegram bot'],
-    ['post', '#claude', 'Vane Post · Claude connector', ''], ['post', '#api', 'Vane Post · API keys', ''],
-    ['studio', '', 'Studio', 'Video uploads and publishing'],
-    ['workspace', '#/home', 'Workspace · Home', ''], ['workspace', '#/posts', 'Workspace · Posts', ''], ['workspace', '#/ideas', 'Workspace · Ideas', ''],
-    ['workspace', '#/map', 'Workspace · Mind map', ''], ['workspace', '#/tasks', 'Workspace · Tasks', ''], ['workspace', '#/plan', 'Workspace · Plan', ''],
-    ['workspace', '#/clients', 'Workspace · Clients', ''], ['workspace', '#/library', 'Workspace · Library', ''], ['workspace', '#/insights', 'Workspace · What works', ''],
-    ['workspace', '#/experiments', 'Workspace · Experiments', ''], ['workspace', '#/team', 'Workspace · Team', ''],
-    ['analytics', '#overview', 'Analytics · Overview', ''], ['analytics', '#posts', 'Analytics · Posts', ''], ['analytics', '#followers', 'Analytics · Followers', ''],
-    ['analytics', '#insights', 'Analytics · Insights', ''], ['analytics', '#times', 'Analytics · Best times', ''], ['analytics', '#deep', 'Analytics · Deep dive', 'Records, momentum, hashtags'],
-    ['analytics', '#bot', 'Analytics · Telegram bot', ''],
-    ['chat', '', 'Chat', 'Messages'], ['creator', '#/kit', 'Creator · Media kit', ''], ['creator', '#/deals', 'Creator · Deals', ''], ['creator', '#/coach', 'Creator · Weekly Coach', ''],
-    ['feed', '', 'Feed', 'Posts of authors you follow'],
-    ['~profile', '', 'Your profile', ''], ['~pricing', '', 'Plans and billing', '']
+    ['inbox', '', 'Inbox', 'replies mentions comments answer messages reply'],
+    ['post', '#create', 'Vane Post · Create', 'write new post compose schedule publish editor channels connect'],
+    ['post', '#drafts', 'Vane Post · Drafts', 'unfinished saved'], ['post', '#snippets', 'Vane Post · Snippets', 'templates saved text'],
+    ['post', '#library', 'Vane Post · Library', 'files images pictures media uploads'], ['post', '#ai', 'Vane Post · AI', 'assistant generate write ai tools'],
+    ['post', '#claude', 'Vane Post · Claude connector', 'claude mcp ai assistant connector'], ['post', '#wordpress', 'Vane Post · WordPress', 'wp plugin blog site wordpress'],
+    ['post', '#automation', 'Vane Post · Make & Zapier', 'make zapier automation integromat webhook integrations'], ['post', '#notion', 'Vane Post · Notion', 'notion agent database'],
+    ['post', '#obsidian', 'Vane Post · Obsidian', 'obsidian notes plugin vault'], ['post', '#feeds', 'Vane Post · Feeds', 'rss feed autopost'],
+    ['post', '#shortcuts', 'Vane Post · Shortcuts', 'ios iphone shortcut siri'], ['post', '#agents', 'Vane Post · Agents', 'live log telegram bot agent'],
+    ['post', '#api', 'Vane Post · API keys', 'api key token developer rest webhook'],
+    ['studio', '', 'Studio', 'video uploads publishing youtube tiktok reels shorts'],
+    ['workspace', '#/home', 'Workspace · Home', 'dashboard overview'], ['workspace', '#/posts', 'Workspace · Posts', 'board kanban pipeline'], ['workspace', '#/ideas', 'Workspace · Ideas', 'brainstorm'],
+    ['workspace', '#/map', 'Workspace · Mind map', 'canvas board whiteboard'], ['workspace', '#/tasks', 'Workspace · Tasks', 'todo to-do'], ['workspace', '#/plan', 'Workspace · Plan', 'calendar schedule'],
+    ['workspace', '#/clients', 'Workspace · Clients', 'brands customers agency'], ['workspace', '#/library', 'Workspace · Library', 'notes snippets'], ['workspace', '#/insights', 'Workspace · What works', 'insights learn'],
+    ['workspace', '#/experiments', 'Workspace · Experiments', 'ab test lab'], ['workspace', '#/team', 'Workspace · Team', 'members invite people roles'],
+    ['analytics', '#overview', 'Analytics · Overview', 'stats numbers'], ['analytics', '#activity', 'Analytics · Activity', 'published failed'], ['analytics', '#posts', 'Analytics · Posts', 'results likes reach views'],
+    ['analytics', '#followers', 'Analytics · Followers', 'audience growth subscribers'], ['analytics', '#insights', 'Analytics · Insights', 'what works learn'],
+    ['analytics', '#compare', 'Analytics · Compare', 'networks channels'], ['analytics', '#times', 'Analytics · Best times', 'when to post hours'],
+    ['analytics', '#formats', 'Analytics · Formats', 'text image video length'], ['analytics', '#deep', 'Analytics · Deep dive', 'records momentum hashtags words links calendar'],
+    ['analytics', '#bot', 'Analytics · Telegram bot', 'report digest'], ['analytics', '#plans', 'Analytics · Free and Pro', 'plans pricing upgrade'],
+    ['chat', '', 'Chat', 'messages dm direct'], ['creator', '#/home', 'Creator · Home', 'overview week'], ['creator', '#/kit', 'Creator · Media kit', 'press brands page'],
+    ['creator', '#/deals', 'Creator · Deals', 'sponsors pipeline invoices'], ['creator', '#/rates', 'Creator · Rates', 'prices rate card how much charge sponsor'], ['creator', '#/earnings', 'Creator · Earnings', 'income money paid revenue'], ['creator', '#/coach', 'Creator · Weekly Coach', 'plan week ai'],
+    ['feed', '', 'Feed', 'posts of authors you follow timeline'],
+    ['~profile', '', 'Your profile', 'account settings name avatar handle'], ['~pricing', '', 'Plans and billing', 'subscription upgrade pay balance invoice']
   ];
   var Q = { pane: null, sel: 0, shown: [], hits: [], q: '', timer: 0, seq: 0 };
   function hrefOf(prod, path) {
@@ -158,10 +167,19 @@
   function norm(v) { return String(v || '').toLowerCase(); }
   function qList() {
     var q = norm(Q.q).trim(), words = q.split(/\s+/).filter(Boolean);
-    var jumps = JUMPS.filter(function (j) { var t = norm(j[2] + ' ' + j[3]); return words.every(function (w) { return t.indexOf(w) !== -1; }); })
-      .slice(0, q ? 6 : 10).map(function (j) { return { k: 'Go to', t: j[2], m: j[3], href: hrefOf(j[0], j[1]), icon: j[0].charAt(0) === '~' ? 'help' : j[0] }; });
+    // the name counts more than the extra words; names that start with what was typed come first
+    var jumps = JUMPS.map(function (j) {
+      var name = norm(j[2]), more = norm(j[3]), score = 0;
+      for (var i = 0; i < words.length; i++) {
+        var w = words[i];
+        if (name.indexOf(w) === -1 && more.indexOf(w) === -1) return null;
+        score += name.split(/[^a-z0-9]+/).some(function (x) { return x.indexOf(w) === 0; }) ? 3 : name.indexOf(w) !== -1 ? 2 : 1;
+      }
+      return { j: j, score: score };
+    }).filter(Boolean).sort(function (a, b) { return b.score - a.score; })
+      .slice(0, q ? 8 : 10).map(function (x) { var j = x.j; return { k: 'Go to', t: j[2], m: '', href: hrefOf(j[0], j[1]), icon: j[0].charAt(0) === '~' ? 'help' : j[0] }; });
     var found = Q.hits.map(function (h) { return { k: h.kind, t: h.title, m: h.sub, href: hrefOf(h.product, h.path), icon: h.product }; });
-    Q.shown = found.concat(jumps);
+    Q.shown = jumps.concat(found);   // tabs and functions first; the person's own posts only after them
     if (Q.sel >= Q.shown.length) Q.sel = 0;
     var box = Q.pane.querySelector('.vq-list');
     var html = '', group = '';

@@ -83,7 +83,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     lang = body.lang;
   }
   if (!env.AI) return failCode(503, 'ai_unavailable', 'AI is not enabled on this server yet.');
-  const voice = body.voice === false || ['clean', 'hashtags', 'review', 'translate', 'ideas'].includes(tool) ? { text: '', source: null } : await voiceBlock(env, auth.userId);
+  const voice = body.voice === false || ['clean', 'hashtags', 'review', 'translate', 'ideas'].includes(tool) ? { text: '', source: null } : await voiceBlock(env, auth.userId, tool === 'plan' && body.compact === true);
   if (tool === 'tone' && tone === 'mine' && !voice.text) return failCode(400, 'no_voice', 'Add a few of your own posts or a short description under My voice first, then “My voice” knows how you write.');
 
   // A person can't run the model in a loop: an hour window per kind of tool.
@@ -133,7 +133,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       case 'ideas': result = await toolIdeas(metered, auth.userId, text, networks); break;
       case 'winners': result = await toolWinners(metered, auth.userId, text, networks, voice.text); break;
       case 'repurpose': result = await toolRepurpose(metered, text, networks, voice.text); break;
-      default: result = { items: await toolPlan(metered, text, networks, voice.text) };
+      default: result = { items: await toolPlan(metered, text, networks, voice.text, body.compact === true) };
     }
     // Everything that can still fail comes first; the log row (what the account is billed from) is written last. A request that
     // fails here is refunded below, and then there must be no log row left behind that still says "charged".

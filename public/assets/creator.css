@@ -92,3 +92,14 @@
 .cr-link a { color: inherit; text-decoration: none; }
 .cr-link a:hover { text-decoration: underline; }
 .cr-link b { font-variant-numeric: tabular-nums; }
+
+/* Rates and Earnings */
+.cr-field { display: block; margin-top: 12px; }
+.cr-field > span { display: block; margin-bottom: 5px; font-size: .78rem; color: var(--ws-dim, rgba(255,255,255,.5)); }
+.cr-table tr + tr td { border-top: 1px solid rgba(255,255,255,.06); }
+.cr-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; margin-top: 14px; }
+.cr-barcol { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.cr-bar { width: 100%; max-width: 44px; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, var(--v-acc, #7c83ff), rgba(124,131,255,.35)); }
+.cr-barcol small { font-size: .7rem; color: rgba(255,255,255,.45); }
+.cr-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: .88rem; }
+.cr-line:first-of-type { border-top: 0; }

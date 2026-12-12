@@ -21,7 +21,10 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 const WEEK_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 interface PlanItem { day: number; text: string; hour: number }
-interface Plan { week: string; focus: string; items: PlanItem[]; createdAt: number }
+interface Plan { week: string; focus: string; items: PlanItem[]; createdAt: number; runs?: number }
+/** Writing a plan costs tokens: the same request twice within this time (a double click) returns the saved plan, and a week can be written at most this many times */
+const SAME_WITHIN = 600;
+const MAX_RUNS = 4;
 
 /** A week must be a real date near today, so nobody fills the table with far-away weeks. */
 function weekOk(w: string | null, at: number): w is string {
@@ -78,11 +81,15 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const tz = safeZone(typeof b.tz === 'string' ? b.tz : null);
   const focus = typeof b.focus === 'string' ? b.focus.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
 
+  const saved = await savedPlan(env, g.userId, week);
+  if (saved && saved.focus === focus && at - saved.createdAt < SAME_WITHIN) return json({ ok: true, plan: saved, ai: null, cached: true }, 200, NO_STORE);
+  if ((saved?.runs ?? (saved ? 1 : 0)) >= MAX_RUNS) return json({ ok: false, code: 'plan_limit', error: `This week's plan has been written ${MAX_RUNS} times already. Edit the ideas you have, or come back next week.` }, 429, NO_STORE);
+
   const kit = await getKit(env, g.userId).catch(() => null);
   let hints: string[] = [], hour = 10;
   try {
     const s = await loadSuggestions(env, g.userId, at, tz);
-    hints = s.plan.hints.slice(0, 3);
+    hints = s.plan.hints.slice(0, 2);
     if (s.plan.slots[0]) hour = zoned(s.plan.slots[0].at, tz).hour;
   } catch { /* fine */ }
   const { results: chans } = await env.DB.prepare('SELECT type FROM channels WHERE user_id = ?1 AND is_active = 1').bind(g.userId).all<{ type: string }>();
@@ -91,18 +98,18 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
     kit?.niche ? `Niche: ${kit.niche}.` : '',
     focus ? `This week the person wants to focus on: ${focus}.` : 'Choose angles that fit a creator who works with brands and an audience.',
     hints.length ? `What has worked for them before: ${hints.join(' ')}` : '',
-  ].filter(Boolean).join(' ').slice(0, 1400);
+  ].filter(Boolean).join(' ').slice(0, 700);
 
   const headers = new Headers(request.headers);
   headers.delete('content-length');
   headers.set('content-type', 'application/json');
-  const res = await aiPost({ ...ctx, request: new Request(request.url, { method: 'POST', headers, body: JSON.stringify({ tool: 'plan', text: topic, networks }) }) as typeof ctx.request });
+  const res = await aiPost({ ...ctx, request: new Request(request.url, { method: 'POST', headers, body: JSON.stringify({ tool: 'plan', text: topic, networks, compact: true }) }) as typeof ctx.request });
   const out = (await res.json().catch(() => null)) as { ok?: boolean; items?: { day: number; text: string }[]; ai?: unknown; error?: string; code?: string } | null;
   if (!res.ok || !out || !Array.isArray(out.items)) {
     const wait = res.headers.get('retry-after');
     return json(out ?? { ok: false, error: 'The AI did not answer. Try again.' }, res.ok ? 502 : res.status, wait ? { 'Retry-After': wait } : {});
   }
-  const plan: Plan = { week, focus, items: out.items.filter((x) => Number.isInteger(x.day) && x.day >= 0 && x.day < 7 && typeof x.text === 'string').map((x) => ({ day: x.day, text: x.text, hour })), createdAt: at };
+  const plan: Plan = { week, focus, items: out.items.filter((x) => Number.isInteger(x.day) && x.day >= 0 && x.day < 7 && typeof x.text === 'string').map((x) => ({ day: x.day, text: x.text, hour })), createdAt: at, runs: (saved?.runs ?? (saved ? 1 : 0)) + 1 };
   await env.DB
     .prepare('INSERT INTO creator_weeks (user_id, week_start, plan, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, week_start) DO UPDATE SET plan = excluded.plan, created_at = excluded.created_at')
     .bind(g.userId, week, JSON.stringify(plan), at).run();

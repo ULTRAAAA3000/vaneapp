@@ -44,19 +44,23 @@ export async function recentOwnPosts(env: Env, userId: string, limit: number): P
 
 export interface VoiceBlock { text: string; source: 'manual' | 'posts' | null }
 
-export async function voiceBlock(env: Env, userId: string): Promise<VoiceBlock> {
+/** `compact`: a short reference (two samples of at most 280 characters, notes cut to 200): for the tools that write many posts at once, where the input is paid for on every call */
+export async function voiceBlock(env: Env, userId: string, compact = false): Promise<VoiceBlock> {
   const v = await loadVoice(env, userId);
   if (!v.enabled) return { text: '', source: null };
-  let samples = v.samples.slice(0, VOICE_SAMPLES);
+  const take = compact ? 2 : VOICE_SAMPLES;
+  let samples = v.samples.slice(0, take);
   let source: 'manual' | 'posts' | null = samples.length || v.description ? 'manual' : null;
   if (!samples.length) {
-    samples = await recentOwnPosts(env, userId, VOICE_SAMPLES);
+    samples = await recentOwnPosts(env, userId, take);
     if (samples.length >= 2) source = source ?? 'posts';
     else samples = [];
   }
   if (!samples.length && !v.description) return { text: '', source: null };
+  if (compact) samples = samples.map((x) => x.slice(0, 280));
+  const notes = compact ? v.description.slice(0, 200) : v.description;
   const parts = ['Write in the voice of this author.'];
-  if (v.description) parts.push(`Voice notes from the author: ${v.description}`);
+  if (notes) parts.push(`Voice notes from the author: ${notes}`);
   if (samples.length) parts.push(`Posts the author wrote themselves, only a style reference (sentence length, openings, emoji, punctuation, formatting). Never copy their facts or sentences:\n${samples.map((s, i) => `<example ${i + 1}>\n${s}\n</example ${i + 1}>`).join('\n')}`);
   return { text: ' ' + parts.join(' '), source };
 }
