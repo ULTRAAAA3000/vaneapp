@@ -322,6 +322,9 @@ const LEADS_TOOL = {
     required: ['items'], additionalProperties: false,
   },
 } as const;
+/** The three Telegram-agent tools belong to the owner's own automation, not to the public listing: they exist only on the address with ?agent=1 (https://vaneapp.dev/api/v1/mcp?agent=1). */
+const AGENT_TOOL_NAMES = new Set<string>([NOTIFY_TOOL.name, LEADS_TOOL.name, NEXT_REQUEST_TOOL.name]);
+const agentOn = (request: Request): boolean => { try { return new URL(request.url).searchParams.get('agent') === '1'; } catch { return false; } };
 const PRO_TOOL_NAMES = new Set(PRO_TOOLS.map((t) => t.name));
 
 /** Slash commands: Claude lists MCP prompts as /commands, so a person types "/vane:post …" and Claude knows what to do. */
@@ -966,7 +969,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
     case 'tools/list': {
       if (!(await paidFor(env, request))) return rpcResult(id, { tools: TOOLS });
       const who = authOf(request);   // the Telegram bot tools exist only for an account that connected its own bot (Agents tab)
-      return rpcResult(id, { tools: who && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, LEADS_TOOL, NEXT_REQUEST_TOOL] : [...TOOLS, ...PRO_TOOLS] });
+      return rpcResult(id, { tools: who && agentOn(request) && (await getNotifier(env, who.userId)) ? [...TOOLS, ...PRO_TOOLS, NOTIFY_TOOL, LEADS_TOOL, NEXT_REQUEST_TOOL] : [...TOOLS, ...PRO_TOOLS] });
     }
     case 'prompts/list': return rpcResult(id, { prompts: (await paidFor(env, request)) ? [...PROMPTS, ...PRO_PROMPTS] : PROMPTS });
     case 'prompts/get': {
@@ -995,6 +998,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_schedule_draft') return finish('vane_schedule_draft', await toolScheduleDraft(env, request, args));
       if (p.name === 'vane_list_snippets') return finish('vane_list_snippets', await toolListSnippets(env, request, args));
       if (p.name === 'vane_list_media') return finish('vane_list_media', await toolListMedia(env, request, args));
+      if (typeof p.name === 'string' && AGENT_TOOL_NAMES.has(p.name) && !agentOn(request)) return finish('unknown', text('Unknown tool.', true));
       if (p.name === 'vane_notify_me') {
         if (!(await paidFor(env, request))) { note(request, '', false, 'refused: paid_plan_required'); return finish('vane_notify_me', text(PAID_ONLY, true)); }
         return finish('vane_notify_me', await toolNotify(env, request, args));

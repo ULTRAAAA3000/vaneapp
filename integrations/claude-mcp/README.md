@@ -2,7 +2,7 @@
 
 Lets Claude see your Vane channels and schedule posts for you: "post this to Telegram and Bluesky tomorrow at 9:00".
 
-Tools: 19, all listed in plain words below ("What the connector can do").
+Tools: 16, all listed in plain words below ("What the connector can do").
 
 Ready-made commands (MCP prompts): `post`, `draft`, `channels`, `upcoming`, `recent`. In Claude press + and choose Vane. For commands that pop up when you type `/`, install the plugin in `integrations/claude-plugin` (commands `/vane:post`, `/vane:draft`, `/vane:channels`, `/vane:upcoming`, `/vane:recent`). `draft` has Claude write the text and schedules only after you approve; it does not use Vane AI credits.
 Posts go through the normal Vane API, so your plan quota applies.
@@ -28,12 +28,6 @@ Everything happens in the signed-in person's own Vane account. Nothing is sent, 
 - `vane_cancel_post`: cancels a scheduled post on some or all channels. It is only a preview until `confirm: true`.
 - `vane_save_draft`: saves or changes a private draft. It publishes nothing.
 - `vane_delete_draft`: permanently deletes one saved draft. Nothing is published and no scheduled post is affected.
-
-**Send messages to the person's own Telegram bot (only if they connected one in Vane, Agents tab)**
-- `vane_notify_me`: sends a text message to that bot chat.
-- `vane_send_leads`: sends a list of found posts to that bot chat, one message each with an Open button.
-- `vane_next_request`: reads the next "run now" request the person sent from their bot.
-These write only to the person's own chat and to nobody else.
 
 The tools cannot pay, change billing, change who has access to the account, or touch other people's accounts. A "test" key posts nothing at all.
 

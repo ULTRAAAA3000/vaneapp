@@ -42,4 +42,4 @@ Examples: "Show my Vane channels." "Post 'We shipped link clicks' to Bluesky and
 ## Second review: "Undescribed server tools that send or delete" (12.12.2026)
 Fixed in the files the directory reads: integrations/claude-plugin/README.md and integrations/claude-mcp/README.md now list every tool by what it can do (read, publish, change/delete, message the owner's own Telegram bot), and plugin.json says so in one line. Before resubmitting after 12 December 2026 08:36 UTC, make sure the repo you submit has these commits (main) and add to the long description:
 
-"Tools that publish: create post, schedule draft, create series. Tools that change or delete: update post, cancel post (preview until confirmed), delete draft. Optional: send a message to your own Telegram bot. Nothing runs unless you ask Claude for it."
+"Tools that publish: create post, schedule draft, create series. Tools that change or delete: update post, cancel post (preview until confirmed), delete draft. Nothing runs unless you ask Claude for it."

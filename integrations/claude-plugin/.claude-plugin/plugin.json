@@ -1,7 +1,7 @@
 {
   "name": "vane",
   "version": "1.0.0",
-  "description": "Vane Post: schedule, publish, change and cancel social posts, manage drafts and read your results from Claude. Can also message your own Telegram bot.",
+  "description": "Vane Post: schedule, publish, change and cancel social posts, manage drafts and read your results from Claude.",
   "author": { "name": "Vane", "url": "https://vaneapp.dev" },
   "homepage": "https://vaneapp.dev/integrations",
   "keywords": ["social media", "scheduling", "posting"]

@@ -32,12 +32,6 @@ Everything happens in the signed-in person's own Vane account. Nothing is sent, 
 - `vane_save_draft`: saves or changes a private draft. It publishes nothing.
 - `vane_delete_draft`: permanently deletes one saved draft. Nothing is published and no scheduled post is affected.
 
-**Send messages to the person's own Telegram bot (only if they connected one in Vane, Agents tab)**
-- `vane_notify_me`: sends a text message to that bot chat.
-- `vane_send_leads`: sends a list of found posts to that bot chat, one message each with an Open button.
-- `vane_next_request`: reads the next "run now" request the person sent from their bot.
-These write only to the person's own chat and to nobody else.
-
 The tools cannot pay, change billing, change who has access to the account, or touch other people's accounts. A "test" key posts nothing at all.
 
 ## Claude Code
