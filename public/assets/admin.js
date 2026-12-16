@@ -941,14 +941,14 @@
           { h: 'Added', r: function (e) { return esc(when(e.addedAt)); } },
           { h: '', cls: 'text-right', r: function (e) { return '<button type="button" class="btn btn-ghost btn-sm" data-act="mod-except-del" data-id="' + esc(e.userId) + '" data-name="' + esc(e.email) + '">Remove</button>'; } }
         ], ex, { empty: 'Nobody. Every switch below applies to everybody.' }));
-      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once. Accounts under Exceptions are not affected, so you can test.') +
+      show(seq, title('Modules', 'Switch a module off and it gets a “Soon” label everywhere it is linked; clicking it opens a “not available right now” window. Nothing is deleted, and switching it on brings it back at once. Accounts under Exceptions are not affected, so you can test. A closed preview stays hidden until you switch it on; then it is open for everybody as a Beta, with a “Beta” label where it is linked.') +
         exceptions + '<div class="mt-4"></div>' +
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
-            { h: 'Status', r: function (m) { return m.enabled ? '<span class="text-emerald-300">On</span>' : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
+            { h: 'Status', r: function (m) { return m.enabled ? (m.preview ? '<span class="text-sky-300">Open for everybody · marked Beta</span>' : '<span class="text-emerald-300">On</span>') : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
             { h: 'Stops the API', r: function (m) { return m.enforced ? 'Yes (503)' : '<span class="text-white/40">No, page only</span>'; } },
-            { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
+            { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-preview="' + (m.preview ? '1' : '') + '" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
           ], r.data.modules.filter(function (m) { return m.group === g; })));
         }).join('<div class="mt-4"></div>'));
     });
@@ -1958,7 +1958,8 @@
           route();
         });
       };
-      if (modOn) modGo(); else confirmBox('Switch <b>' + esc(el.dataset.name) + '</b> off? People see “Soon” and a “not available right now” window instead of it. Nothing is deleted.', 'Switch off', modGo, true);
+      if (modOn && el.dataset.preview) confirmBox('Open <b>' + esc(el.dataset.name) + '</b> for everybody as a <b>Beta</b>? It appears in the dashboard with a “Beta” label and everybody can use it. You can close it again here at any time; nothing is deleted.', 'Open as Beta', modGo);
+      else if (modOn) modGo(); else confirmBox('Switch <b>' + esc(el.dataset.name) + '</b> off? People see “Soon” and a “not available right now” window instead of it. Nothing is deleted.', 'Switch off', modGo, true);
     }
     else if (a === 'int-toggle') {
       var intOn = el.getAttribute('aria-checked') !== 'true';

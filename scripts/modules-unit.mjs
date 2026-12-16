@@ -69,6 +69,24 @@ console.log('\nThe switch');
   check('and can be cached for a few seconds', /max-age=15/.test(res.headers.get('cache-control')));
 }
 
+console.log('\nA closed preview opened as a Beta');
+{
+  const { db, env } = make();
+  db.exec(`DELETE FROM settings WHERE key = 'modules_on'`);   // the shared setup above opens every preview; here they are closed, as on a fresh install
+  settings.invalidateSettings();
+  const closed = await pub.onRequestGet({ env, request: new Request('https://vaneapp.dev/api/modules') });
+  const first = await closed.json();
+  check('a closed preview nobody opened is off and carries no label', first.off.includes('inbox') && first.off.includes('agents') && first.previews.length === 0);
+  check('opening Inbox stores it', (await modules.setModule(env, 'inbox', true)) === null);
+  check('it is no longer off for the public', !(await modules.disabledModules(env)).includes('inbox'));
+  check('it is listed as an open preview, the ones still closed are not', (await modules.openPreviews(env)).join() === 'inbox');
+  const res = await pub.onRequestGet({ env, request: new Request('https://vaneapp.dev/api/modules') });
+  const body = await res.json();
+  check('the public list tells the pages to label it Beta', body.ok && !body.off.includes('inbox') && body.previews.join() === 'inbox' && body.off.includes('agents'));
+  check('a normal module is never labelled', (await modules.setModule(env, 'studio', true)) === null && !(await modules.openPreviews(env)).includes('studio'));
+  check('closing it hides it again', (await modules.setModule(env, 'inbox', false)) === null && (await modules.disabledModules(env)).includes('inbox') && (await modules.openPreviews(env)).length === 0);
+}
+
 console.log('\nThe API gate');
 {
   settings.invalidateSettings();

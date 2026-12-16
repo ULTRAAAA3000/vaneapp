@@ -4,7 +4,9 @@ import { getSettings, invalidateSettings, saveSettings } from './settings';
 /**
  * `preview: true` marks a CLOSED PREVIEW: a module that is being built and is off for everybody until the admin opens it (/admin → Modules).
  * Its tab is not shown at all (not even as "Soon") to anybody who is not on the exceptions list, so the owner and the testers added there
- * can use it while the public sees nothing. Switching it on in /admin → Modules opens it for everybody; switching it off closes it again.
+ * can use it while the public sees nothing. Switching it on in /admin → Modules opens it for everybody AS A BETA (every place that links it
+ * carries a "Beta" label: see openPreviews); switching it off closes it again. A module that has proved itself stops being a preview: drop
+ * `preview: true` here and it loses the label and the Closed-previews group.
  */
 export interface ModuleDef { id: string; name: string; group: string; about: string; api: string[]; preview?: boolean }
 
@@ -42,6 +44,12 @@ export async function disabledModules(env: Env): Promise<string[]> {
   const opened = new Set(idsOf(s.modules_on));
   for (const m of MODULES) if (m.preview && !opened.has(m.id)) off.add(m.id);
   return MODULES.filter((m) => off.has(m.id)).map((m) => m.id);
+}
+
+/** The closed previews the admin has opened: live for everybody, and marked "Beta" on the pages until the `preview` flag is dropped from the registry. */
+export async function openPreviews(env: Env): Promise<string[]> {
+  const opened = new Set(idsOf((await getSettings(env)).modules_on));
+  return MODULES.filter((m) => m.preview && opened.has(m.id)).map((m) => m.id);
 }
 
 export function moduleOfPath(path: string): string | null {

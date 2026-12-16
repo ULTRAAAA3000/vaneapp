@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var off = [], betaOnly = [], guestOnly = [], NAMES = {};
+  var off = [], betaOnly = [], guestOnly = [], previews = [], NAMES = {};
   var BADGE = 'rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/55';
 
   function style() {
@@ -12,6 +12,15 @@
       '.mod-ico{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 14px;border-radius:50%;background:rgba(255,255,255,.08)}' +
       '.mod-box h2{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0}.mod-box p{margin:8px 0 0;font-size:14px;line-height:1.55;color:rgba(255,255,255,.6)}' +
       '.mod-box button{margin-top:22px;width:100%;border:0;border-radius:999px;background:#fff;color:#010101;font-weight:600;font-size:14px;padding:12px 20px;cursor:pointer}';
+    document.head.appendChild(s);
+  }
+
+  // The Beta label of an opened closed preview on a tab: a pseudo-element, so the tab's text (the sidebar and the breadcrumb read it) stays "Agents"
+  function betaStyle() {
+    if (document.getElementById('modBetaStyle')) return;
+    var s = document.createElement('style');
+    s.id = 'modBetaStyle';
+    s.textContent = '[data-module-hide][data-beta]::after{content:"Beta";margin-left:6px;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,.15);color:#7dd3fc;font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;vertical-align:1px}';
     document.head.appendChild(s);
   }
 
@@ -50,7 +59,12 @@
     [].forEach.call(document.querySelectorAll('[data-module]'), function (el) {
       var id = el.getAttribute('data-module'), isOff = off.indexOf(id) >= 0, badge = el.querySelector('[data-mod-badge]');
       el.classList.toggle('mod-off', isOff);
-      if (el.hasAttribute('data-module-hide')) { el.hidden = isOff; return; }   // a closed preview: no “Soon”, nothing to see
+      if (el.hasAttribute('data-module-hide')) {
+        el.hidden = isOff;
+        var labelled = !isOff && previews.indexOf(id) >= 0 && !el.hasAttribute('data-module-nobadge');
+        if (labelled) { betaStyle(); el.setAttribute('data-beta', ''); } else el.removeAttribute('data-beta');
+        return;
+      }   // a closed preview: no “Soon”, nothing to see
       if (isOff) {
         el.setAttribute('aria-disabled', 'true');
         if (!badge && !el.hasAttribute('data-module-nobadge')) {
@@ -64,6 +78,10 @@
         el.removeAttribute('aria-disabled');
         if (badge) badge.remove();
       }
+    });
+    // a closed preview the admin has opened is live for everybody, marked Beta
+    [].forEach.call(document.querySelectorAll('[data-module-beta]'), function (el) {
+      el.hidden = previews.indexOf(el.getAttribute('data-module-beta')) < 0 || off.indexOf(el.getAttribute('data-module-beta')) >= 0;
     });
     [].forEach.call(document.querySelectorAll('[data-module-badge]'), function (el) {
       el.hidden = off.indexOf(el.getAttribute('data-module-badge')) < 0;
@@ -101,6 +119,7 @@
     off = j.off || [];
     betaOnly = j.beta || [];
     guestOnly = j.guest || [];
+    previews = j.previews || [];
     apply();
     guardHash();
     var page = document.body.getAttribute('data-module-page');
