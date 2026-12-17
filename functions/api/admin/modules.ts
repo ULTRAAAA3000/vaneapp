@@ -1,5 +1,6 @@
 /**
  * GET    /api/admin/modules                  → { modules: [{ id, name, group, about, enforced, preview, enabled }], exceptions: [{ userId, email, name, addedAt }] }
+ * PUT    /api/admin/modules  { id, stage: 'closed'|'beta'|'released' } → moves a closed preview between hidden, open with the Beta label, and open without it
  * PUT    /api/admin/modules  { id, enabled } → switches one module on or off for everybody (the cowork module also puts its plan on sale / takes it off)
  * POST   /api/admin/modules  { email }       → puts the account with this e-mail on the exceptions list: the switches do not apply to it (400 not an e-mail, 404 no such account)
  * DELETE /api/admin/modules?userId=          → takes the account off the list
@@ -9,7 +10,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { audit, requireAdmin } from '../lib/admin';
 import { fail, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
-import { disabledModules, isModuleId, MODULES, setModule } from '../lib/modules';
+import { disabledModules, isModuleId, isStage, MODULES, setModule, setStage, stagesOf } from '../lib/modules';
 import { addModuleException, moduleExceptions, removeModuleException } from '../lib/moduleexceptions';
 import { invalidateSettings } from '../lib/settings';
 import { COWORK_PLAN } from '../lib/coworkaccess';
@@ -19,9 +20,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!auth.ok) return auth.response;
   invalidateSettings();
   const off = new Set(await disabledModules(env));
+  const stages = await stagesOf(env);
   return json({
     ok: true,
-    modules: MODULES.map((m) => ({ id: m.id, name: m.name, group: m.group, about: m.about, enforced: m.api.length > 0, preview: Boolean(m.preview), enabled: !off.has(m.id) })),
+    modules: MODULES.map((m) => ({ id: m.id, name: m.name, group: m.group, about: m.about, enforced: m.api.length > 0, preview: Boolean(m.preview), stage: stages[m.id] ?? null, enabled: !off.has(m.id) })),
     exceptions: await moduleExceptions(env),
   });
 };
@@ -33,6 +35,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (!parsed.ok) return parsed.response;
   const b = parsed.data;
   if (!isRecord(b) || !isModuleId(b.id)) return fail(404, 'Unknown module.');
+  if (b.stage !== undefined) {
+    if (!isStage(b.stage)) return fail(400, 'stage must be closed, beta or released.');
+    const e2 = await setStage(env, b.id, b.stage);
+    if (e2) return fail(400, e2);
+    await audit(env, request, 'module.stage', b.id, { stage: b.stage });
+    return json({ ok: true, id: b.id, stage: b.stage, enabled: b.stage !== 'closed' });
+  }
   if (typeof b.enabled !== 'boolean') return fail(400, 'enabled must be true or false.');
   const err = await setModule(env, b.id, b.enabled);
   if (err) return fail(500, err);

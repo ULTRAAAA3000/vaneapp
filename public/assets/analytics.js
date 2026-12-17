@@ -895,8 +895,27 @@
   function renderPlans() { var root = $('tab-plans'); root.textContent = ''; root.appendChild(plansTable(S.d.pro)); }
 
   // ── filters and tabs
+  // Channel groups: a saved set of channels (one product's, say). Picking one selects exactly its channels; it is "on" while the selection equals it.
+  S.groups = [];
+  function renderGroups() {
+    var gb = $('groupBar'); if (!gb || TEAM || !window.VaneGroups || !S.d) return;
+    var all = S.d.channels.map(function (c) { return c.id; });
+    var on = null;
+    S.groups.forEach(function (g) {
+      var ids = g.channelIds.filter(function (id) { return all.indexOf(id) >= 0; });
+      if (ids.length && ids.length === S.d.selected.length && ids.every(function (id) { return S.d.selected.indexOf(id) >= 0; })) on = g.id;
+    });
+    gb.classList.toggle('hidden', !all.length || S.tab === 'plans' || S.tab === 'bot');
+    VaneGroups.bar(gb, { groups: S.groups, channels: S.d.channels, activeId: on, allLabel: 'All channels',
+      onPick: function (g) {
+        var ids = g ? g.channelIds.filter(function (id) { return all.indexOf(id) >= 0; }) : all;
+        if (!ids.length) return;
+        S.sel = ids; store('sel', ids); S.actSel = g ? ids : null; S.page = 1; load();
+      },
+      onChange: function (gs) { S.groups = gs; renderGroups(); } });
+  }
   function renderChips() {
-    var d = S.d, box = $('chips'); box.textContent = '';
+    var d = S.d, box = $('chips'); box.textContent = ''; renderGroups();
     var usable = d.channels.filter(function (c) { return c.results || c.followers; });
     function chip(text, on, handler, disabled, title) {
       var b = el('button', 'max-w-full truncate rounded-full border px-3 py-1.5 text-[13px] transition sm:text-sm ' + (on ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/55 hover:border-white/25 hover:text-white') + (disabled ? ' cursor-not-allowed opacity-40' : ''), text);
@@ -961,5 +980,6 @@
   route();
   $('gatePlans').appendChild(plansTable(false));
   function showGate() { $('gate').classList.remove('hidden'); $('gate').classList.add('flex'); }
+  if (!TEAM) fetch('/api/groups', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (d && d.ok) { S.groups = d.groups || []; if (S.d) renderGroups(); } }).catch(function () { /* groups are optional */ });
   load().then(function (shown) { if (!shown) showGate(); }).catch(showGate);
 })();

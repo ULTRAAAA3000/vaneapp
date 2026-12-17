@@ -12,6 +12,7 @@ import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from './li
 import { requireUser } from './lib/auth';
 import { botConfigured, botState, botUsername, inboxBot, newLinkCode, sendText, setAlerts } from './lib/inboxbot';
 import { bump, retryAfter } from './lib/throttle';
+import { listGroups } from './lib/groups';
 import { NETWORKS, counts, listInbox, markOpened, reply, setStatus, syncUser } from './lib/inbox';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -19,13 +20,17 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const a = await requireUser(request, env);
   if (!a.ok) return a.response;
-  const st = new URL(request.url).searchParams.get('status');
+  const q = new URL(request.url).searchParams;
+  const st = q.get('status');
   const status = st === 'done' || st === 'all' ? st : 'open';
   try {
     await markOpened(env, a.userId);
+    const groups = await listGroups(env, a.userId);
+    const gid = q.get('group');
+    const only = gid ? (groups.find((g) => g.id === gid)?.channelIds ?? []) : null;
     const chans = (await env.DB.prepare(`SELECT c.id, c.type, c.name, s.synced_at AS syncedAt, s.error FROM channels c LEFT JOIN inbox_sync s ON s.channel_id = c.id AND s.user_id = c.user_id
       WHERE c.user_id = ?1 AND c.is_active = 1 AND c.type IN (${NETWORKS.map((n) => `'${n}'`).join(', ')})`).bind(a.userId).all()).results ?? [];
-    return json({ ok: true, items: await listInbox(env, a.userId, status), counts: await counts(env, a.userId), channels: chans, bot: await botState(env, a.userId) }, 200, NO_STORE);
+    return json({ ok: true, items: await listInbox(env, a.userId, status, 100, only), counts: await counts(env, a.userId, only), groups, group: gid && only ? gid : null, channels: chans, bot: await botState(env, a.userId) }, 200, NO_STORE);
   } catch {
     return failCode(503, 'inbox_setup', 'Inbox needs one database update (npm run db:migrate:inbox).');
   }

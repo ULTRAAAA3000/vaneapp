@@ -15,6 +15,7 @@ export interface Settings {
   checkout_preview: boolean;    // lets a browser signed into /admin open the checkout before any payment method is connected (nothing can be bought)
   modules_off: string;          // comma-separated ids of the modules switched off in /admin → Modules (see lib/modules.ts)
   modules_on: string;           // comma-separated ids of the PREVIEW modules (closed previews, e.g. Cowork) the admin has opened for everybody; a preview module is off until it is listed here
+  modules_stable: string;       // comma-separated ids of preview modules that have left the Beta (the "Beta" label is gone); they are also listed in modules_on
   ai_budget_usd: number;        // monthly budget for AI model calls, shown against the real spend in /admin → AI (0 = none)
   beta_mode: boolean;           // Beta mode (see lib/beta.ts): every pay button says "Public in Beta", nothing can be bought, new sign-ups get the Beta plan
   beta_days: number;            // how many days a Beta plan lasts (from sign-up, or from an admin grant that gives no number of days)
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   checkout_preview: false,
   modules_off: '',
   modules_on: '',
+  modules_stable: '',
   ai_budget_usd: 0,
   beta_mode: false,
   beta_days: 30,

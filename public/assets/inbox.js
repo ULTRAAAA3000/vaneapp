@@ -4,7 +4,8 @@
   'use strict';
   var box = document.getElementById('viewInbox');
   if (!box || !window.Vane) return;
-  var S = { items: [], counts: { open: 0, done: 0 }, channels: [], bot: null, status: 'open', net: 'all', sel: null, busy: false, loaded: false };
+  var S0 = ''; try { S0 = localStorage.getItem('vane_inbox_group') || ''; } catch (e) { /* ignore */ }
+  var S = { items: [], counts: { open: 0, done: 0 }, channels: [], bot: null, groups: [], group: S0 || null, status: 'open', net: 'all', sel: null, busy: false, loaded: false };
   var LIMIT = { bluesky: 300, mastodon: 500, threads: 500, instagram: 2200, facebook: 8000, reddit: 10000, hashnode: 5000 };
   // the networks Inbox reads, in the order of the list; dev.to is read-only (answered on its own site)
   var NETS = ['bluesky', 'mastodon', 'threads', 'instagram', 'facebook', 'reddit', 'hashnode', 'devto'];
@@ -39,10 +40,11 @@
   function cur() { return S.items.filter(function (i) { return i.id === S.sel; })[0] || null; }
 
   function load() {
-    return Vane.api('GET', '/api/inbox?status=' + S.status).then(function (r) {
+    return Vane.api('GET', '/api/inbox?status=' + S.status + (S.group ? '&group=' + encodeURIComponent(S.group) : '')).then(function (r) {
       S.loaded = true;
       if (!r.ok) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; } box.innerHTML = '<div class="ws-card text-sm text-white/60">' + esc(r.status === 503 && r.data && r.data.code === 'module_disabled' ? 'Inbox is not open for this account yet. The admin can open it in Admin → Users → this account → Closed previews.' : (r.error || 'Inbox is not available right now.')) + '</div>'; return; }
-      S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels; S.bot = r.data.bot || null;
+      S.items = r.data.items; S.counts = r.data.counts; S.channels = r.data.channels; S.bot = r.data.bot || null; S.groups = r.data.groups || [];
+      if (S.group && !r.data.group) { S.group = null; try { localStorage.removeItem('vane_inbox_group'); } catch (x) { /* ignore */ } }
       if (!cur()) S.sel = shown()[0] ? shown()[0].id : null;
       paint();
     });
@@ -130,9 +132,19 @@
       '<div class="ibx-head"><div><h2 class="ibx-h">Inbox' + (S.counts.open ? ' <span class="ibx-count">' + S.counts.open + '</span>' : '') + '</h2><p class="ibx-sub">Replies, mentions and quotes from your channels. Answer here; it goes out from the channel it came to. <span id="ibSync">' + syncLine() + '</span></p></div>' +
       '<div class="ibx-tools"><span class="ws-seg vp-seg" role="group">' + [['open', 'Open'], ['done', 'Done'], ['all', 'All']].map(function (x) { return '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.status === x[0]) + '">' + x[1] + (x[0] === 'open' && S.counts.open ? ' · ' + S.counts.open : '') + '</button>'; }).join('') + '</span>' +
       '<button type="button" class="btn btn-ghost btn-sm" id="ibRefresh">' + (S.busy ? 'Checking…' : 'Refresh') + '</button></div></div>' +
-      '<div class="ibx-nets">' + nets.map(function (n) { return '<button type="button" class="ibx-chip' + (S.net === n ? ' on' : '') + '" data-net="' + n + '">' + (n === 'all' ? 'All networks' : n === 'other' ? 'Watched' : badge(n) + ' ' + NET[n].name) + '</button>'; }).join('') + '</div>' +
+      '<div id="ibGroups" class="ibx-groups"></div><div class="ibx-nets">' + nets.map(function (n) { return '<button type="button" class="ibx-chip' + (S.net === n ? ' on' : '') + '" data-net="' + n + '">' + (n === 'all' ? 'All networks' : n === 'other' ? 'Watched' : badge(n) + ' ' + NET[n].name) + '</button>'; }).join('') + '</div>' +
       '<div class="ibx-panes"><div class="ibx-list" id="ibList">' + listHtml() + '</div><div class="ibx-right">' + detailHtml() + '</div></div></div>';
+    groupBar();
     wireForm();
+  }
+
+  function groupBar() {
+    var g = document.getElementById('ibGroups');
+    if (!g || !window.VaneGroups) return;
+    if (!S.groups.length && !S.channels.length) { g.remove(); return; }
+    VaneGroups.bar(g, { groups: S.groups, channels: S.channels, activeId: S.group, allLabel: 'All channels',
+      onPick: function (x) { S.group = x ? x.id : null; try { if (S.group) localStorage.setItem('vane_inbox_group', S.group); else localStorage.removeItem('vane_inbox_group'); } catch (e) { /* ignore */ } S.sel = null; load(); },
+      onChange: function (gs) { S.groups = gs; if (S.group && !gs.some(function (y) { return y.id === S.group; })) S.group = null; load(); } });
   }
 
   function wireForm() {

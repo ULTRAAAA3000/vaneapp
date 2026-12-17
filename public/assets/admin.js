@@ -946,9 +946,9 @@
         groups.map(function (g) {
           return card(g, table([
             { h: 'Module', r: function (m) { return '<div class="font-medium">' + esc(m.name) + '</div><div class="text-[11px] text-white/40">' + esc(m.about) + '</div>'; } },
-            { h: 'Status', r: function (m) { return m.enabled ? (m.preview ? '<span class="text-sky-300">Open for everybody · marked Beta</span>' : '<span class="text-emerald-300">On</span>') : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
+            { h: 'Status', r: function (m) { return m.enabled ? (m.preview ? (m.stage === 'released' ? '<span class="text-emerald-300">Released: open for everybody, no label</span>' : '<span class="text-sky-300">Open for everybody · marked Beta</span>') : '<span class="text-emerald-300">On</span>') : m.preview ? '<span class="text-amber-300">Closed preview: hidden for everybody except the exceptions</span>' : '<span class="text-amber-300">Off: shows “Soon”</span>'; } },
             { h: 'Stops the API', r: function (m) { return m.enforced ? 'Yes (503)' : '<span class="text-white/40">No, page only</span>'; } },
-            { h: 'On / off', cls: 'text-right', r: function (m) { return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-preview="' + (m.preview ? '1' : '') + '" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
+            { h: 'On / off', cls: 'text-right', r: function (m) { if (m.preview) return ['closed', 'beta', 'released'].map(function (st) { return '<button type="button" class="btn btn-sm ' + (m.stage === st ? 'btn-white' : 'btn-ghost') + '" data-act="mod-stage" data-stage="' + st + '" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '"' + (m.stage === st ? ' aria-pressed="true"' : '') + '>' + (st === 'closed' ? 'Closed' : st === 'beta' ? 'Beta' : 'Released') + '</button>'; }).join(' '); return '<button type="button" class="switch" role="switch" data-act="mod-toggle" data-preview="' + (m.preview ? '1' : '') + '" data-id="' + esc(m.id) + '" data-name="' + esc(m.name) + '" aria-checked="' + m.enabled + '" aria-label="' + esc(m.name) + '"></button>'; } }
           ], r.data.modules.filter(function (m) { return m.group === g; })));
         }).join('<div class="mt-4"></div>'));
     });
@@ -1949,6 +1949,16 @@
     }
     else if (a === 'mod-except-del') {
       call('DELETE', '/api/admin/modules?userId=' + encodeURIComponent(el.dataset.id)).then(function (r) { Vane.toast(r.ok ? 'ok' : 'err', r.ok ? el.dataset.name + ' is off the list: the switches apply to it again.' : r.error); route(); });
+    }
+    else if (a === 'mod-stage') {
+      var stGo = function () {
+        call('PUT', '/api/admin/modules', { id: el.dataset.id, stage: el.dataset.stage }).then(function (r) {
+          if (r.ok) Vane.toast('ok', el.dataset.name + ': ' + el.dataset.stage + '.'); else Vane.toast('err', r.error);
+          route();
+        });
+      };
+      var stText = { closed: 'Close <b>' + esc(el.dataset.name) + '</b>? It is hidden for everybody except the exceptions list. Nothing is deleted.', beta: 'Open <b>' + esc(el.dataset.name) + '</b> for everybody as a <b>Beta</b>? It gets a “Beta” label where it is linked.', released: 'Release <b>' + esc(el.dataset.name) + '</b>? It stays open for everybody and the “Beta” label disappears.' };
+      confirmBox(stText[el.dataset.stage], el.dataset.stage === 'closed' ? 'Close' : el.dataset.stage === 'beta' ? 'Open as Beta' : 'Release', stGo, el.dataset.stage === 'closed');
     }
     else if (a === 'mod-toggle') {
       var modOn = el.getAttribute('aria-checked') !== 'true';

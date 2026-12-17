@@ -48,8 +48,39 @@ export async function disabledModules(env: Env): Promise<string[]> {
 
 /** The closed previews the admin has opened: live for everybody, and marked "Beta" on the pages until the `preview` flag is dropped from the registry. */
 export async function openPreviews(env: Env): Promise<string[]> {
-  const opened = new Set(idsOf((await getSettings(env)).modules_on));
-  return MODULES.filter((m) => m.preview && opened.has(m.id)).map((m) => m.id);
+  const s = await getSettings(env);
+  const opened = new Set(idsOf(s.modules_on));
+  const released = new Set(idsOf(s.modules_stable));
+  return MODULES.filter((m) => m.preview && opened.has(m.id) && !released.has(m.id)).map((m) => m.id);
+}
+
+/** Where a closed preview stands: hidden ('closed'), open for everybody with the Beta label ('beta'), or open with no label ('released'). */
+export type Stage = 'closed' | 'beta' | 'released';
+export const isStage = (v: unknown): v is Stage => v === 'closed' || v === 'beta' || v === 'released';
+export async function stagesOf(env: Env): Promise<Record<string, Stage>> {
+  const s = await getSettings(env);
+  const opened = new Set(idsOf(s.modules_on));
+  const released = new Set(idsOf(s.modules_stable));
+  const out: Record<string, Stage> = {};
+  for (const m of MODULES) if (m.preview) out[m.id] = !opened.has(m.id) ? 'closed' : released.has(m.id) ? 'released' : 'beta';
+  return out;
+}
+
+/** Moves a closed preview between the three stages, with no change to the code. Returns an error text or null. */
+export async function setStage(env: Env, id: string, stage: Stage): Promise<string | null> {
+  if (!MODULES.find((m) => m.id === id)?.preview) return 'This module is not a preview.';
+  invalidateSettings();
+  const s = await getSettings(env);
+  const previews = MODULES.filter((m) => m.preview);
+  const join = (set: Set<string>): string => previews.filter((x) => set.has(x.id)).map((x) => x.id).join(',');
+  const on = new Set(idsOf(s.modules_on));
+  const released = new Set(idsOf(s.modules_stable));
+  if (stage === 'closed') { on.delete(id); released.delete(id); }
+  else if (stage === 'beta') { on.add(id); released.delete(id); }
+  else { on.add(id); released.add(id); }
+  const err = await saveSettings(env, { modules_on: join(on), modules_stable: join(released) });
+  invalidateSettings();
+  return err;
 }
 
 export function moduleOfPath(path: string): string | null {
@@ -66,8 +97,9 @@ export async function setModule(env: Env, id: string, enabled: boolean): Promise
   if (MODULES.find((m) => m.id === id)?.preview) {
     // a closed preview is opened (listed in modules_on) or closed again; modules_off is not touched
     const on = new Set(idsOf(s.modules_on));
-    if (enabled) on.add(id); else on.delete(id);
-    err = await saveSettings(env, { modules_on: ids(MODULES.filter((m) => m.preview), on) });
+    const rel = new Set(idsOf(s.modules_stable));
+    if (enabled) on.add(id); else { on.delete(id); rel.delete(id); }
+    err = await saveSettings(env, { modules_on: ids(MODULES.filter((m) => m.preview), on), modules_stable: ids(MODULES.filter((m) => m.preview), rel) });
   } else {
     const off = new Set(idsOf(s.modules_off));
     if (enabled) off.delete(id); else off.add(id);

@@ -45,15 +45,20 @@ const clip = (s: string, n: number): string => { const t = s.replace(/\s+/g, ' '
 const stripHtml = (s: string): string => s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 
 // ───────────────────────── list and state ─────────────────────────
-export async function listInbox(env: Env, userId: string, status: 'open' | 'done' | 'all' = 'open', limit = 100): Promise<InboxItem[]> {
+/** `only`: the channel ids of a group; items of other channels (and the watched ones, which have no channel) are left out */
+const inList = (only: string[] | null, from: number): { sql: string; args: string[] } =>
+  only ? { sql: ` AND channel_id IN (${only.length ? only.map((_, i) => `?${from + i}`).join(',') : "''"})`, args: only } : { sql: '', args: [] };
+export async function listInbox(env: Env, userId: string, status: 'open' | 'done' | 'all' = 'open', limit = 100, only: string[] | null = null): Promise<InboxItem[]> {
   const where = status === 'all' ? '' : ' AND status = ?2';
+  const g = inList(only, status === 'all' ? 2 : 3);
   const q = env.DB.prepare(`SELECT id, channel_id, network, kind, author, author_name, avatar, text, url, on_text, reply_ref, status, replied_at, reply_text, created_at
-    FROM inbox_items WHERE user_id = ?1${where} ORDER BY created_at DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
-  const { results } = await (status === 'all' ? q.bind(userId) : q.bind(userId, status)).all<Row>();
+    FROM inbox_items WHERE user_id = ?1${where}${g.sql} ORDER BY created_at DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
+  const { results } = await (status === 'all' ? q.bind(userId, ...g.args) : q.bind(userId, status, ...g.args)).all<Row>();
   return (results ?? []).map(toItem);
 }
-export async function counts(env: Env, userId: string): Promise<{ open: number; done: number }> {
-  const r = await env.DB.prepare(`SELECT SUM(status = 'open') AS o, SUM(status = 'done') AS d FROM inbox_items WHERE user_id = ?1`).bind(userId).first<{ o: number | null; d: number | null }>();
+export async function counts(env: Env, userId: string, only: string[] | null = null): Promise<{ open: number; done: number }> {
+  const g = inList(only, 2);
+  const r = await env.DB.prepare(`SELECT SUM(status = 'open') AS o, SUM(status = 'done') AS d FROM inbox_items WHERE user_id = ?1${g.sql}`).bind(userId, ...g.args).first<{ o: number | null; d: number | null }>();
   return { open: r?.o ?? 0, done: r?.d ?? 0 };
 }
 export async function setStatus(env: Env, userId: string, ids: string[], status: 'open' | 'done'): Promise<number> {

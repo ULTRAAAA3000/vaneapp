@@ -421,6 +421,7 @@ body.vr-has-search .ws-link.ws-search { display: none; }
 .ibx-count { font-size: .78rem; font-weight: 700; padding: 2px 8px; border-radius: 7px; background: var(--v-acc); color: #0b0b10; }
 .ibx-sub { margin-top: 4px; max-width: 70ch; font-size: .84rem; color: var(--v-dim); }
 .ibx-tools { display: flex; align-items: center; gap: 8px; }
+.ibx-groups { margin: 12px 0 0; }
 .ibx-nets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 12px; }
 .ibx-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 9px; font-size: .78rem; color: var(--v-dim); border: 1px solid var(--v-line); background: rgba(255,255,255,.02); }
 .ibx-chip:hover { color: var(--v-ink); border-color: var(--v-line2); }
