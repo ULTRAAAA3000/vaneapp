@@ -18,7 +18,10 @@ import { escHtml, sendRaw } from './notifier';
 import { NET_INFO, OTHER_NETWORKS, replyNet, syncNet } from './inboxnets';
 import { alertFor, alertUser } from './inboxbot';
 
-export const NETWORKS = ['bluesky', 'mastodon', ...OTHER_NETWORKS];
+/** networks held back from Inbox for now (not shown, not read, not replied to); take a name out of this list to bring it back */
+export const HIDDEN_NETWORKS = ['threads'];
+export const NETWORKS = ['bluesky', 'mastodon', ...OTHER_NETWORKS].filter((n) => !HIDDEN_NETWORKS.includes(n));
+const NOT_HIDDEN = ` AND network NOT IN (${HIDDEN_NETWORKS.map((n) => `'${n}'`).join(',')})`;
 const NETWORK_SQL = NETWORKS.map((n) => `'${n}'`).join(', ');
 export const networkName = (n: string): string => (n === 'bluesky' ? 'Bluesky' : n === 'mastodon' ? 'Mastodon' : NET_INFO[n]?.name ?? n);
 const LOOKBACK = 14 * 86400;
@@ -52,13 +55,13 @@ export async function listInbox(env: Env, userId: string, status: 'open' | 'done
   const where = status === 'all' ? '' : ' AND status = ?2';
   const g = inList(only, status === 'all' ? 2 : 3);
   const q = env.DB.prepare(`SELECT id, channel_id, network, kind, author, author_name, avatar, text, url, on_text, reply_ref, status, replied_at, reply_text, created_at
-    FROM inbox_items WHERE user_id = ?1${where}${g.sql} ORDER BY created_at DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
+    FROM inbox_items WHERE user_id = ?1${where}${g.sql}${NOT_HIDDEN} ORDER BY created_at DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
   const { results } = await (status === 'all' ? q.bind(userId, ...g.args) : q.bind(userId, status, ...g.args)).all<Row>();
   return (results ?? []).map(toItem);
 }
 export async function counts(env: Env, userId: string, only: string[] | null = null): Promise<{ open: number; done: number }> {
   const g = inList(only, 2);
-  const r = await env.DB.prepare(`SELECT SUM(status = 'open') AS o, SUM(status = 'done') AS d FROM inbox_items WHERE user_id = ?1${g.sql}`).bind(userId, ...g.args).first<{ o: number | null; d: number | null }>();
+  const r = await env.DB.prepare(`SELECT SUM(status = 'open') AS o, SUM(status = 'done') AS d FROM inbox_items WHERE user_id = ?1${g.sql}${NOT_HIDDEN}`).bind(userId, ...g.args).first<{ o: number | null; d: number | null }>();
   return { open: r?.o ?? 0, done: r?.d ?? 0 };
 }
 export async function setStatus(env: Env, userId: string, ids: string[], status: 'open' | 'done'): Promise<number> {

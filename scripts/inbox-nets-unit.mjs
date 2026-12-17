@@ -74,8 +74,8 @@ await ib.markOpened(env, 'u1');
 const s = await ib.syncUser(env, 'u1', false);
 const items = await ib.listInbox(env, 'u1', 'all');
 const of = (n) => items.filter((i) => i.network === n);
-check('every network is read and none reports an error', s.channels.length === 6 && s.channels.every((x) => !x.error));
-check('Threads: a comment lands with its post, your own reply does not', of('threads').length === 1 && of('threads')[0].author === '@bob' && of('threads')[0].onText === 'My thread' && of('threads')[0].canReply);
+check('every network is read and none reports an error', s.channels.length === 5 && s.channels.every((x) => !x.error));
+check('Threads is held back from Inbox for now: not read, not listed', of('threads').length === 0 && !s.channels.some((x) => x.type === 'threads'));
 check('Instagram: the comment under a post', of('instagram').length === 1 && of('instagram')[0].author === '@cara' && of('instagram')[0].onText === 'A reel');
 check('Facebook: the comment lands, the Page\'s own does not, the +0000 time is read', of('facebook').length === 1 && of('facebook')[0].author === 'Dan' && of('facebook')[0].createdAt === Math.floor(Date.parse('2026-12-12T07:00:00Z') / 1000));
 check('Reddit: a comment under your post, not yours', of('reddit').length === 1 && of('reddit')[0].author === 'u/fred' && of('reddit')[0].url === 'https://www.reddit.com/r/test/comments/abc/_/x1/');
@@ -86,14 +86,13 @@ check('no sign-in appears in a stored item or a log line', !JSON.stringify(items
 
 console.log('\nAnswering');
 const sent = async (net, text = 'Thanks!') => ib.reply(env, 'u1', of(net)[0].id, text);
-const rt = await sent('threads'); check('Threads: makes a reply post, then publishes it', rt.ok && rt.url.includes('P1') && posts.some((p) => p.u.endsWith('/1001/threads') && p.body.includes('reply_to_id=R1') && p.body.includes('media_type=TEXT')) && posts.some((p) => p.u.endsWith('/threads_publish')));
 const ri = await sent('instagram'); check('Instagram: answers the comment', ri.ok && posts.some((p) => p.u.includes('/K1/replies') && p.body.includes('message=Thanks')));
 const rf = await sent('facebook'); check('Facebook: answers the comment', rf.ok && posts.some((p) => p.u.includes('/F1/comments') && p.m === 'POST'));
 const rr = await sent('reddit'); check('Reddit: answers with the comment name', rr.ok && rr.url.endsWith('/new/') && posts.some((p) => p.u.includes('/api/comment') && p.body.includes('thing_id=t1_x1')));
 const rh = await sent('hashnode'); check('Hashnode: answers the comment', rh.ok && posts.some((p) => p.u.includes('gql.hashnode.com') && p.body.includes('hc1')));
 const rd = await sent('devto'); check('Dev.to: cannot be answered from here and says so', !rd.ok && rd.status === 409 && /own site/.test(rd.error));
-check('answered items are done with the reply kept (and the Dev.to comment you answered on the site is done too)', (await ib.listInbox(env, 'u1', 'done')).length === 6);
-const tl = await ib.reply(env, 'u1', of('threads')[0].id, 'x'.repeat(501)); check('over the network limit is refused', !tl.ok && /Threads/.test(tl.error));
+check('answered items are done with the reply kept (and the Dev.to comment you answered on the site is done too)', (await ib.listInbox(env, 'u1', 'done')).length === 5);
+const tl = await ib.reply(env, 'u1', of('instagram')[0].id, 'x'.repeat(2201)); check('over the network limit is refused', !tl.ok && /Instagram/.test(tl.error));
 
 console.log('\nAlready answered on the network');
 answeredMode = true;
@@ -101,8 +100,8 @@ db.prepare('UPDATE inbox_sync SET synced_at = 0').run();
 await ib.syncUser(env, 'u1', true);
 const x3 = (await ib.listInbox(env, 'u1', 'all')).find((i) => i.text === 'Already answered');
 check('a comment you answered in the network\'s own app arrives as done, not open', !!x3 && x3.status === 'done' && !!x3.repliedAt);
-const pre = await ib.storeItems(env, 'u1', 'th', 'threads', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1 }]);
-const again = await ib.storeItems(env, 'u1', 'th', 'threads', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }, { key: 'old2', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }]);
+const pre = await ib.storeItems(env, 'u1', 'th', 'reddit', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1 }]);
+const again = await ib.storeItems(env, 'u1', 'th', 'reddit', [{ key: 'old1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }, { key: 'old2', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: 1, answered: true }]);
 check('one that was open turns done when you answered it later, and an answered one is never "new" (so no bot ping)', pre.length === 1 && again.length === 0 && (await ib.listInbox(env, 'u1', 'done')).some((i) => i.id === pre[0]));
 
 console.log('\nWhen it does not work');
@@ -112,7 +111,7 @@ const s2 = await ib.syncUser(env, 'u1', false);
 const ig = s2.channels.find((x) => x.type === 'instagram');
 check('a network that has not allowed reading says to reconnect', /Reconnect the channel/.test(ig.error));
 check('one broken item does not hide the others', !s2.channels.find((x) => x.type === 'facebook').error && of('facebook').length >= 1);
-const bad = await ib.storeItems(env, 'u1', 'th', 'threads', [{ key: 'k1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: NaN }]);
+const bad = await ib.storeItems(env, 'u1', 'th', 'reddit', [{ key: 'k1', replyRef: '', kind: 'reply', author: 'a', authorName: '', avatar: '', text: 't', url: '', onText: '', createdAt: NaN }]);
 check('an item with no time is kept with the current one', bad.length === 1);
 
 console.log(`\n${passed} passed, ${failed.length} failed`);
