@@ -1504,9 +1504,30 @@
     '</div>';
   }
 
+  // Channel groups on the post list: look at the posts of one product (the person's own named set of channels) instead of all of them.
+  var PG = { list: [], id: '', key: '' };
+  try { PG.id = localStorage.getItem('vane_posts_group') || ''; } catch (e) { /* ignore */ }
+  function groupBarPosts() {
+    var gb = $('postGroups');
+    if (!gb || !window.VaneGroups) return;
+    var chans = S.channels.filter(function (c) { return !(c.platform === 'vane' && c.isActive === false); }).map(function (c) { return { id: c.id, type: c.platform, name: c.name }; });
+    if (PG.id && !PG.list.some(function (g) { return g.id === PG.id; })) PG.id = '';
+    var key = JSON.stringify([PG.list, PG.id, chans.length]);
+    gb.classList.toggle('hidden', !chans.length);
+    if (key === PG.key) return;
+    PG.key = key;
+    VaneGroups.bar(gb, { groups: PG.list, channels: chans, activeId: PG.id || null, allLabel: 'All channels',
+      onPick: function (g) { PG.id = g ? g.id : ''; try { if (PG.id) localStorage.setItem('vane_posts_group', PG.id); else localStorage.removeItem('vane_posts_group'); } catch (e) { /* ignore */ } PG.key = ''; renderPosts(); },
+      onChange: function (gs) { PG.list = gs; PG.key = ''; renderPosts(); } });
+  }
+  fetch('/api/groups', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (d && d.ok) { PG.list = d.groups || []; PG.key = ''; if (S.channels) groupBarPosts(); } }).catch(function () { /* groups are optional */ });
+
   function renderPosts() {
     var box = $('posts');
     var list = S.tab === 'upcoming' ? S.upcoming : S.history;
+    groupBarPosts();
+    var inGroup = PG.id ? (PG.list.filter(function (g) { return g.id === PG.id; })[0] || { channelIds: [] }).channelIds : null;
+    if (inGroup) list = list.filter(function (p) { return inGroup.indexOf(p.channelId) >= 0; });
     var groups = groupPosts(list);
     applyCollapse();
 
@@ -1514,8 +1535,8 @@
       box.innerHTML =
         '<div class="rounded-2xl border border-dashed border-white/10 px-5 py-12 text-center">' +
           '<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-white/60">' + ICON.clock + '</div>' +
-          '<p class="mt-4 text-sm font-medium">' + (S.tab === 'upcoming' ? 'Nothing scheduled' : 'No history yet') + '</p>' +
-          '<p class="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-white/45">' + (S.tab === 'upcoming' ? 'Write a post above and pick a time. It will show up here.' : 'Sent, failed and cancelled posts will appear here.') + '</p>' +
+          '<p class="mt-4 text-sm font-medium">' + (PG.id ? 'No posts for this group' : S.tab === 'upcoming' ? 'Nothing scheduled' : 'No history yet') + '</p>' +
+          '<p class="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-white/45">' + (PG.id ? 'Nothing from the channels of this group in this list. Pick All channels to see everything.' : S.tab === 'upcoming' ? 'Write a post above and pick a time. It will show up here.' : 'Sent, failed and cancelled posts will appear here.') + '</p>' +
         '</div>';
       return;
     }
