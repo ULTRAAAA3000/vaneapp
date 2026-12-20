@@ -21,12 +21,12 @@
  */
 import type { Env } from '../../../types';
 
-export const INTEGRATION_IDS = ['claude', 'notion', 'chatgpt', 'make', 'zapier', 'wordpress', 'obsidian', 'shortcuts', 'api'] as const;
+export const INTEGRATION_IDS = ['claude', 'notion', 'chatgpt', 'make', 'zapier', 'wordpress', 'obsidian', 'shortcuts', 'eolian', 'api'] as const;
 export type IntegrationId = (typeof INTEGRATION_IDS)[number];
 export const isIntegrationId = (v: unknown): v is IntegrationId => typeof v === 'string' && (INTEGRATION_IDS as readonly string[]).includes(v);
 
 export const INTEGRATION_NAMES: Record<IntegrationId, string> = {
-  claude: 'Claude', notion: 'Notion', chatgpt: 'ChatGPT', make: 'Make', zapier: 'Zapier', wordpress: 'WordPress plugin', obsidian: 'Obsidian plugin', shortcuts: 'Apple Shortcuts', api: 'Direct API',
+  claude: 'Claude', notion: 'Notion', chatgpt: 'ChatGPT', make: 'Make', zapier: 'Zapier', wordpress: 'WordPress plugin', obsidian: 'Obsidian plugin', shortcuts: 'Apple Shortcuts', eolian: 'Eolian', api: 'Direct API',
 };
 
 /** Where the store / marketplace review stands. Free choice from a short list, set by the admin. */
@@ -168,6 +168,18 @@ export function catalog(origin: string): IntegrationDef[] {
       verification: 'Nothing to submit: a shortcut is a file the user builds or imports.',
     },
     {
+      id: 'eolian', name: 'Eolian', kind: 'Dashboard extension', build: 'live', color: '#00a6ff',
+      summary: 'Eolian (eolian.app) shows Vane inside its dashboard: the post composer and calendar, simple analytics and the inbox, next to the person\'s site.',
+      auth: 'A key named "Eolian", made when the person presses Allow on Vane\'s /connect/eolian page and handed to Eolian server to server. A key can also be pasted by hand.',
+      endpoints: [{ label: 'Consent page', value: `${origin}/connect/eolian` }, { label: 'Base URL', value: api }],
+      steps: [
+        'In Eolian: Dashboard → Extensions → Vane → Set up.',
+        'Vane opens: sign in (or create an account) and press Allow. Vane makes a key named "Eolian" (live when the plan has API access, otherwise a test key).',
+        'Back in Eolian the extension is connected. Revoking the key "Eolian" in the dashboard disconnects it.',
+      ],
+      verification: 'Own product: nothing to submit.',
+    },
+    {
       id: 'api', name: 'Direct API', kind: 'Scripts and everything else', build: 'live', color: '#94a3b8',
       summary: 'Anything that calls the REST API without being one of the above: scripts, curl, n8n, other automation tools. Also where traffic lands when its source cannot be told.',
       auth: 'The user\'s Vane API key in an "Authorization: Bearer" header.',
@@ -192,6 +204,7 @@ export function inferIntegration(userAgent: string | null, keyName: string): Int
     if (ua.includes('obsidian')) return 'obsidian';
     if (ua.includes('shortcuts')) return 'shortcuts';
     if (ua.includes('notion')) return 'notion';
+    if (ua.includes('eolian')) return 'eolian';
   }
   const name = keyName.slice(0, 120).toLowerCase();
   if (name.includes('claude') || name.includes('anthropic') || name.includes('mcp')) return 'claude';
@@ -202,6 +215,7 @@ export function inferIntegration(userAgent: string | null, keyName: string): Int
   if (name.includes('obsidian')) return 'obsidian';
   if (name.includes('shortcut')) return 'shortcuts';
   if (name.includes('notion')) return 'notion';
+  if (name.includes('eolian')) return 'eolian';
   return null;
 }
 
