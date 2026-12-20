@@ -62,6 +62,7 @@ WITH expected(name, fix) AS (VALUES
   ('inbox_bot', 'migrations/0052-inbox-bot.sql'),
   ('channel_groups', 'migrations/0053-channel-groups.sql'),
   ('channel_group_members', 'migrations/0053-channel-groups.sql'),
+  ('eolian_connect_codes', 'migrations/0054-eolian-connect.sql'),
   ('inbox_bot_links', 'migrations/0052-inbox-bot.sql'),
   ('workspace_notion_pages', 'migrations/0039-workspace-notion.sql'),
   ('workspace_presence', 'migrations/0037-workspace-presence.sql'),

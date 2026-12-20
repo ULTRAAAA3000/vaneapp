@@ -113,6 +113,14 @@ npx wrangler pages secret put GSC_SITE_URL        --project-name=vaneapp   # sc-
 
 **Analytics and privacy.** `assets/track.js` records page views and a 20-second heartbeat to `/api/track`: no cookies and no third parties; the visitor id lives in `localStorage`, addresses are stored only as a salted hash, bots and the browser's Do-Not-Track / Global Privacy Control are respected. Sign-in attempts keep the raw address for 90 days (security log). If you serve users in the EU, mention both in your privacy policy.
 
+## Eolian connect (the Vane extension in Eolian's dashboard)
+
+[Eolian](https://eolian.app) shows Vane inside its dashboard. A person presses **Set up** there, lands on `/connect/eolian` (sign in or create an account, then **Allow**), and goes back to Eolian with a one-time code. Eolian's server trades the code for a new API key named **Eolian** (`POST /api/connect/eolian-exchange`); the key is made at that moment and shown once, so nothing readable is stored. Reconnecting revokes the previous "Eolian" key. Eolian can also take a key pasted by hand.
+
+- Run `npm run db:migrate:eolian-connect` on an existing database (new table `eolian_connect_codes`).
+- Eolian may send people back only to `https://eolian.app` and `https://dash.eolian.app` at `/dashboard/extensions/vane/callback`. To allow other hosts (a staging Eolian), set the variable `EOLIAN_CONNECT_HOSTS` (comma-separated hostnames).
+- Keys made this way show as "Eolian" under /admin → Integrations. Tests: `scripts/eolianconnect-unit.mjs`.
+
 ## Telegram connection methods
 
 | | Quick Connect | Custom bot |

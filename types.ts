@@ -28,6 +28,8 @@ export interface Env {
   MODERATION_OFF?: string;
 
   /** Secrets (wrangler secret put / Pages → Settings → Variables) */
+  /** Comma-separated hosts Eolian may send people back to after Allow. Default: eolian.app,dash.eolian.app */
+  EOLIAN_CONNECT_HOSTS?: string;
   ENCRYPTION_KEY?: string;      // for encrypting channels.credentials (>= 32 random chars)
   JWT_SECRET?: string;          // signs/verifies API bearer tokens (>= 32 chars)
   STRIPE_SECRET_KEY?: string;
@@ -411,7 +413,7 @@ export interface ApiKeyPublic {
   createdAt: number;
   lastUsedAt: number | null;
   /** where the owner said the key is used ("Used with"), null when not said */
-  integration: 'claude' | 'notion' | 'chatgpt' | 'make' | 'zapier' | 'wordpress' | 'obsidian' | 'shortcuts' | 'api' | null;
+  integration: 'claude' | 'notion' | 'chatgpt' | 'make' | 'zapier' | 'wordpress' | 'obsidian' | 'shortcuts' | 'eolian' | 'api' | null;
 }
 
 export interface CreateApiKeyRequest {
