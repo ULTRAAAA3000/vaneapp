@@ -92,6 +92,7 @@ check('a Mastodon answer mentions the author and replies to the status', r2.ok &
 check('the Mastodon answer carries the Vane User-Agent like a post does (some servers refuse calls without one)', !!st.ua);
 mastoFail = { status: 401, msg: 'The access token is invalid' };
 const rBad = await ib.reply(env, 'u1', carl.id, 'Again');
+check('a failed answer is never a 502/503/504 (the platform would hide the reason behind its own page)', rBad.status === 422);
 check('a refused sign-in says to reconnect, not "try again"', rBad.ok === false && /Reconnect/.test(rBad.error), rBad.error);
 mastoFail = { status: 422, msg: 'Validation failed: Text character limit exceeded' };
 const rLong = await ib.reply(env, 'u1', carl.id, 'Again');

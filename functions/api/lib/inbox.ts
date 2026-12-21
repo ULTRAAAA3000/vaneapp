@@ -263,7 +263,8 @@ export async function reply(env: Env, userId: string, id: string, rawText: unkno
   const r = it.network === 'bluesky' ? await replyBluesky(env, userId, ch, it.reply_ref, text)
     : it.network === 'mastodon' ? await replyMastodon(env, ch, it.reply_ref, text, `inbox-${id}`)
     : await replyNet(env, ch, it.reply_ref, text);
-  if (!r.ok) return { ok: false, status: 502, error: r.error };
+  // not 502/503/504: the platform swaps those for its own error page, and the person saw "The server is not answering" instead of the network's reason
+  if (!r.ok) return { ok: false, status: 422, error: r.error };
   await env.DB.prepare(`UPDATE inbox_items SET status = 'done', replied_at = ?1, reply_text = ?2 WHERE id = ?3 AND user_id = ?4`).bind(now(), text, id, userId).run();
   return r;
 }
