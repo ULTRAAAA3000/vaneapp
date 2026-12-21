@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "eolian": {
+      "type": "http",
+      "url": "https://eolian.app/mcp"
+    }
+  }
+}
