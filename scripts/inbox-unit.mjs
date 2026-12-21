@@ -43,10 +43,11 @@ let notifs = [{ uri: 'at://did:bob/app.bsky.feed.post/r1', cid: 'c1', reason: 'r
 const calls = [];
 let sessions = 0;
 let authorFeed = [];
+let mastoFail = null;
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
   const body = init.body ? JSON.parse(init.body) : null;
-  calls.push({ u, body, auth: init.headers && (init.headers.Authorization || init.headers.authorization) });
+  calls.push({ u, body, ua: init.headers && (init.headers['User-Agent'] || init.headers['user-agent']), auth: init.headers && (init.headers.Authorization || init.headers.authorization) });
   if (u.includes('createSession')) { sessions++; return J({ accessJwt: 'jwt1', did: 'did:me', handle: 'anna.bsky.social' }); }
   if (u.includes('getAuthorFeed')) return J({ feed: authorFeed });
   if (u.includes('listNotifications')) return J({ notifications: notifs });
@@ -54,6 +55,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.includes('createRecord')) return J({ uri: 'at://did:me/app.bsky.feed.post/new' });
   if (u.includes('/accounts/9/statuses')) return J([{ id: '100', uri: 'u100', created_at: recent, replies_count: 1, content: '<p>My toot</p>' }]);
   if (u.includes('/statuses/100/context')) return J({ descendants: [{ id: '201', uri: 'https://x.y/u/201', url: 'https://x.y/@carl/201', in_reply_to_id: '100', created_at: recent, content: '<p>Nice &amp; fast</p>', account: { id: '7', acct: 'carl@x.y', display_name: 'Carl' } }] });
+  if (u.endsWith('/api/v1/statuses') && init.method === 'POST' && mastoFail) return J({ error: mastoFail.msg }, mastoFail.status);
   if (u.endsWith('/api/v1/statuses') && init.method === 'POST') return J({ url: 'https://m.social/@anna/300' });
   if (u.includes('api.telegram.org')) return J({ ok: true, result: {} });
   return new Response('nf', { status: 404 });
@@ -87,6 +89,14 @@ calls.length = 0;
 const r2 = await ib.reply(env, 'u1', carl.id, 'Thanks!');
 const st = calls.find((x) => x.u.endsWith('/api/v1/statuses'));
 check('a Mastodon answer mentions the author and replies to the status', r2.ok && st.body.in_reply_to_id === '201' && st.body.status === '@carl@x.y Thanks!' && st.auth === 'Bearer tok');
+check('the Mastodon answer carries the Vane User-Agent like a post does (some servers refuse calls without one)', !!st.ua);
+mastoFail = { status: 401, msg: 'The access token is invalid' };
+const rBad = await ib.reply(env, 'u1', carl.id, 'Again');
+check('a refused sign-in says to reconnect, not "try again"', rBad.ok === false && /Reconnect/.test(rBad.error), rBad.error);
+mastoFail = { status: 422, msg: 'Validation failed: Text character limit exceeded' };
+const rLong = await ib.reply(env, 'u1', carl.id, 'Again');
+check('a refusal by the server shows its reason', rLong.ok === false && /character limit/.test(rLong.error), rLong.error);
+mastoFail = null;
 check('too long is refused before anything is sent', (await ib.reply(env, 'u1', (await ib.listInbox(env, 'u1'))[0].id, 'x'.repeat(301))).ok === false);
 check('an empty reply and a foreign item are refused', (await ib.reply(env, 'u1', carl.id, '  ')).ok === false && (await ib.reply(env, 'u2', carl.id, 'hi')).status === 404);
 

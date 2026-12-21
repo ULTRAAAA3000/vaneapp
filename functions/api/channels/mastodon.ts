@@ -293,6 +293,16 @@ async function uploadImage(creds: MastodonCreds, mediaUrl: string): Promise<{ ok
   return { ok: true, id };
 }
 
+/** An answer to one status (Inbox): the same call as a post, with the User-Agent and the same readable errors, and `in_reply_to_id` set. */
+export async function sendMastodonReply(creds: MastodonCreds, content: string, inReplyToId: string, idempotencyKey: string): Promise<MastodonSend> {
+  const r = await call<{ url?: unknown; uri?: unknown; id?: unknown }>(creds.instance, '/api/v1/statuses', {
+    method: 'POST', token: creds.accessToken, json: { status: content, in_reply_to_id: inReplyToId, visibility: 'public' }, headers: { 'Idempotency-Key': idempotencyKey },
+  });
+  if (!r.ok) return failure(r);
+  const url = typeof r.data?.url === 'string' ? r.data.url : typeof r.data?.uri === 'string' ? r.data.uri : '';
+  return { ok: true, url };
+}
+
 export async function sendMastodonPost(creds: MastodonCreds, content: string, mediaUrl: string | undefined, idempotencyKey: string): Promise<MastodonSend> {
   const body: Record<string, unknown> = { status: content, visibility: 'public' };
   if (mediaUrl) {

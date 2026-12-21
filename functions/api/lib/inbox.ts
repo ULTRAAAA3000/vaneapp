@@ -13,7 +13,7 @@ import type { Env } from '../../../types';
 import { callJson } from './httpcall';
 import { decryptToken, encryptToken } from './crypto';
 import { loadBlueskyCreds, openBlueskySession, buildFacets, BLUESKY_TEXT_LIMIT } from '../channels/bluesky';
-import { loadMastodonCreds, MASTODON_TEXT_LIMIT } from '../channels/mastodon';
+import { loadMastodonCreds, MASTODON_TEXT_LIMIT, sendMastodonReply } from '../channels/mastodon';
 import { escHtml, sendRaw } from './notifier';
 import { NET_INFO, OTHER_NETWORKS, replyNet, syncNet } from './inboxnets';
 import { alertFor, alertUser } from './inboxbot';
@@ -190,11 +190,15 @@ async function syncMastodon(env: Env, userId: string, ch: { id: string; credenti
 async function replyMastodon(env: Env, ch: { credentials: string }, ref: string, text: string, key: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const c = await loadMastodonCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return { ok: false, error: 'The Mastodon sign-in of this channel cannot be read. Connect the channel again.' };
-  const r0 = JSON.parse(ref) as { id: string; acct: string };
-  const mention = r0.acct && !new RegExp(`@${r0.acct.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text) ? `@${r0.acct} ` : '';
-  const r = await callJson<{ url?: string; uri?: string }>(`https://${c.instance}/api/v1/statuses`, { method: 'POST', headers: { Authorization: `Bearer ${c.accessToken}`, 'Idempotency-Key': key }, json: { status: mention + text, in_reply_to_id: r0.id, visibility: 'public' } });
-  if (!r.ok) return { ok: false, error: r.status === 403 ? 'This Mastodon sign-in may not post replies. Connect the channel again.' : 'Mastodon did not take the reply. Try again in a moment.' };
-  return { ok: true, url: r.data.url ?? r.data.uri ?? '' };
+  let r0: { id?: unknown; acct?: unknown };
+  try { r0 = JSON.parse(ref) as { id?: unknown; acct?: unknown }; } catch { r0 = {}; }
+  if (typeof r0.id !== 'string' || !r0.id) return { ok: false, error: 'This one cannot be answered from Vane: use Open.' };
+  const acct = typeof r0.acct === 'string' ? r0.acct : '';
+  const mention = acct && !new RegExp(`@${acct.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text) ? `@${acct} ` : '';
+  if ([...(mention + text)].length > MASTODON_TEXT_LIMIT) return { ok: false, error: `Too long with the @${acct} mention: at most ${MASTODON_TEXT_LIMIT} characters.` };
+  const r = await sendMastodonReply(c, mention + text, r0.id, key);
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, url: r.url };
 }
 
 // ───────────────────────── sync and reply ─────────────────────────
