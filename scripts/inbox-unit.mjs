@@ -97,6 +97,10 @@ check('a refused sign-in says to reconnect, not "try again"', rBad.ok === false 
 mastoFail = { status: 422, msg: 'Validation failed: Text character limit exceeded' };
 const rLong = await ib.reply(env, 'u1', carl.id, 'Again');
 check('a refusal by the server shows its reason', rLong.ok === false && /character limit/.test(rLong.error), rLong.error);
+mastoFail = { status: 422, msg: 'Validation failed: The post you are trying to reply to does not appear to exist' };
+const rGone = await ib.reply(env, 'u1', carl.id, 'Again');
+check('a reply that its author deleted says so', rGone.ok === false && /deleted it/.test(rGone.error), rGone.error);
+check('and leaves the open list', !(await ib.listInbox(env, 'u1')).some((i) => i.id === carl.id));
 mastoFail = null;
 check('too long is refused before anything is sent', (await ib.reply(env, 'u1', (await ib.listInbox(env, 'u1'))[0].id, 'x'.repeat(301))).ok === false);
 check('an empty reply and a foreign item are refused', (await ib.reply(env, 'u1', carl.id, '  ')).ok === false && (await ib.reply(env, 'u2', carl.id, 'hi')).status === 404);

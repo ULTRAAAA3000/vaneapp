@@ -187,7 +187,7 @@ async function syncMastodon(env: Env, userId: string, ch: { id: string; credenti
   return { items: items.length, fresh: await storeItems(env, userId, ch.id, 'mastodon', items) };
 }
 
-async function replyMastodon(env: Env, ch: { credentials: string }, ref: string, text: string, key: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+async function replyMastodon(env: Env, ch: { credentials: string }, ref: string, text: string, key: string): Promise<{ ok: true; url: string } | { ok: false; error: string; gone?: boolean }> {
   const c = await loadMastodonCreds(ch.credentials, env.ENCRYPTION_KEY);
   if (!c) return { ok: false, error: 'The Mastodon sign-in of this channel cannot be read. Connect the channel again.' };
   let r0: { id?: unknown; acct?: unknown };
@@ -197,7 +197,7 @@ async function replyMastodon(env: Env, ch: { credentials: string }, ref: string,
   const mention = acct && !new RegExp(`@${acct.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text) ? `@${acct} ` : '';
   if ([...(mention + text)].length > MASTODON_TEXT_LIMIT) return { ok: false, error: `Too long with the @${acct} mention: at most ${MASTODON_TEXT_LIMIT} characters.` };
   const r = await sendMastodonReply(c, mention + text, r0.id, key);
-  if (!r.ok) return { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.error, gone: r.gone };
   return { ok: true, url: r.url };
 }
 
@@ -264,7 +264,11 @@ export async function reply(env: Env, userId: string, id: string, rawText: unkno
     : it.network === 'mastodon' ? await replyMastodon(env, ch, it.reply_ref, text, `inbox-${id}`)
     : await replyNet(env, ch, it.reply_ref, text);
   // not 502/503/504: the platform swaps those for its own error page, and the person saw "The server is not answering" instead of the network's reason
-  if (!r.ok) return { ok: false, status: 422, error: r.error };
+  if (!r.ok) {
+    // the person answered has deleted what we would reply to: nothing left to answer, so the item leaves the open list
+    if ('gone' in r && r.gone) await env.DB.prepare(`UPDATE inbox_items SET status = 'done' WHERE id = ?1 AND user_id = ?2`).bind(id, userId).run();
+    return { ok: false, status: 422, error: r.error };
+  }
   await env.DB.prepare(`UPDATE inbox_items SET status = 'done', replied_at = ?1, reply_text = ?2 WHERE id = ?3 AND user_id = ?4`).bind(now(), text, id, userId).run();
   return r;
 }
