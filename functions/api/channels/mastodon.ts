@@ -255,7 +255,7 @@ export async function findDuplicateMastodonChannel(db: D1Database, encryptionKey
 // ───────────────────────── send ─────────────────────────
 export type MastodonSend =
   | { ok: true; url: string }
-  | { ok: false; error: string; retryable: boolean; retryAfter?: number };
+  | { ok: false; error: string; retryable: boolean; retryAfter?: number; /** the status being answered is gone (its author deleted it) */ gone?: boolean };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -298,7 +298,10 @@ export async function sendMastodonReply(creds: MastodonCreds, content: string, i
   const r = await call<{ url?: unknown; uri?: unknown; id?: unknown }>(creds.instance, '/api/v1/statuses', {
     method: 'POST', token: creds.accessToken, json: { status: content, in_reply_to_id: inReplyToId, visibility: 'public' }, headers: { 'Idempotency-Key': idempotencyKey },
   });
-  if (!r.ok) return failure(r);
+  if (!r.ok) {
+    if (r.status === 404 || (r.status === 422 && /does not appear to exist|not found/i.test(r.message))) return { ok: false, error: 'This reply no longer exists on Mastodon: its author deleted it. It was moved to Done.', retryable: false, gone: true };
+    return failure(r);
+  }
   const url = typeof r.data?.url === 'string' ? r.data.url : typeof r.data?.uri === 'string' ? r.data.uri : '';
   return { ok: true, url };
 }
