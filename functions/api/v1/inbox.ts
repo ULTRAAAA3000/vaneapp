@@ -1,7 +1,7 @@
 /**
  * Public API: inbox. Replies, mentions and quotes from the person's channels (the same module as Vane's Inbox page).
  *
- *   GET   /api/v1/inbox?status=open|done|all    → { ok, items, counts }
+ *   GET   /api/v1/inbox?status=open|done|all    → { ok, items, counts }   &group=<id>: only that channel group's channels
  *   POST  /api/v1/inbox { action: 'reply', id, text }   answers on the network; the item is marked done
  *   POST  /api/v1/inbox { action: 'sync' }              looks for new replies now (at most once a minute)
  *   PATCH /api/v1/inbox { ids: [...], status: 'open'|'done' }
@@ -12,6 +12,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
 import { agentLogged } from '../lib/agentlog';
 import { requireApiKey } from '../lib/apikeys';
+import { groupChannels } from '../lib/groups';
 import { fail, failCode, isRecord, json, methodNotAllowed, readJson } from '../lib/http';
 import { counts, listInbox, markOpened, reply, setStatus, syncUser } from '../lib/inbox';
 
@@ -21,11 +22,15 @@ const SETUP = () => failCode(503, 'inbox_setup', 'Inbox needs one database updat
 export const onRequestGet: PagesFunction<Env> = agentLogged('inbox.list', async ({ request, env }) => {
   const auth = await requireApiKey(request, env, 'post');
   if (!auth.ok) return auth.response;
-  const st = new URL(request.url).searchParams.get('status');
+  const query = new URL(request.url).searchParams;
+  const st = query.get('status');
+  const groupId = query.get('group');
+  const only = await groupChannels(env, auth.userId, groupId);
+  if (groupId && !only) return fail(404, 'No such group.');
   const status = st === 'done' || st === 'all' ? st : 'open';
   try {
     await markOpened(env, auth.userId);   // the first visit also turns the cron sync on for this person, as the Inbox page does
-    return json({ ok: true, items: await listInbox(env, auth.userId, status, 50), counts: await counts(env, auth.userId) }, 200, NO_STORE);
+    return json({ ok: true, items: await listInbox(env, auth.userId, status, 50, only), counts: await counts(env, auth.userId, only) }, 200, NO_STORE);
   } catch {
     return SETUP();
   }

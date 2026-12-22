@@ -107,10 +107,14 @@ export function describeRest(op: string, method: string, status: number, data: u
     case 'posts.cancel': return { ok: true, message: 'Cancelled a scheduled post' };
     case 'usage': return { ok: true, message: 'Checked API usage' };
     case 'me': return { ok: true, message: 'Checked the account' };
+    case 'groups.list': return { ok: true, message: `Listed channel groups → ${plural(Array.isArray(d.groups) ? d.groups.length : 0, 'group')} found` };
+    case 'groups.create': return { ok: true, message: 'Created a channel group' };
+    case 'groups.update': return { ok: true, message: 'Changed a channel group' };
+    case 'groups.delete': return { ok: true, message: 'Deleted a channel group' };
     default: return { ok: true, message: `${method} ${op} → ok` };
   }
 }
-const LABEL: Record<string, string> = { 'channels.list': 'Listed channels', 'posts.list': 'Looked up posts', 'posts.create': 'Schedule a post', 'posts.get': 'Checked a post', 'posts.cancel': 'Cancel a post', usage: 'Checked API usage', me: 'Checked the account' };
+const LABEL: Record<string, string> = { 'channels.list': 'Listed channels', 'posts.list': 'Looked up posts', 'posts.create': 'Schedule a post', 'posts.get': 'Checked a post', 'posts.cancel': 'Cancel a post', usage: 'Checked API usage', me: 'Checked the account', 'groups.list': 'Listed channel groups', 'groups.create': 'Create a channel group', 'groups.update': 'Change a channel group', 'groups.delete': 'Delete a channel group' };
 
 /** The line of an MCP tool call: `Executed tool: vane_create_post(2 channels) → scheduled for … UTC`. */
 export const mcpLine = (tool: string, args: string, outcome: string): string => `Executed tool: ${tool}(${args}) → ${outcome}`;
