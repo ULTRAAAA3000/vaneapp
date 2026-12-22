@@ -119,6 +119,7 @@ npx wrangler pages secret put GSC_SITE_URL        --project-name=vaneapp   # sc-
 
 - Run `npm run db:migrate:eolian-connect` on an existing database (new table `eolian_connect_codes`).
 - Eolian may send people back only to `https://eolian.app` and `https://dash.eolian.app` at `/dashboard/extensions/vane/callback`. To allow other hosts (a staging Eolian), set the variable `EOLIAN_CONNECT_HOSTS` (comma-separated hostnames).
+- Eolian also reads two small key-accessible endpoints: `GET /api/v1/analytics` (totals, previous period, daily, top and recent posts) and `/api/v1/inbox` (list, reply, mark done, sync). They follow the Analytics and Inbox module switches in /admin. Tests: `scripts/eolianv1-unit.mjs`.
 - Keys made this way show as "Eolian" under /admin → Integrations. Tests: `scripts/eolianconnect-unit.mjs`.
 
 ## Telegram connection methods
