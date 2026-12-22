@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-'));
 const out = join(dir, 'm.mjs');
 await build({
-  stdin: { contents: "export * as analytics from './functions/api/v1/analytics.ts'; export * as inbox from './functions/api/v1/inbox.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { moduleOfPath } from './functions/api/lib/modules.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * as analytics from './functions/api/v1/analytics.ts'; export * as inbox from './functions/api/v1/inbox.ts'; export { generateApiKey } from './functions/api/lib/apikeys.ts'; export { moduleOfPath } from './functions/api/lib/modules.ts'; export * as groups from './functions/api/v1/groups/index.ts'; export * as group from './functions/api/v1/groups/[id].ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent',
 });
 const m = await import(pathToFileURL(out).href);
@@ -42,10 +42,10 @@ db.prepare(`INSERT INTO posts (id, group_id, user_id, channel_id, content, sched
 db.prepare(`INSERT INTO inbox_items (id, user_id, channel_id, network, ext_key, kind, author, text, status, created_at) VALUES ('i1', 'u1', 'c1', 'mastodon', 'x1', 'reply', '@a', 'Nice one', 'open', ?), ('i2', 'u2', 'c2', 'mastodon', 'x2', 'reply', '@b', 'Not yours', 'open', ?)`).run(NOW, NOW);
 
 const quiet = console.error; console.error = () => {};
-const call = async (mod, method, path, body, auth = true) => {
+const call = async (mod, method, path, body, auth = true, params = {}) => {
   const headers = { 'cf-connecting-ip': '203.0.113.7', ...(body ? { 'content-type': 'application/json' } : {}), ...(auth ? { authorization: `Bearer ${key.secret}` } : {}) };
   const fn = mod[`onRequest${method[0] + method.slice(1).toLowerCase()}`];
-  const res = await fn({ request: new Request(`https://vaneapp.dev${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, params: {}, waitUntil() {} });
+  const res = await fn({ request: new Request(`https://vaneapp.dev${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, params, waitUntil() {} });
   return { status: res.status, body: await res.json() };
 };
 
@@ -71,6 +71,25 @@ console.log('\nInbox');
   check('marking done changes only own items', done.status === 200 && done.body.changed === 1 && db.prepare(`SELECT status FROM inbox_items WHERE id = 'i2'`).get().status === 'open');
   check('bad PATCH body is refused', (await call(m.inbox, 'PATCH', '/api/v1/inbox', { ids: 'x' })).status === 400);
   check('unknown action is refused', (await call(m.inbox, 'POST', '/api/v1/inbox', { action: 'nope' })).status === 400);
+}
+
+console.log('\nChannel groups');
+{
+  check('needs a key', (await call(m.groups, 'GET', '/api/v1/groups', null, false)).status === 401);
+  check('no groups at first', (await call(m.groups, 'GET', '/api/v1/groups')).body.groups.length === 0);
+  check('a group of somebody else\'s channel is refused', (await call(m.groups, 'POST', '/api/v1/groups', { name: 'X', channelIds: ['c2'] })).status === 400);
+  const made = await call(m.groups, 'POST', '/api/v1/groups', { name: 'Shop', channelIds: ['c1', 'c2'] });
+  check('creates a group of own channels only', made.status === 201 && made.body.group.channelIds.join() === 'c1', JSON.stringify(made.body));
+  const id = made.body.group.id;
+  const ch = await call(m.group, 'PUT', `/api/v1/groups/${id}`, { name: 'Blog', channelIds: ['c1'] }, true, { id });
+  check('renames it', ch.status === 200 && (await call(m.groups, 'GET', '/api/v1/groups')).body.groups[0].name === 'Blog');
+  const a = await call(m.analytics, 'GET', `/api/v1/analytics?group=${id}`);
+  check('analytics of a group', a.status === 200 && a.body.totals.posts === 1 && a.body.channels.length === 1, JSON.stringify(a.body).slice(0, 200));
+  const i = await call(m.inbox, 'GET', `/api/v1/inbox?status=all&group=${id}`);
+  check('inbox of a group', i.status === 200 && i.body.items.length === 1 && i.body.counts.done === 1, JSON.stringify(i.body).slice(0, 200));
+  check('an unknown group is 404', (await call(m.analytics, 'GET', '/api/v1/analytics?group=nope')).status === 404 && (await call(m.inbox, 'GET', '/api/v1/inbox?group=nope')).status === 404);
+  check('deletes it', (await call(m.group, 'DELETE', `/api/v1/groups/${id}`, null, true, { id })).status === 200);
+  check('a second delete is 404', (await call(m.group, 'DELETE', `/api/v1/groups/${id}`, null, true, { id })).status === 404);
 }
 
 console.log('\nModule switches');

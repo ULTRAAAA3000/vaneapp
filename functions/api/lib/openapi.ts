@@ -29,6 +29,7 @@ const quotaHeaders = {
 };
 
 const idParam = { name: 'id', in: 'path', required: true, description: 'Post id (uuid).', schema: { type: 'string', format: 'uuid' } };
+const groupIdParam = { name: 'id', in: 'path', required: true, description: 'Group id.', schema: { type: 'string' } };
 
 export function openApiDocument(origin: string): Json {
   return {
@@ -53,6 +54,8 @@ export function openApiDocument(origin: string): Json {
       { name: 'Channels', description: 'Where posts can go.' },
       { name: 'Posts', description: 'Schedule, read and cancel posts.' },
       { name: 'Webhooks', description: 'Get told when a post is published or fails.' },
+      { name: 'Analytics', description: 'Numbers of sent posts.' },
+      { name: 'Inbox', description: 'Replies and mentions.' },
     ],
     paths: {
       '/me': {
@@ -115,6 +118,110 @@ export function openApiDocument(origin: string): Json {
             '403': errorResponse('No API access on this plan.'),
             '429': errorResponse('Rate limited.'),
           },
+        },
+      },
+      '/groups': {
+        get: {
+          operationId: 'listGroups',
+          tags: ['Channels'],
+          summary: 'List channel groups',
+          description: 'Named sets of channels, the same as in Vane. To post to a group, send its `channelIds` to POST /posts.',
+          responses: {
+            '200': ok('Groups.', { type: 'object', required: ['ok', 'groups'], properties: { ok: { type: 'boolean', const: true }, groups: { type: 'array', items: ref('Group') } } }),
+            '401': errorResponse('Invalid key.'),
+            '429': errorResponse('Rate limited.'),
+          },
+        },
+        post: {
+          operationId: 'createGroup',
+          tags: ['Channels'],
+          summary: 'Create a channel group',
+          description: 'A group needs a name and at least one of your channels. At most 20 groups.',
+          requestBody: { required: true, content: { 'application/json': { schema: ref('GroupInput') } } },
+          responses: {
+            '201': ok('Created.', { type: 'object', required: ['ok', 'group'], properties: { ok: { type: 'boolean', const: true }, group: ref('Group') } }),
+            '400': errorResponse('No name or no channel of yours.'),
+            '401': errorResponse('Invalid key.'),
+            '409': errorResponse('Too many groups.'),
+            '429': errorResponse('Rate limited.'),
+          },
+        },
+      },
+      '/groups/{id}': {
+        put: {
+          operationId: 'updateGroup',
+          tags: ['Channels'],
+          summary: 'Change a channel group',
+          description: 'Replaces the name and the whole channel list.',
+          parameters: [groupIdParam],
+          requestBody: { required: true, content: { 'application/json': { schema: ref('GroupInput') } } },
+          responses: {
+            '200': ok('Changed.', { type: 'object', required: ['ok', 'group'], properties: { ok: { type: 'boolean', const: true }, group: ref('Group') } }),
+            '400': errorResponse('No name or no channel of yours.'),
+            '401': errorResponse('Invalid key.'),
+            '404': errorResponse('No such group.'),
+            '429': errorResponse('Rate limited.'),
+          },
+        },
+        delete: {
+          operationId: 'deleteGroup',
+          tags: ['Channels'],
+          summary: 'Delete a channel group',
+          description: 'The channels stay connected.',
+          parameters: [groupIdParam],
+          responses: {
+            '200': ok('Deleted.', { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', const: true } } }),
+            '401': errorResponse('Invalid key.'),
+            '404': errorResponse('No such group.'),
+            '429': errorResponse('Rate limited.'),
+          },
+        },
+      },
+      '/analytics': {
+        get: {
+          operationId: 'getAnalytics',
+          tags: ['Analytics'],
+          summary: 'Get analytics',
+          description: 'Totals, the previous window, daily rows, top and recent posts.',
+          parameters: [
+            { name: 'days', in: 'query', required: false, description: 'Window length, 7 or more.', schema: { type: 'integer', minimum: 7, default: 30 } },
+            { name: 'group', in: 'query', required: false, description: 'A channel group id.', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': ok('Numbers.', { type: 'object' }),
+            '401': errorResponse('Invalid key.'),
+            '404': errorResponse('No such group.'),
+            '429': errorResponse('Rate limited.'),
+          },
+        },
+      },
+      '/inbox': {
+        get: {
+          operationId: 'listInbox',
+          tags: ['Inbox'],
+          summary: 'List replies and mentions',
+          description: 'Replies, mentions and quotes from your channels.',
+          parameters: [
+            { name: 'status', in: 'query', required: false, description: 'Default: open.', schema: { type: 'string', enum: ['open', 'done', 'all'] } },
+            { name: 'group', in: 'query', required: false, description: 'A channel group id.', schema: { type: 'string' } },
+          ],
+          responses: { '200': ok('Items and counts.', { type: 'object' }), '401': errorResponse('Invalid key.'), '404': errorResponse('No such group.'), '429': errorResponse('Rate limited.') },
+        },
+        post: {
+          operationId: 'actOnInbox',
+          tags: ['Inbox'],
+          summary: 'Reply or sync',
+          description: '`reply` answers on the network, `sync` looks for new replies. A test key never answers.',
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { action: { type: 'string', enum: ['reply', 'sync'] }, id: { type: 'string' }, text: { type: 'string' } } } } } },
+          responses: { '200': ok('Done.', { type: 'object' }), '400': errorResponse('Bad request.'), '401': errorResponse('Invalid key.'), '429': errorResponse('Rate limited.') },
+        },
+        patch: {
+          operationId: 'markInbox',
+          tags: ['Inbox'],
+          summary: 'Mark items open or done',
+          description: 'Changes the status of your items.',
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, status: { type: 'string', enum: ['open', 'done'] } } } } } },
+          responses: { '200': ok('Changed.', { type: 'object' }), '400': errorResponse('Bad request.'), '401': errorResponse('Invalid key.'), '429': errorResponse('Rate limited.') },
         },
       },
       '/posts': {
@@ -347,6 +454,16 @@ export function openApiDocument(origin: string): Json {
             error: { type: 'string', description: 'A message for people.' },
             code: { type: 'string', description: 'A stable code for programs, e.g. quota_exceeded.' },
           },
+        },
+        Group: {
+          type: 'object',
+          required: ['id', 'name', 'channelIds'],
+          properties: { id: { type: 'string' }, name: { type: 'string' }, channelIds: { type: 'array', items: { type: 'string' } } },
+        },
+        GroupInput: {
+          type: 'object',
+          required: ['name', 'channelIds'],
+          properties: { name: { type: 'string', maxLength: 40 }, channelIds: { type: 'array', items: { type: 'string' }, minItems: 1 } },
         },
         Channel: {
           type: 'object',

@@ -2,6 +2,7 @@
  * Public API: simple analytics. The numbers behind Vane's Analytics page, cut down to what a small dashboard needs.
  *
  *   GET /api/v1/analytics?days=7..30   (30 by default; the free analytics window is 30 days, longer needs Analytics Pro)
+ *     &group=<id>   only the channels of one channel group (GET /api/v1/groups); without it, all channels
  *     → { ok, days, totals, prev, daily, top, recent, channels }
  *       totals / prev  posts, views, likes, replies, reposts for this window and the one right before it (to show "+12%")
  *       daily          one row per day with posts
@@ -16,7 +17,8 @@ import { agentLogged } from '../lib/agentlog';
 import { FREE_DAYS, isAnalyticsPro, PRO_DAYS } from '../lib/analyticsdata';
 import { listChannels, NO_VANE, pickChannels, queryDaily, queryPosts, queryTotals, type Filter } from '../lib/analyticsquery';
 import { requireApiKey } from '../lib/apikeys';
-import { json, methodNotAllowed } from '../lib/http';
+import { groupChannels } from '../lib/groups';
+import { fail, json, methodNotAllowed } from '../lib/http';
 import { nowSeconds } from '../lib/usage';
 
 const dayOf = (t: number): string => new Date(t * 1000).toISOString().slice(0, 10);
@@ -27,12 +29,17 @@ export const onRequestGet: PagesFunction<Env> = agentLogged('analytics.read', as
   if (!auth.ok) return auth.response;
   const now = nowSeconds();
   const maxDays = (await isAnalyticsPro(env, auth.userId, now)) ? PRO_DAYS : FREE_DAYS;
-  const asked = Number(new URL(request.url).searchParams.get('days'));
+  const query = new URL(request.url).searchParams;
+  const groupId = query.get('group');
+  const only = await groupChannels(env, auth.userId, groupId);
+  if (groupId && !only) return fail(404, 'No such group.');
+  const asked = Number(query.get('days'));
   const days = Number.isInteger(asked) && asked >= 7 ? Math.min(asked, maxDays, 90) : Math.min(30, maxDays);
   const since = now - days * 86400;
   try {
-    const channels = await listChannels(env, auth.userId, dayOf(since));
-    const f: Filter = { userId: auth.userId, since, channels: pickChannels(null, channels), q: '' };
+    const all = await listChannels(env, auth.userId, dayOf(since));
+    const channels = only ? all.filter((c) => only.includes(c.id)) : all;
+    const f: Filter = { userId: auth.userId, since, channels: pickChannels('all', channels), q: '' };
     const [totals, prev, daily, top, recent] = await Promise.all([
       queryTotals(env, f),
       queryTotals(env, { ...f, since: since - days * 86400, until: since }),
