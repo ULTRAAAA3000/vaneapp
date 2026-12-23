@@ -118,7 +118,8 @@ function layout({ slug, title, crumb, desc, body, crumbs = [], faq = [], ogTitle
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" /></noscript>
   <link rel="stylesheet" href="/assets/site.css?v=20261024a" />
   <link rel="stylesheet" href="/assets/vane.css?v=20261017" />
   <style>
@@ -165,6 +166,7 @@ function layout({ slug, title, crumb, desc, body, crumbs = [], faq = [], ogTitle
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708] text-white">
+  <a href="#main" class="sr-only z-[100] rounded-full bg-white px-4 py-2 text-sm font-semibold text-black focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
   <div class="fixed inset-0 -z-0 bg-gradient-to-b from-white/[0.05] via-transparent to-transparent" aria-hidden="true"></div>
   <div class="relative z-10 flex min-h-screen flex-col">
     <header class="sticky top-0 z-40 border-b border-white/[0.06] bg-[#070708]/70 backdrop-blur-xl">
@@ -189,7 +191,7 @@ function layout({ slug, title, crumb, desc, body, crumbs = [], faq = [], ogTitle
      </div>
     </header>
 
-    <main class="page mx-auto w-full max-w-5xl flex-1 px-5 pb-24 pt-6 sm:px-8 sm:pt-10">
+    <main id="main" class="page mx-auto w-full max-w-5xl flex-1 px-5 pb-24 pt-6 sm:px-8 sm:pt-10">
 ${body}
     </main>
 

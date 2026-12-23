@@ -37,8 +37,9 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css?v=cb4009f7ad" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" /></noscript>
+  <link rel="stylesheet" href="/assets/site.css?v=7b5bd6fef5" />
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
   <style>
     html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
@@ -84,6 +85,7 @@
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708] text-white">
+  <a href="#main" class="sr-only z-[100] rounded-full bg-white px-4 py-2 text-sm font-semibold text-black focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
   <div class="fixed inset-0 -z-0 bg-gradient-to-b from-white/[0.05] via-transparent to-transparent" aria-hidden="true"></div>
   <div class="relative z-10 flex min-h-screen flex-col">
     <header class="sticky top-0 z-40 border-b border-white/[0.06] bg-[#070708]/70 backdrop-blur-xl">
@@ -108,7 +110,7 @@
      </div>
     </header>
 
-    <main class="page mx-auto w-full max-w-5xl flex-1 px-5 pb-24 pt-6 sm:px-8 sm:pt-10">
+    <main id="main" class="page mx-auto w-full max-w-5xl flex-1 px-5 pb-24 pt-6 sm:px-8 sm:pt-10">
       <section class="reveal">
         <nav class="text-xs text-white/40" aria-label="Breadcrumb"><a href="/networks" class="hover:text-white">Networks</a> / Reddit</nav>
         <div class="mt-5 flex items-center gap-4">
@@ -158,7 +160,7 @@
       </div>
     </footer>
   </div>
-  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=5c80faaf9a" data-dict-uk="/assets/lang-uk.js?v=c359d0d144" defer></script>
+  <script src="/assets/lang.js?v=ef87fd8653" data-dict="/assets/lang-ru.js?v=fc18c7e599" data-dict-uk="/assets/lang-uk.js?v=3f087232b4" defer></script>
   <script src="/assets/status.js?v=5951604964" defer></script>
   <script>
     document.getElementById('year').textContent = new Date().getFullYear();

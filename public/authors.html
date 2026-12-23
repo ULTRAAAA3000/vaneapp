@@ -9,6 +9,17 @@
   <meta property="og:title" content="Authors on Vane" />
   <meta property="og:description" content="Meet the authors on Vane. Filter by topic and open their profiles." />
   <meta property="og:url" content="https://vaneapp.dev/authors" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Vane" />
+  <meta property="og:image" content="https://vaneapp.dev/assets/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Authors on Vane" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Authors on Vane" />
+  <meta name="twitter:description" content="Meet the authors on Vane. Filter by topic and open their profiles." />
+  <meta name="twitter:image" content="https://vaneapp.dev/assets/og.png" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Authors on Vane","url":"https://vaneapp.dev/authors","description":"Writers, makers and creators who share their work on many networks.","isPartOf":{"@type":"WebSite","name":"Vane","url":"https://vaneapp.dev/"},"breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Vane","item":"https://vaneapp.dev/"},{"@type":"ListItem","position":2,"name":"Authors","item":"https://vaneapp.dev/authors"}]}}</script>
   <meta name="theme-color" content="#070708" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -16,9 +27,10 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Silkscreen:wght@400;700&display=swap" /></noscript>
   <link rel="stylesheet" href="/assets/vane.css?v=ab3a12c6f0" />
-  <link rel="stylesheet" href="/assets/app.css?v=e71bb5d4c3" />
+  <link rel="stylesheet" href="/assets/app.css?v=f8e85488f0" />
   <style>
     /* ── Authors: the page takes its colour from the authors. Every cover is a two-tone wash worked out from the @handle, so a card is
        recognisable at a glance and the grid is never one grey block. The page itself stays quiet; the one loud thing is Author of the week. */
@@ -162,6 +174,7 @@
 </head>
 
 <body class="min-h-screen overflow-x-hidden bg-[#070708] text-white">
+  <a href="#main" class="sr-only z-[100] rounded-full bg-white px-4 py-2 text-sm font-semibold text-black focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
   <div class="au-bloom" aria-hidden="true"></div>
   <div class="relative z-10 flex min-h-screen flex-col">
     <header class="flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
@@ -169,7 +182,7 @@
       <a href="/profile" class="btn btn-white btn-sm">Your profile</a>
     </header>
 
-    <main class="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 sm:px-8 lg:px-12">
+    <main id="main" class="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 sm:px-8 lg:px-12">
       <div class="au-hero">
         <h1 class="au-h1">Authors</h1>
         <p class="au-lede">People who share their work through Vane. Pick a topic, or search by name, then open a profile to follow.</p>
