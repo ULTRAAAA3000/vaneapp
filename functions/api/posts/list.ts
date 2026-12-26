@@ -11,7 +11,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env, PostPublic, PostStatus } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { fail, json, UUID_RE } from '../lib/http';
-import { mediaKindFromUrl } from '../lib/media';
+import { altOf, mediaKindFromUrl } from '../lib/media';
 import { postUrl } from '../lib/postlink';
 import { readTelegramChatId } from '../channels/credentials';
 
@@ -45,6 +45,7 @@ function toPublic(r: Row, url: string | null): PostPublic {
     platform: r.channel_type,
     content: r.content,
     mediaUrl: media,
+    mediaAlt: media ? altOf(r.media_keys) || null : null,
     mediaKind: media ? mediaKindFromUrl(media) : null,
     scheduledAt: r.scheduled_at,
     status: r.status,

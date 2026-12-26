@@ -1060,7 +1060,7 @@
     insert: function (t) { insertAtCaret(t); },
     state: function () {
       var m = picker.getMedia();
-      return { text: textEl.value, channelIds: Array.from(S.selected), media: m ? { url: m.url, kind: m.kind, name: m.name } : null };
+      return { text: textEl.value, channelIds: Array.from(S.selected), media: m ? { url: m.url, kind: m.kind, name: m.name, alt: (m.alt || '').trim() || undefined } : null };
     },
     load: function (d) {
       textEl.value = String(d.content || '').slice(0, MAX_LEN);
@@ -1440,7 +1440,10 @@
       channelIds: Array.from(S.selected),
       scheduledAt: now ? new Date(Date.now() + 5000).toISOString() : new Date(whenEl.value).toISOString()
     };
-    if (currentMedia()) body.mediaUrl = currentMedia();
+    if (currentMedia()) {
+      body.mediaUrl = currentMedia();
+      if ((picker.getMedia().alt || '').trim()) body.mediaAlt = picker.getMedia().alt.trim();
+    }
     if ($('utmOn').checked) body.utm = true;
     if ($('trackOn') && $('trackOn').checked) body.track_links = true;
 

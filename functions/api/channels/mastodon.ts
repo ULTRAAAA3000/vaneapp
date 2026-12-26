@@ -274,7 +274,7 @@ function failure(e: MastoErr): { ok: false; error: string; retryable: boolean; r
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 
 /** Uploads one image or video and waits until the server has processed it. Returns the media id. */
-async function uploadMedia(creds: MastodonCreds, mediaUrl: string, budget: WaitBudget): Promise<{ ok: true; id: string } | { ok: false; error: string; retryable: boolean; retryAfter?: number }> {
+async function uploadMedia(creds: MastodonCreds, mediaUrl: string, budget: WaitBudget, alt: string): Promise<{ ok: true; id: string } | { ok: false; error: string; retryable: boolean; retryAfter?: number }> {
   const kind = mediaKindFromUrl(mediaUrl);
   const img = kind === 'video'
     ? await downloadVideo(mediaUrl, { maxBytes: MASTODON_VIDEO_MAX_BYTES, label: 'Mastodon', maxLabel: '40 MB' })
@@ -283,6 +283,7 @@ async function uploadMedia(creds: MastodonCreds, mediaUrl: string, budget: WaitB
 
   const form = new FormData();
   form.append('file', new Blob([img.bytes], { type: img.contentType }), `${kind}.${EXT[img.contentType] ?? 'jpg'}`);
+  if (alt) form.append('description', alt);
   const up = await call<{ id?: unknown }>(creds.instance, '/api/v2/media', { method: 'POST', token: creds.accessToken, multipart: form }, kind === 'video' ? VIDEO_TIMEOUT_MS : UPLOAD_TIMEOUT_MS);
   if (!up.ok) return failure(up);
   const id = up.data?.id;
@@ -315,10 +316,10 @@ export async function sendMastodonReply(creds: MastodonCreds, content: string, i
   return { ok: true, url };
 }
 
-export async function sendMastodonPost(creds: MastodonCreds, content: string, mediaUrl: string | undefined, idempotencyKey: string, budget: WaitBudget = newWaitBudget()): Promise<MastodonSend> {
+export async function sendMastodonPost(creds: MastodonCreds, content: string, mediaUrl: string | undefined, idempotencyKey: string, budget: WaitBudget = newWaitBudget(), alt = ''): Promise<MastodonSend> {
   const body: Record<string, unknown> = { status: content, visibility: 'public' };
   if (mediaUrl) {
-    const up = await uploadMedia(creds, mediaUrl, budget);
+    const up = await uploadMedia(creds, mediaUrl, budget, alt);
     if (!up.ok) return up;
     body.media_ids = [up.id];
   }

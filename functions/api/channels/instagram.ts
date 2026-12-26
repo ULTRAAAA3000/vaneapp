@@ -84,7 +84,7 @@ function failure(e: CallErr): Extract<InstagramSend, { ok: false }> {
   return fail(`Instagram rejected the post: ${human}`, false);
 }
 
-export async function sendInstagramPost(creds: InstagramCreds, caption: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000), pollMs = CONTAINER_POLL_MS): Promise<InstagramSend> {
+export async function sendInstagramPost(creds: InstagramCreds, caption: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000), pollMs = CONTAINER_POLL_MS, alt = ''): Promise<InstagramSend> {
   if (creds.expiresAt && creds.expiresAt <= now) return fail('The Instagram sign-in has expired. Reconnect the account.', false);
   if (!mediaUrl) return fail('Instagram needs a picture or a video: it has no text-only posts.', false);
   if (!instagramMediaOk(mediaUrl)) return fail('Instagram takes JPEG pictures only. Attach a .jpg picture or a video.', false);
@@ -92,7 +92,7 @@ export async function sendInstagramPost(creds: InstagramCreds, caption: string, 
 
   const form: Record<string, string> = mediaKindFromUrl(mediaUrl) === 'video'
     ? { media_type: 'REELS', video_url: mediaUrl, share_to_feed: 'true', caption }
-    : { image_url: mediaUrl, caption };
+    : { image_url: mediaUrl, caption, ...(alt ? { alt_text: alt } : {}) };   // Instagram takes a description for pictures only
   const made = await callJson<{ id?: unknown }>(`${GRAPH}/${creds.userId}/media`, { method: 'POST', headers: auth, form, timeoutMs: 30_000 });
   if (!made.ok) return failure(made);
   const container = made.data?.id;

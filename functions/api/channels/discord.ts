@@ -65,7 +65,7 @@ export type DiscordSendResult =
   | { ok: false; error: string; retryable: boolean; retryAfter?: number };
 
 /** One message: the text, and a picture (shown under it) or a video (sent as a file, so it plays in the chat) when there is one. Discord counts 2000 characters of text. */
-export async function sendDiscordPost(creds: DiscordCreds, text: string, imageUrl?: string): Promise<DiscordSendResult> {
+export async function sendDiscordPost(creds: DiscordCreds, text: string, imageUrl?: string, alt = ''): Promise<DiscordSendResult> {
   const hook = normalizeWebhookUrl(creds.webhookUrl);
   if (!hook) return { ok: false, error: 'The saved Discord address is not valid. Reconnect the channel.', retryable: false };
   if (text.length > DISCORD_TEXT_LIMIT) return { ok: false, error: `Text is too long for Discord: ${text.length}/${DISCORD_TEXT_LIMIT} characters.`, retryable: false };
@@ -79,7 +79,7 @@ export async function sendDiscordPost(creds: DiscordCreds, text: string, imageUr
     const file = await downloadVideo(imageUrl, { maxBytes: 20 * 1024 * 1024, label: 'Discord', maxLabel: '20 MB' });
     if (!file.ok) return { ok: false, error: file.error, retryable: file.retryable };
     const form = new FormData();
-    form.append('payload_json', JSON.stringify(body));
+    form.append('payload_json', JSON.stringify(alt ? { ...body, attachments: [{ id: 0, description: alt }] } : body));
     form.append('files[0]', new Blob([file.bytes], { type: file.contentType }), file.contentType === 'video/quicktime' ? 'video.mov' : 'video.mp4');
     send = { method: 'POST', body: form, timeoutMs: 90_000 };
   }

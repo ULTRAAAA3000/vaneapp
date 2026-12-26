@@ -56,27 +56,27 @@ export async function loadSlackCreds(encrypted: string, encryptionKey: string | 
 
 export const slackEscape = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export function slackPayload(text: string, imageUrl?: string): Record<string, unknown> {
+export function slackPayload(text: string, imageUrl?: string, alt = ''): Record<string, unknown> {
   const safe = slackEscape(text);
   if (!imageUrl) return { text: safe, unfurl_links: true };
   return {
     text: safe || 'Image',
     blocks: [
       ...(safe.trim() ? [{ type: 'section', text: { type: 'mrkdwn', text: safe } }] : []),
-      { type: 'image', image_url: imageUrl, alt_text: 'Image' },
+      { type: 'image', image_url: imageUrl, alt_text: alt || 'Image' },
     ],
   };
 }
 
 export type SlackSendResult = { ok: true } | { ok: false; error: string; retryable: boolean; retryAfter?: number };
 
-export async function sendSlackPost(creds: SlackCreds, text: string, imageUrl?: string): Promise<SlackSendResult> {
+export async function sendSlackPost(creds: SlackCreds, text: string, imageUrl?: string, alt = ''): Promise<SlackSendResult> {
   const hook = normalizeSlackWebhook(creds.webhookUrl);
   if (!hook) return { ok: false, error: 'The saved Slack address is not valid. Reconnect the channel.', retryable: false };
   if (text.length > SLACK_TEXT_LIMIT) return { ok: false, error: `Text is too long for Slack: ${text.length}/${SLACK_TEXT_LIMIT} characters.`, retryable: false };
   if (!text.trim() && !imageUrl) return { ok: false, error: 'There is nothing to send.', retryable: false };
 
-  const r = await callJson(hook.url, { method: 'POST', json: slackPayload(text, imageUrl), timeoutMs: 15_000 });
+  const r = await callJson(hook.url, { method: 'POST', json: slackPayload(text, imageUrl, alt), timeoutMs: 15_000 });
   if (r.ok) return { ok: true };
   if (r.network) return { ok: false, error: 'Could not reach Slack.', retryable: true };
   if (r.status === 429) return { ok: false, error: 'Slack is rate limiting this webhook.', retryable: true, retryAfter: r.retryAfter ?? 5 };

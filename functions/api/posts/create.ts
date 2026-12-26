@@ -4,6 +4,7 @@
  * Body:
  *   {
  *     "content":     "Hello world",                       // required
+ *     "mediaAlt":    "A cup of coffee on a table",        // optional: what the picture or video shows, for people who cannot see it (up to 1000 characters)
  *     "mediaUrl":    "https://example.com/photo.jpg",     // optional, https only
  *     "channelIds":  ["<uuid>", "<uuid>"],                // 1..20, must be MY active channels
  *     "scheduledAt": "2026-10-20T09:00:00Z"               // ISO-8601 WITH timezone, or unix seconds
@@ -25,7 +26,7 @@ import type { ChannelRow, ChannelType, Env } from '../../../types';
 import { requireUser } from '../lib/auth';
 import { fail, failCode, isRecord, json, readJson, UUID_RE } from '../lib/http';
 import { ownMediaMissing } from '../lib/library';
-import { mediaKindFromUrl } from '../lib/media';
+import { ALT_MAX, mediaKeysOf, mediaKindFromUrl } from '../lib/media';
 import { postUnits } from '../lib/plans';
 import { getSettings } from '../lib/settings';
 import { graphemeLength, mastodonLength, threadsLength, utf8Length } from '../lib/text';
@@ -84,6 +85,8 @@ export function parseScheduledAt(v: unknown): number | null {
 export interface ValidatedPost {
   content: string;
   mediaUrl: string | null;
+  /** what the picture or video shows (alt text); empty = none */
+  mediaAlt?: string;
   /** the channels it will be delivered to: all of them are mine and active */
   channels: Pick<ChannelRow, 'id' | 'type'>[];
   /** unix seconds, in the future */
@@ -121,8 +124,15 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     if (await ownMediaMissing(env, mediaUrl)) return bad(fail(400, 'The attached file is no longer stored on Vane. Attach it again, or choose another file.'));
   }
 
+  let mediaAlt = '';
+  if (body.mediaAlt !== undefined && body.mediaAlt !== null) {
+    if (typeof body.mediaAlt !== 'string') return bad(fail(400, 'mediaAlt must be a string'));
+    mediaAlt = mediaUrl ? body.mediaAlt.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim() : '';
+    if (mediaAlt.length > ALT_MAX) return bad(fail(400, `The description of the picture or video is too long: ${mediaAlt.length}/${ALT_MAX} characters`));
+  }
+
   // ── content rules: no obscene language, no 18+ or graphic-violence pictures (see lib/moderation.ts)
-  const dirty = textProblem(env, content);
+  const dirty = textProblem(env, content) ?? (mediaAlt ? textProblem(env, mediaAlt) : null);
   if (dirty) return bad(failCode(422, 'profanity', dirty));
   if (mediaUrl) {
     const m = await mediaUrlProblem(env, mediaUrl);
@@ -212,7 +222,7 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     }
   }
 
-  return { ok: true, v: { content: contentRaw, mediaUrl, channels: owned, scheduledAt, now, utm, track } };
+  return { ok: true, v: { content: contentRaw, mediaUrl, mediaAlt, channels: owned, scheduledAt, now, utm, track } };
 }
 
 export type InsertResult =
@@ -231,7 +241,7 @@ export async function insertPostGroup(
   extra: (groupId: string, posts: { id: string; channelId: string; status: 'scheduled' }[]) => D1PreparedStatement[] = () => [],
 ): Promise<InsertResult> {
   const groupId = crypto.randomUUID();
-  const mediaKeys = JSON.stringify(v.mediaUrl ? [v.mediaUrl] : []);
+  const mediaKeys = mediaKeysOf(v.mediaUrl, v.mediaAlt);
   const insert = env.DB.prepare(
     `INSERT INTO posts (id, group_id, user_id, channel_id, content, media_keys, scheduled_at, status, created_at, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8)`,

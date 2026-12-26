@@ -63,12 +63,12 @@ const tools = async (u) => (await rpc(u, 'tools/list')).body.result.tools;
 const call = async (u, name, args = {}) => (await rpc(u, 'tools/call', { name, arguments: args })).body;
 const txt = (b) => (b.result?.content ?? []).map((c) => c.text).join('\n');
 
-const WRITE = new Set(['vane_create_post', 'vane_cancel_post', 'vane_create_series', 'vane_update_post', 'vane_save_draft', 'vane_delete_draft', 'vane_schedule_draft']);
+const WRITE = new Set(['vane_upload_media', 'vane_create_post', 'vane_cancel_post', 'vane_create_series', 'vane_update_post', 'vane_save_draft', 'vane_delete_draft', 'vane_schedule_draft']);
 const all = await tools('paid');
 
 console.log('\nTool design (review-criteria: "Design tools that pass review")');
 {
-  check('all sixteen tools are listed for a paid account, twelve for the Free Trial', all.length === 16 && (await tools('free')).length === 12);
+  check('all seventeen tools are listed for a paid account, thirteen for the Free Trial', all.length === 17 && (await tools('free')).length === 13);
   check('every tool has a title, at the top level and in its annotations', all.every((t) => typeof t.title === 'string' && t.title.length > 2 && t.annotations?.title === t.title), all.filter((t) => !t.title).map((t) => t.name).join());
   check('every read tool says readOnlyHint: true and no write tool does', all.every((t) => (WRITE.has(t.name) ? t.annotations.readOnlyHint === false : t.annotations.readOnlyHint === true)));
   check('every tool that writes (publishes or cancels) says destructiveHint: true, so Claude always asks first', all.filter((t) => WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === true) && all.filter((t) => !WRITE.has(t.name)).every((t) => t.annotations.destructiveHint === false));

@@ -54,7 +54,7 @@ export async function loadDevtoCreds(encrypted: string, encryptionKey: string | 
 }
 
 /** The first line is the title (Markdown "#" and surrounding quotes dropped, cut at a word); everything is the body, #tags become tags (at most 4: Dev.to's limit). */
-export function articleFromPost(text: string, imageUrl?: string): { title: string; body: string; tags: string[] } {
+export function articleFromPost(text: string, imageUrl?: string, alt = ''): { title: string; body: string; tags: string[] } {
   const lines = text.replace(/\r\n/g, '\n').trim().split('\n');
   const first = (lines.find((l) => l.trim()) ?? '').replace(/^#{1,6}\s+/, '').replace(/^["“«]|["”»]$/g, '').trim();
   let title = first;
@@ -68,7 +68,7 @@ export function articleFromPost(text: string, imageUrl?: string): { title: strin
     if (!tags.includes(t)) tags.push(t);
     if (tags.length === 4) break;
   }
-  const body = (imageUrl ? `![](${imageUrl})\n\n` : '') + text.trim();
+  const body = (imageUrl ? `![${alt.replace(/[\\[\]]/g, '').replace(/\s+/g, ' ')}](${imageUrl})\n\n` : '') + text.trim();
   return { title, body, tags };
 }
 
@@ -76,8 +76,8 @@ export type DevtoSendResult =
   | { ok: true; id: string; url: string }
   | { ok: false; error: string; retryable: boolean; retryAfter?: number };
 
-export async function sendDevtoPost(creds: DevtoCreds, text: string, imageUrl?: string): Promise<DevtoSendResult> {
-  const { title, body, tags } = articleFromPost(text, imageUrl);
+export async function sendDevtoPost(creds: DevtoCreds, text: string, imageUrl?: string, alt = ''): Promise<DevtoSendResult> {
+  const { title, body, tags } = articleFromPost(text, imageUrl, alt);
   if (!title) return { ok: false, error: 'A Dev.to post needs text: its first line becomes the title.', retryable: false };
   const r = await callJson<{ id?: number; url?: string; error?: string }>(`${DEVTO_API}/articles`, {
     method: 'POST',

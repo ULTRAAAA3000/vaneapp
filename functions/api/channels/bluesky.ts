@@ -243,7 +243,7 @@ async function uploadVideo(session: BlueskySession, mediaUrl: string, budget: Wa
   return { ok: true, embed: { $type: 'app.bsky.embed.video', video: job.blob, ...(size ? { aspectRatio: size } : {}) } };
 }
 
-export async function sendBlueskyPost(session: BlueskySession, content: string, mediaUrl?: string, budget: WaitBudget = newWaitBudget()): Promise<BlueskySend> {
+export async function sendBlueskyPost(session: BlueskySession, content: string, mediaUrl?: string, budget: WaitBudget = newWaitBudget(), alt = ''): Promise<BlueskySend> {
   if (utf8Length(content) > BLUESKY_TEXT_MAX_BYTES) return { ok: false, error: 'The text is too long for Bluesky.', retryable: false };
 
   const record: Record<string, unknown> = { $type: 'app.bsky.feed.post', text: content, createdAt: new Date().toISOString() };
@@ -253,13 +253,13 @@ export async function sendBlueskyPost(session: BlueskySession, content: string, 
   if (mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
     const v = await uploadVideo(session, mediaUrl, budget);
     if (!v.ok) return v;
-    record.embed = v.embed;
+    record.embed = alt ? { ...v.embed, alt } : v.embed;
   } else if (mediaUrl) {
     const img = await downloadImage(mediaUrl, { maxBytes: BLUESKY_IMAGE_MAX_BYTES, label: 'Bluesky', maxLabel: '1 MB' });
     if (!img.ok) return { ok: false, error: img.error, retryable: img.retryable };
     const up = await xrpc<{ blob: unknown }>('com.atproto.repo.uploadBlob', { jwt: session.jwt, bytes: img.bytes, contentType: img.contentType }, IMAGE_TIMEOUT_MS);
     if (!up.ok) return failure(up);
-    record.embed = { $type: 'app.bsky.embed.images', images: [{ alt: '', image: up.data.blob }] };
+    record.embed = { $type: 'app.bsky.embed.images', images: [{ alt, image: up.data.blob }] };
   }
 
   const r = await xrpc<{ uri: string }>('com.atproto.repo.createRecord', { jwt: session.jwt, json: { repo: session.did, collection: 'app.bsky.feed.post', record } });

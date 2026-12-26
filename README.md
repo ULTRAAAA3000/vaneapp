@@ -103,6 +103,10 @@ What is inside: **Overview** (users, conversion funnel with a time window after 
 
 **Videos in the editor are sent once.** A video attached to a post is not put in the Library and uses none of its storage: it waits in `temp_media` and the cron removes it about an hour after its last post has gone out (`functions/api/lib/tempmedia.ts`; a draft keeps it for up to 7 days, an unused one goes after a day). A video uploaded in the Library tab stays, as before.
 
+**Descriptions (alt text).** `mediaAlt` (editor, `POST /api/v1/posts`, `media_alt` in the connector; up to 1000 characters) is kept next to the file in `posts.media_keys` and goes to Bluesky, Mastodon, Threads, LinkedIn, Dev.to and Slack, to Discord for videos and to Instagram for pictures. Telegram has no such field.
+
+**Files through the Claude connector.** `vane_upload_media` gives a one-time link (30 minutes, one file, `functions/api/lib/uploadticket.ts`): the assistant sends the file to `/api/media/once`, or the person chooses it on `/send-video`.
+
 **Analytics and posts made elsewhere.** For Bluesky and Mastodon the cron also reads, once an hour, the public posts a person published in the network's own app, with their numbers (`functions/api/lib/outside.ts`, table `outside_posts`). They are marked "posted outside Vane" and only analytics uses them.
 
 **Upload safety.** Only JPEG, PNG, WebP, MP4 and MOV are accepted, decided from the file's bytes (never the name or the Content-Type). On top of that `functions/api/lib/mediacheck.ts` walks the whole file: PNG chunks and checksums, JPEG segments, WebP chunks and MP4 boxes must be well-formed and end exactly at the end of the file, so nothing can be hidden after the picture or clip; pictures containing script or markup signatures are refused. Files are served with a fixed type, `nosniff` and a sandbox CSP, under random names.

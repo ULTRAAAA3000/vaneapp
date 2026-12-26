@@ -80,11 +80,15 @@
         '</div>' +
         '<button type="button" class="icon-btn shrink-0" data-mp="action" aria-label="Remove attachment">' + ICON.close + '</button>' +
       '</div>' +
+      '<div class="mt-3 hidden" data-mp="altBox"><label class="block"><span class="flex items-baseline justify-between gap-3 text-xs text-white/50"><span>Description (alt text), optional</span><span class="tabular-nums text-white/35" data-mp="altCount"></span></span>' +
+        '<textarea class="field mt-1.5 w-full resize-none" rows="2" maxlength="1000" data-mp="alt" placeholder="What does it show? For people who cannot see it."></textarea></label></div>' +
       '<p class="mt-2 hidden text-xs text-red-300" role="alert" data-mp="error"></p>';
 
     var q = function (name) { return root.querySelector('[data-mp="' + name + '"]'); };
     var input = q('input'), drop = q('drop'), libBtn = q('library'), usageEl = q('usage'), card = q('card'), thumb = q('thumb'), badge = q('badge'), busy = q('busy');
     var nameEl = q('name'), metaEl = q('meta'), progress = q('progress'), bar = q('bar'), action = q('action'), errEl = q('error');
+    var altBox = q('altBox'), altEl = q('alt'), altCount = q('altCount');
+    function countAlt() { altCount.textContent = altEl.value ? altEl.value.length + ' / 1000' : ''; }
 
     function setError(msg) { errEl.textContent = msg || ''; errEl.classList.toggle('hidden', !msg); }
     function revoke() { if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (e) { /* noop */ } objectUrl = ''; } }
@@ -134,7 +138,10 @@
       renderLibButton();
       renderUsage();
       card.classList.toggle('hidden', !showCard); card.classList.toggle('flex', showCard);
+      altBox.classList.toggle('hidden', !(state === 'ready' && media));
       if (state === 'ready' && media) {
+        if (altEl.value !== (media.alt || '')) altEl.value = media.alt || '';
+        countAlt();
         busy.classList.add('hidden'); busy.classList.remove('flex'); progress.classList.add('hidden');
         nameEl.textContent = media.name;
         var kindLabel = media.kind === 'video' ? 'Video' : 'Image';
@@ -220,6 +227,7 @@
     }
 
     // ── wiring
+    altEl.addEventListener('input', function () { if (media) media.alt = altEl.value; countAlt(); });
     drop.addEventListener('click', function () { if (enabled) input.click(); });
     libBtn.addEventListener('click', function () {
       if (enabled && state !== 'uploading' && Vane.openLibraryPicker) Vane.openLibraryPicker({ onPick: attach });

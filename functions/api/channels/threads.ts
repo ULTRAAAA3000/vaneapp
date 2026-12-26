@@ -166,7 +166,7 @@ function failure(e: CallErr): Extract<ThreadsSend, { ok: false }> {
  * Publishes a text post, or a post with one picture or video. Meta fetches the media itself from `mediaUrl` (a public https address).
  * Creating the container is harmless to repeat; only the last call publishes, so a retry after an early failure never doubles a post.
  */
-export async function sendThreadsPost(creds: ThreadsCreds, content: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000), pollMs = CONTAINER_POLL_MS): Promise<ThreadsSend> {
+export async function sendThreadsPost(creds: ThreadsCreds, content: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000), pollMs = CONTAINER_POLL_MS, alt = ''): Promise<ThreadsSend> {
   if (creds.expiresAt && creds.expiresAt <= now) return fail('The Threads sign-in has expired. Reconnect the account.', false);
   const auth = { Authorization: `Bearer ${creds.accessToken}` };
 
@@ -175,6 +175,7 @@ export async function sendThreadsPost(creds: ThreadsCreds, content: string, medi
     const video = mediaKindFromUrl(mediaUrl) === 'video';
     form.media_type = video ? 'VIDEO' : 'IMAGE';
     form[video ? 'video_url' : 'image_url'] = mediaUrl;
+    if (alt) form.alt_text = alt;
   } else {
     form.media_type = 'TEXT';
   }

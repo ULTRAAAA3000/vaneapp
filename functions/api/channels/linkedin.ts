@@ -229,7 +229,7 @@ async function uploadImage(env: LinkedinEnv, creds: LinkedinCreds, mediaUrl: str
 /**
  * Publishes `content` (and one picture) to the member's profile. A sign-in that has expired fails at once (reconnect), it is not retried.
  */
-export async function sendLinkedinPost(env: LinkedinEnv, creds: LinkedinCreds, content: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000)): Promise<LinkedinSend> {
+export async function sendLinkedinPost(env: LinkedinEnv, creds: LinkedinCreds, content: string, mediaUrl: string | undefined, now = Math.floor(Date.now() / 1000), alt = ''): Promise<LinkedinSend> {
   if (creds.expiresAt && creds.expiresAt <= now) return fail('The LinkedIn sign-in has expired. Reconnect the account.', false);
 
   const body: Record<string, unknown> = {
@@ -243,7 +243,7 @@ export async function sendLinkedinPost(env: LinkedinEnv, creds: LinkedinCreds, c
   if (mediaUrl) {
     const up = await uploadImage(env, creds, mediaUrl);
     if (!up.ok) return up;
-    body.content = { media: { id: up.urn } };
+    body.content = { media: { id: up.urn, ...(alt ? { altText: alt } : {}) } };
   }
   const r = await callJson(`${API}/rest/posts`, { method: 'POST', headers: apiHeaders(creds.accessToken, linkedinVersion(env)), json: body, timeoutMs: 20_000 });
   if (!r.ok) return failure(r);

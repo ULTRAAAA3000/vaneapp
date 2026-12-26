@@ -15,6 +15,7 @@ Everything happens in the signed-in person's own Vane account. Nothing is sent, 
 - `vane_list_channels`: lists the connected social channels.
 - `vane_list_posts`: lists scheduled posts, or sent, failed and cancelled ones.
 - `vane_get_post`: shows one post with its status on every channel.
+- `vane_upload_media`: gives a one-time link (30 minutes) to upload a picture or video for a post. The file is sent to it directly or chosen by the user on a page; a video is removed from Vane after the post has been sent.
 - `vane_list_drafts`, `vane_list_snippets`, `vane_list_media`: list saved drafts, text snippets and library files.
 - `vane_analyze_performance`, `vane_best_times`, `vane_get_voice` (paid plans): facts from the person's own posts, the best times to post, and how they usually write.
 

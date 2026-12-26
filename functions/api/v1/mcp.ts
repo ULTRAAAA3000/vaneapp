@@ -10,6 +10,7 @@
  *   vane_update_post     the text, time or picture of a post that is still scheduled
  *   vane_get_post        one post: its status on every channel, errors, links
  *   vane_list_drafts / vane_save_draft / vane_delete_draft / vane_schedule_draft   the drafts of the dashboard
+ *   vane_upload_media    a one-time link to upload a picture or video (lib/uploadticket.ts), and the media_url once it is there
  *   vane_list_snippets / vane_list_media   the saved snippets and the picture library (read only)
  *
  * Posting, listing and cancelling add no logic of their own: the tool call is run through the very same handlers as the public REST API
@@ -33,7 +34,8 @@ import { listAssets } from '../lib/library';
 import { editScheduledGroup, type EditPatch } from '../lib/postedit';
 import { getPostGroupForUser } from '../posts/list';
 import { parseScheduledAt } from '../posts/create';
-import { mediaKindFromUrl } from '../lib/media';
+import { ALT_MAX, mediaKindFromUrl } from '../lib/media';
+import { makeTicket, readTicket, ticketFile } from '../lib/uploadticket';
 import { authOf, markMcpClient, markMcpInternal, recordMcpCall, rememberAuth } from '../lib/integrations';
 import { mcpLine, plural, recordAgentEvent, refusal, utc } from '../lib/agentlog';
 import { suggestSlots, voiceBlock } from '../lib/aiplus';
@@ -74,7 +76,7 @@ const TOOLS = [
     name: 'vane_create_post',
     title: 'Schedule a post',
     annotations: { title: 'Schedule a post', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-    description: 'Schedules a text post, with an optional image, to one or more of the user\'s connected channels, where it is published to the public. It goes out at scheduled_at, within about a minute when post_now is true, or in about two minutes when no time is given. Returns what was scheduled and to which channels.',
+    description: 'Schedules a text post, with an optional image or video, to one or more of the user\'s connected channels, where it is published to the public. It goes out at scheduled_at, within about a minute when post_now is true, or in about two minutes when no time is given. Returns what was scheduled and to which channels.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -87,7 +89,8 @@ const TOOLS = [
         },
         scheduled_at: { type: 'string', description: 'When to publish: ISO-8601 time WITH timezone, e.g. 2026-10-20T09:00:00Z. Optional.' },
         post_now: { type: 'boolean', description: 'true = send right away (it goes out within about a minute) instead of waiting for a time. Overrides scheduled_at.' },
-        media_url: { type: 'string', description: 'Optional https URL of one image to attach.' },
+        media_url: { type: 'string', description: 'Optional https URL of one image, or of a video uploaded with vane_upload_media or listed by vane_list_media.' },
+        media_alt: { type: 'string', maxLength: 1000, description: 'Description of the picture or video (alt text), for people who cannot see it. Optional, needs media_url.' },
       },
       required: ['text', 'channels'],
       additionalProperties: false,
@@ -124,7 +127,8 @@ const TOOLS = [
         group_id: { type: 'string', description: 'The group id of the post, from vane_list_posts (upcoming).' },
         text: { type: 'string', description: 'The new text, replacing the old one.' },
         scheduled_at: { type: 'string', description: 'The new time: ISO-8601 time WITH timezone, e.g. 2026-10-20T09:00:00Z.' },
-        media_url: { type: 'string', description: 'The new picture, an https URL (for example from vane_list_media). An empty string removes the picture.' },
+        media_url: { type: 'string', description: 'The new picture or video, an https URL (for example from vane_list_media or vane_upload_media). An empty string removes it.' },
+        media_alt: { type: 'string', maxLength: 1000, description: 'Description of the picture or video (alt text), for people who cannot see it. An empty string removes it.' },
       },
       required: ['group_id'],
       additionalProperties: false,
@@ -161,6 +165,7 @@ const TOOLS = [
         text: { type: 'string', description: 'The text of the draft.' },
         channels: { type: 'array', items: { type: 'string' }, description: 'Channels for the draft: ids, names or platform names from vane_list_channels. Optional.' },
         media_url: { type: 'string', description: 'An https URL of one image or video. An empty string removes the picture of an existing draft.' },
+        media_alt: { type: 'string', maxLength: 1000, description: 'Description of the picture or video (alt text), for people who cannot see it. An empty string removes it.' },
       },
       additionalProperties: false,
     },
@@ -202,6 +207,17 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { q: { type: 'string', description: 'Only snippets whose title or text contains this word. Optional.' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'vane_upload_media',
+    title: 'Upload a picture or video',
+    description: 'Gets a picture or video file into Vane so that it can be attached to a post. Called without arguments it returns a one-time upload link that works for 30 minutes: the file can be sent to it directly, or the user can open the page link and choose the file. Called with the ticket it tells whether the file has arrived and returns its media_url. Videos: MP4 or MOV up to 20 MB, removed from Vane after the post has been sent. Pictures: JPEG, PNG or WebP up to 5 MB, saved in the media library.',
+    annotations: { title: 'Upload a picture or video', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: { ticket: { type: 'string', description: 'The ticket of an earlier call, to ask for the media_url of the uploaded file. Leave it out to get a new upload link.' } },
       additionalProperties: false,
     },
   },
@@ -544,11 +560,15 @@ async function toolCreatePost(env: Env, request: Request, args: Record<string, u
       : new Date(Date.now() + DEFAULT_DELAY_SECONDS * 1000).toISOString();
   const body: Record<string, unknown> = { content, channelIds: ids, scheduledAt };
   if (typeof args.media_url === 'string' && args.media_url.trim()) body.mediaUrl = args.media_url.trim();
+  if (typeof args.media_alt === 'string' && args.media_alt.trim()) {
+    if (!body.mediaUrl) { note(request, plural(ids.length, 'channel'), false, 'refused: media_alt without media_url'); return text('media_alt describes a picture or video: give media_url too.', true); }
+    body.mediaAlt = args.media_alt.trim();
+  }
 
   // A model that retries the same call must not post twice: the key comes from what was asked
   // (only when it named the time itself, otherwise "now + 2 min" would make every retry different).
   const extra: HeadersInit = named || postNow
-    ? { 'idempotency-key': 'mcp-' + (await sha256Hex(JSON.stringify([content, [...ids].sort(), postNow ? 'now:' + Math.floor(Date.now() / 60000) : scheduledAt, body.mediaUrl ?? null]))).slice(0, 40) }
+    ? { 'idempotency-key': 'mcp-' + (await sha256Hex(JSON.stringify([content, [...ids].sort(), postNow ? 'now:' + Math.floor(Date.now() / 60000) : scheduledAt, body.mediaUrl ?? null, ...(body.mediaAlt ? [body.mediaAlt] : [])]))).slice(0, 40) }
     : {};
   const r = await callApi(env, request, createPost, 'POST', '/api/v1/posts', body, extra);
   if (r.status !== 201) { note(request, plural(ids.length, 'channel'), false, refusal(r.status, r.data)); return apiProblem(r.status, r.data); }
@@ -659,13 +679,17 @@ async function toolUpdatePost(env: Env, request: Request, args: Record<string, u
     if (typeof args.media_url !== 'string') return refuse('bad media_url', 'media_url must be an https URL, or an empty string to remove the picture.');
     patch.mediaUrl = args.media_url.trim() === '' ? null : args.media_url.trim();
   }
-  if (patch.content === undefined && patch.scheduledAt === undefined && patch.mediaUrl === undefined) {
-    return refuse('nothing to change', 'Nothing to change: give text, scheduled_at or media_url.');
+  if (args.media_alt !== undefined) {
+    if (typeof args.media_alt !== 'string') return refuse('bad media_alt', 'media_alt must be a string.');
+    patch.mediaAlt = args.media_alt.trim();
+  }
+  if (patch.content === undefined && patch.scheduledAt === undefined && patch.mediaUrl === undefined && patch.mediaAlt === undefined) {
+    return refuse('nothing to change', 'Nothing to change: give text, scheduled_at, media_url or media_alt.');
   }
 
   const key = await keyOrProblem(env, request);
   if ('content' in key) { note(request, '', false, 'refused: key not accepted'); return key; }
-  const what = [patch.content !== undefined ? 'text' : '', patch.scheduledAt !== undefined ? 'time' : '', patch.mediaUrl !== undefined ? 'picture' : ''].filter(Boolean).join(' + ');
+  const what = [patch.content !== undefined ? 'text' : '', patch.scheduledAt !== undefined ? 'time' : '', patch.mediaUrl !== undefined ? 'picture' : '', patch.mediaAlt !== undefined ? 'description' : ''].filter(Boolean).join(' + ');
   const r = await editScheduledGroup(env, who.userId, groupId, patch, key.key.mode === 'test');
   if (!r.ok) {
     note(request, what, false, `refused: ${r.code}`);
@@ -689,7 +713,7 @@ async function toolGetPost(env: Env, request: Request, args: Record<string, unkn
   note(request, '', true, `${plural(rows.length, 'channel')}`);
   const head = rows[0];
   const lines = rows.map((p) => `- ${p.channelName} (${p.platform}): ${p.status}${p.status === 'sent' && p.sentAt ? ' at ' + new Date(p.sentAt * 1000).toISOString() : ''}${p.error ? ' · error: ' + SHORT(p.error, 200) : ''}${p.url ? ' · ' + p.url : ''}`);
-  return text([`Scheduled for ${new Date(head.scheduledAt * 1000).toISOString()}.`, `Text:\n${SHORT(head.content, 3000)}`, head.mediaUrl ? `Picture: ${head.mediaUrl}` : 'No picture.', 'Channels:', ...lines].join('\n'));
+  return text([`Scheduled for ${new Date(head.scheduledAt * 1000).toISOString()}.`, `Text:\n${SHORT(head.content, 3000)}`, head.mediaUrl ? `${head.mediaKind === 'video' ? 'Video' : 'Picture'}: ${head.mediaUrl}${head.mediaAlt ? `\nIts description: ${head.mediaAlt}` : ''}` : 'No picture.', 'Channels:', ...lines].join('\n'));
 }
 
 async function channelLabels(env: Env, request: Request): Promise<Map<string, string> | ToolResult> {
@@ -750,6 +774,11 @@ async function toolSaveDraft(env: Env, request: Request, args: Record<string, un
       media = { url: u, kind: mediaKindFromUrl(u), name: name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) };
     }
   }
+  if (args.media_alt !== undefined) {
+    if (typeof args.media_alt !== 'string' || args.media_alt.trim().length > ALT_MAX) return refuse('bad media_alt', `media_alt must be a string of at most ${ALT_MAX} characters.`);
+    if (args.media_alt.trim() && !media) return refuse('media_alt without media', 'media_alt describes a picture or video: give media_url too.');
+    if (media) media = { url: media.url, kind: media.kind, name: media.name, ...(args.media_alt.trim() ? { alt: args.media_alt.trim() } : {}) };
+  }
   if (!content && !media) return refuse('empty', 'A draft needs some text or a picture.');
 
   const saved = await saveDraft(env, who.userId, existing ? existing.id : null, content, channelIds, media);
@@ -778,7 +807,7 @@ async function toolScheduleDraft(env: Env, request: Request, args: Record<string
   if (!wanted.length) { note(request, '', false, 'refused: no channels'); return text('This draft has no channels saved. Give channels: ids, names or platform names from vane_list_channels.', true); }
   const media = draft.media ? (draft.media.url.startsWith('/') ? new URL(request.url).origin + draft.media.url : draft.media.url) : undefined;
 
-  const r = await toolCreatePost(env, request, { text: draft.content, channels: wanted, scheduled_at: args.scheduled_at, post_now: args.post_now, media_url: media });
+  const r = await toolCreatePost(env, request, { text: draft.content, channels: wanted, scheduled_at: args.scheduled_at, post_now: args.post_now, media_url: media, media_alt: draft.media?.alt });
   const made = createdPost.get(request);
   if (r.isError || !made) return r;
   if (made === 'live') {
@@ -811,6 +840,45 @@ async function toolListMedia(env: Env, request: Request, args: Record<string, un
   if (!page.assets.length) return text(q || args.kind ? 'No file in the library matches.' : 'The media library is empty. The user can upload pictures and videos in the Vane dashboard.');
   const mb = (n: number): string => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   return text([...page.assets.slice(0, 20).map((a) => `- ${a.name} · ${a.kind}${a.width && a.height ? ` ${a.width}x${a.height}` : ''} · ${mb(a.size)} · url=${a.url}`), ...(page.assets.length > 20 || page.nextCursor ? ['… more files exist (narrow it with kind or q).'] : [])].join('\n'));
+}
+
+/** A tool call cannot carry a file, so this hands out a one-time link to send it to (lib/uploadticket.ts), and later says where the file is. */
+async function toolUploadMedia(env: Env, request: Request, args: Record<string, unknown>): Promise<ToolResult> {
+  const who = authOf(request);
+  if (!who) return text(NOT_SIGNED_IN, true);
+  const refuse = (why: string, msg: string): ToolResult => { note(request, '', false, `refused: ${why}`); return text(msg, true); };
+  const origin = new URL(request.url).origin;
+  if (args.ticket !== undefined && args.ticket !== '') {
+    const t = await readTicket(env, args.ticket);
+    if (!t || t.userId !== who.userId) return refuse('unknown ticket', 'That is not a ticket of this account. Call vane_upload_media without arguments for a new upload link.');
+    const file = await ticketFile(env, t);
+    if (!file) {
+      const over = t.exp <= Math.floor(Date.now() / 1000);
+      note(request, 'check', true, over ? 'link expired' : 'nothing uploaded yet');
+      return text(over ? 'Nothing was uploaded and the link has expired (or the video was already sent and removed). Call vane_upload_media without arguments for a new link.' : 'Nothing has been uploaded with this link yet.');
+    }
+    note(request, 'check', true, 'file is there');
+    return text(`Uploaded. media_url=${origin}/api/media/${file}`);
+  }
+  const key = await keyOrProblem(env, request);
+  if ('content' in key) { note(request, '', false, 'refused: key not accepted'); return key; }
+  if (key.key.mode === 'test') return refuse('test key', 'TEST MODE: a test key cannot upload files. Connect Vane with a live key to upload.');
+  const ticket = env.MEDIA ? await makeTicket(env, who.userId, Math.floor(Date.now() / 1000)) : null;
+  if (!ticket) return refuse('uploads off', 'Uploads are not available on this server right now.');
+  note(request, 'new link', true, 'one-time upload link made');
+  return text([
+    'One-time upload link, valid for 30 minutes.',
+    `ticket=${ticket}`,
+    `upload_url=${origin}/api/media/once?t=${ticket}`,
+    `page_url=${origin}/send-video#t=${ticket}`,
+    '',
+    'upload_url takes a POST with multipart/form-data: the file in the field "file". A video also needs 8 JPEG frames spread evenly over its whole length, each in a field named "frame" (at most 300 KB each), because every video is checked for 18+ and violent content. For a video of D seconds:',
+    '  ffmpeg -i video.mp4 -vf "fps=8/D,scale=480:-2" -frames:v 8 frame%d.jpg',
+    '  curl -F file=@video.mp4 -F frame=@frame1.jpg … -F frame=@frame8.jpg "<upload_url>"',
+    'The JSON answer has the media_url in "url".',
+    '',
+    'page_url is for the user: a page where they choose the file themselves, on any device. It is the way when the file is not at hand or upload_url cannot be reached from here. Afterwards vane_upload_media with this ticket returns the media_url.',
+  ].join('\n'));
 }
 
 const clampInt = (v: unknown, lo: number, hi: number, dflt: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt);
@@ -962,7 +1030,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: 'vane', title: 'Vane: social media scheduler and auto-posting', version: '1.1.0' },
-        instructions: 'Vane schedules and publishes social posts for the signed-in user. vane_list_channels returns the connected channels, vane_create_post schedules a post to them (post_now: true sends it within about a minute) vane_list_posts returns what is scheduled or was sent and vane_cancel_post cancels a scheduled post on some or all of its channels (a preview until confirm: true), vane_update_post changes the text, time or picture of a scheduled post, and vane_get_post shows one post with its status on every channel. Drafts: vane_list_drafts, vane_save_draft, vane_delete_draft and vane_schedule_draft. vane_list_snippets returns saved text snippets and vane_list_media the picture library (its urls can be used as media_url). Nothing is posted, changed or cancelled unless a tool call asks for it.' + (paid ? ' This account is on a paid plan, so vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (up to 14 posts in one call, with a dry_run preview) are available too.' : ''),
+        instructions: 'Vane schedules and publishes social posts for the signed-in user. vane_list_channels returns the connected channels, vane_create_post schedules a post to them (post_now: true sends it within about a minute) vane_list_posts returns what is scheduled or was sent and vane_cancel_post cancels a scheduled post on some or all of its channels (a preview until confirm: true), vane_update_post changes the text, time or picture of a scheduled post, and vane_get_post shows one post with its status on every channel. Drafts: vane_list_drafts, vane_save_draft, vane_delete_draft and vane_schedule_draft. vane_list_snippets returns saved text snippets and vane_list_media the picture library (its urls can be used as media_url). vane_upload_media gets a new picture or video file into Vane, and media_alt describes it for people who cannot see it. Nothing is posted, changed or cancelled unless a tool call asks for it.' + (paid ? ' This account is on a paid plan, so vane_analyze_performance (what works), vane_best_times (when to post), vane_get_voice (how the user sounds) and vane_create_series (up to 14 posts in one call, with a dry_run preview) are available too.' : ''),
       });
     }
     case 'ping': return rpcResult(id, {});
@@ -997,6 +1065,7 @@ async function handle(env: Env, request: Request, msg: Rpc): Promise<unknown | n
       if (p.name === 'vane_delete_draft') return finish('vane_delete_draft', await toolDeleteDraft(env, request, args));
       if (p.name === 'vane_schedule_draft') return finish('vane_schedule_draft', await toolScheduleDraft(env, request, args));
       if (p.name === 'vane_list_snippets') return finish('vane_list_snippets', await toolListSnippets(env, request, args));
+      if (p.name === 'vane_upload_media') return finish('vane_upload_media', await toolUploadMedia(env, request, args));
       if (p.name === 'vane_list_media') return finish('vane_list_media', await toolListMedia(env, request, args));
       if (typeof p.name === 'string' && AGENT_TOOL_NAMES.has(p.name) && !agentOn(request)) return finish('unknown', text('Unknown tool.', true));
       if (p.name === 'vane_notify_me') {

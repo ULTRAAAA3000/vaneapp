@@ -2,7 +2,7 @@ import type { Env } from '../../../types';
 
 export const DRAFTS_MAX = 5;
 
-export interface DraftMedia { url: string; kind: 'image' | 'video'; name: string }
+export interface DraftMedia { url: string; kind: 'image' | 'video'; name: string; alt?: string }
 export interface Draft { id: string; content: string; channelIds: string[]; media: DraftMedia | null; updatedAt: number }
 
 export async function listDrafts(env: Env, userId: string): Promise<Draft[]> {

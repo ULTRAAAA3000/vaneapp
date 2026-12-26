@@ -13,10 +13,10 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'vane-unit-')), root = process.cwd();
 writeFileSync(join(dir, 'e.ts'), Object.entries({
   temp: 'functions/api/lib/tempmedia', outside: 'functions/api/lib/outside', query: 'functions/api/lib/analyticsquery', frames: 'functions/api/lib/videoframes', bsky: 'functions/api/channels/bluesky',
-  masto: 'functions/api/channels/mastodon', discord: 'functions/api/channels/discord', create: 'functions/api/posts/create', upload: 'functions/api/media/upload', session: 'functions/api/lib/session', crypto: 'functions/api/lib/crypto', post: 'functions/api/analytics/post',
+  masto: 'functions/api/channels/mastodon', discord: 'functions/api/channels/discord', create: 'functions/api/posts/create', upload: 'functions/api/media/upload', session: 'functions/api/lib/session', crypto: 'functions/api/lib/crypto', post: 'functions/api/analytics/post', media: 'functions/api/lib/media', once: 'functions/api/media/once', ticket: 'functions/api/lib/uploadticket', edit: 'functions/api/lib/postedit', slack: 'functions/api/channels/slack', devto: 'functions/api/channels/devto',
 }).map(([k, v]) => `export * as ${k} from '${root}/${v}.ts';`).join('\n'));
 await build({ entryPoints: [join(dir, 'e.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'a.mjs'), logLevel: 'silent' });
-const { temp, outside, query, frames, bsky, masto, discord, create, upload, session, crypto: vc, post } = await import(pathToFileURL(join(dir, 'a.mjs')).href);
+const { temp, outside, query, frames, bsky, masto, discord, create, upload, session, crypto: vc, post, media, once, ticket, edit, slack, devto } = await import(pathToFileURL(join(dir, 'a.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 let passed = 0; const failed = [];
@@ -185,6 +185,54 @@ console.log('\nAnalytics: posts made outside Vane');
   check('Growth opens for it', g.ok && g.stages.length === 2 && g.stages[1].likes === 30, JSON.stringify(g));
   const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT COUNT(*) ${await query.fromLatest(env)} WHERE p.user_id = 'u1' AND p.status = 'sent' AND p.sent_at >= 5 AND p.channel_id IN ('a')`).all().map((x) => x.detail).join(' | ');
   check('no table of posts is read from end to end', !/SCAN (posts|outside_posts)/.test(plan), plan);
+}
+
+console.log('\nDescriptions (alt text)');
+{
+  const { db, env, files } = await make(); files.set(KEYV, 1);
+  const v = await create.validateCreatePost(env, 'u1', { content: 'hi', mediaUrl: URLV, mediaAlt: '  A cup, "hot"\u0000 ', channelIds: [BS], scheduledAt: new Date(Date.now() + 3600e3).toISOString() });
+  const g = await create.insertPostGroup(env, 'u1', v.v), row = () => db.prepare('SELECT media_keys FROM posts').get().media_keys;
+  check('it is kept next to the file', media.altOf(row()) === 'A cup, "hot"' && JSON.parse(row())[0] === URLV, row());
+  check('a post without one looks as before', media.mediaKeysOf(URLV, '') === JSON.stringify([URLV]) && media.altOf(JSON.stringify([URLV])) === '' && media.altOf('[]') === '');
+  check('more than 1000 characters is refused', !(await create.validateCreatePost(env, 'u1', { content: 'hi', mediaUrl: URLV, mediaAlt: 'x'.repeat(1001), channelIds: [BS], scheduledAt: NOW + 3600 })).ok);
+  await edit.editScheduledGroup(env, 'u1', g.groupId, { content: 'new text' }, false);
+  check('changing the text keeps it', media.altOf(row()) === 'A cup, "hot"');
+  await edit.editScheduledGroup(env, 'u1', g.groupId, { mediaAlt: 'Tea' }, false);
+  check('it can be changed on its own', media.altOf(row()) === 'Tea' && JSON.parse(row())[0] === URLV);
+  await edit.editScheduledGroup(env, 'u1', g.groupId, { mediaUrl: null }, false);
+  check('and goes with the file', row() === '[]');
+
+  let rec, form;
+  net([['/api/media/', file], ['getServiceAuth', () => J({ token: 'S' })], ['uploadVideo', () => J({ jobId: 'j', blob: { ref: 'B' } })], ['createRecord', (_u, i) => { rec = JSON.parse(i.body).record; return J({ uri: 'at://z' }); }]]);
+  await bsky.sendBlueskyPost(S, 'hi', URLV, undefined, 'A cup');
+  check('Bluesky video has it', rec.embed.$type === 'app.bsky.embed.video' && rec.embed.alt === 'A cup');
+  net([['/api/media/', () => new Response(new Uint8Array(9), { headers: { 'content-type': 'image/png' } })], ['uploadBlob', () => J({ blob: 1 })], ['createRecord', (_u, i) => { rec = JSON.parse(i.body).record; return J({ uri: 'at://z' }); }]]);
+  await bsky.sendBlueskyPost(S, 'hi', URLV.replace('mp4', 'png'), undefined, 'A cup');
+  check('Bluesky picture too', rec.embed.images[0].alt === 'A cup');
+  net([['/api/media/', file], ['/api/v2/media', (_u, i) => { form = i.body; return J({ id: '5' }); }], ['/api/v1/statuses', () => J({ url: 'https://m/1' })]]);
+  await masto.sendMastodonPost({ instance: 'mastodon.social', accountId: '77', acct: 'me', accessToken: 't' }, 'hi', URLV, 'k', undefined, 'A cup');
+  check('Mastodon has it', form.get('description') === 'A cup');
+  check('Slack and Dev.to have it', JSON.stringify(slack.slackPayload('t', 'https://x.com/a.png', 'A cup')).includes('"alt_text":"A cup"') && devto.articleFromPost('T\nb', 'https://x.com/a.png', 'A [cup]').body.startsWith('![A cup](https://x.com/a.png)'));
+}
+
+console.log('\nThe one-time link of the connector');
+{
+  const { db, env, files } = await make(); env.AI = { run: async () => ({ response: 'NO' }) };
+  const tk = await ticket.makeTicket(env, 'u1', NOW), t = await ticket.readTicket(env, tk);
+  const put = async (token, withFrames = true) => {
+    const fd = new FormData(); fd.append('file', new Blob([VIDEO]), 'c.mp4');
+    if (withFrames) for (let i = 0; i < 8; i++) fd.append('frame', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])]), 'f.jpg');
+    const r = await once.onRequestPost({ request: new Request('https://vaneapp.dev/api/media/once?t=' + token, { method: 'POST', body: fd }), env, params: {} }); return { status: r.status, d: await r.json() };
+  };
+  check('nothing is there before the upload', t.userId === 'u1' && (await ticket.ticketFile(env, t)) === null);
+  check('a changed link is refused', (await put(tk.slice(0, -3) + 'AAA')).status === 403 && (await put('x.y')).status === 403);
+  check('an expired one too', (await put(await ticket.makeTicket(env, 'u1', NOW - 1801))).status === 403);
+  check('a video without frames is refused and the link still works', (await put(tk, false)).d.code === 'frames_required');
+  const a = await put(tk);
+  check('the video arrives with no sign-in, outside the Library', a.status === 201 && a.d.temporary && a.d.key === t.fileId + '.mp4' && files.has(a.d.key) && n(db, 'media_assets') === 0, JSON.stringify(a));
+  check('the ticket now gives the file', (await ticket.ticketFile(env, t)) === a.d.key);
+  check('the link works once', (await put(tk)).status === 409);
+  check('another key cannot read it', (await ticket.readTicket({ ENCRYPTION_KEY: 'z'.repeat(40) }, tk)) === null);
 }
 
 console.log(`\n${passed} passed, ${failed.length} failed`);

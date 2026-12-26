@@ -38,6 +38,7 @@ import { THREADS_RENEW_BEFORE_SECONDS, loadThreadsCreds, refreshThreadsToken, se
 import { INSTAGRAM_RENEW_BEFORE_SECONDS, instagramPostBlob, loadInstagramCreds, refreshInstagramToken, sendInstagramPost } from '../../functions/api/channels/instagram';
 import { encryptToken } from '../../functions/api/lib/crypto';
 import { isValidMediaUrl, sendTelegramPost } from '../../functions/api/channels/telegram';
+import { altOf } from '../../functions/api/lib/media';
 import { newWaitBudget } from '../../functions/api/lib/remoteimage';
 import { enqueueWebhookEvent } from '../../functions/api/lib/webhooks';
 import { pausedNetworks } from '../../functions/api/lib/networks';
@@ -325,7 +326,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
       return finish(post, 'failed', 'The attached image reference is invalid.');
     }
 
-    const res = await sendBlueskyPost(opened.session, post.content, mediaUrl, videoWait);
+    const res = await sendBlueskyPost(opened.session, post.content, mediaUrl, videoWait, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { externalId: res.uri, network: 'Bluesky' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -351,7 +352,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     }
 
     // The post id is the Idempotency-Key: if a try times out after Mastodon already posted, the next try gets the same status back instead of a duplicate.
-    const res = await sendMastodonPost(creds, post.content, mediaUrl, post.id, videoWait);
+    const res = await sendMastodonPost(creds, post.content, mediaUrl, post.id, videoWait, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url, network: 'Mastodon' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -365,7 +366,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     }
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
-    const res = await sendDiscordPost(creds, post.content, media.url);
+    const res = await sendDiscordPost(creds, post.content, media.url, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url, network: 'Discord' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -394,7 +395,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     }
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
-    const res = await sendDevtoPost(creds, post.content, media.url);
+    const res = await sendDevtoPost(creds, post.content, media.url, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url, network: 'Dev.to' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -408,7 +409,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     }
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
-    const res = await sendSlackPost(creds, post.content, media.url);
+    const res = await sendSlackPost(creds, post.content, media.url, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { network: 'Slack' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -465,7 +466,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
 
-    const res = await sendLinkedinPost(env, creds, post.content, media.url, nowSec);
+    const res = await sendLinkedinPost(env, creds, post.content, media.url, nowSec, altOf(post.media_keys));
     // LinkedIn answers with the post's urn; the dashboard turns it into a link (functions/api/lib/postlink.ts)
     if (res.ok) return finish(post, 'sent', null, { externalId: res.id, network: 'LinkedIn' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
@@ -488,7 +489,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
 
-    const res = await sendThreadsPost(creds, post.content, media.url, nowSec);
+    const res = await sendThreadsPost(creds, post.content, media.url, nowSec, undefined, altOf(post.media_keys));
     // the permalink, or (when Threads would not give one) the post id
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url || res.id, network: 'Threads' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
@@ -511,7 +512,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     const media = mediaOf(post);
     if ('error' in media) return finish(post, 'failed', media.error);
 
-    const res = await sendInstagramPost(creds, post.content, media.url, nowSec);
+    const res = await sendInstagramPost(creds, post.content, media.url, nowSec, undefined, altOf(post.media_keys));
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url || res.id, network: 'Instagram' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);

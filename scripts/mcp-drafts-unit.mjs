@@ -211,6 +211,33 @@ console.log('\nOne post');
   check('a malformed group id is refused', (await call('live', 'vane_get_post', { group_id: 'x' })).isError === true);
 }
 
+console.log('\nA video and its description');
+{
+  const stored = new Set();
+  env.MEDIA = { async head(k) { return stored.has(k) ? { size: 1 } : null; }, async put() {}, async delete() {} };
+  check('a test key gets no upload link', (await call('free', 'vane_upload_media')).isError === true);
+  const link = txt(await call('live', 'vane_upload_media'));
+  const ticket = /^ticket=(\S+)$/m.exec(link)?.[1] ?? '';
+  check('a live key gets a one-time link, for a program and for a person', link.includes(`upload_url=https://vaneapp.dev/api/media/once?t=${ticket}`) && link.includes(`page_url=https://vaneapp.dev/send-video#t=${ticket}`) && ticket.length > 60, link);
+  check('nothing uploaded yet is said so', /Nothing has been uploaded/.test(txt(await call('live', 'vane_upload_media', { ticket }))));
+  check('the ticket is no use to another account', (await call('other', 'vane_upload_media', { ticket })).isError === true);
+  const file = JSON.parse(Buffer.from(ticket.split('.')[0], 'base64url').toString())[0] + '.mp4';
+  stored.add(file);
+  const url = /media_url=(\S+)/.exec(txt(await call('live', 'vane_upload_media', { ticket })))?.[1];
+  check('once it is there the tool gives its media_url', url === `https://vaneapp.dev/api/media/${file}`);
+  check('a description needs something to describe', (await call('live', 'vane_create_post', { text: 'hi', channels: ['bluesky'], media_alt: 'x' })).isError === true);
+  const made = await call('live', 'vane_create_post', { text: 'Our video', channels: ['bluesky'], scheduled_at: iso(9000), media_url: url, media_alt: 'A barista pours milk' });
+  const g = groupOf(made), keysOf = () => rowsOf(g)[0].media_keys;
+  check('the video is scheduled to Bluesky with its description', !made.isError && JSON.parse(keysOf())[0] === url && JSON.parse(keysOf())[1].alt === 'A barista pours milk', txt(made));
+  check('vane_get_post shows both', /Video: https/.test(txt(await call('live', 'vane_get_post', { group_id: g }))) && /A barista pours milk/.test(txt(await call('live', 'vane_get_post', { group_id: g }))));
+  const ch2 = await call('live', 'vane_update_post', { group_id: g, media_alt: 'A heart in the foam' });
+  check('vane_update_post changes only the description', !ch2.isError && JSON.parse(keysOf())[1].alt === 'A heart in the foam' && JSON.parse(keysOf())[0] === url && rowsOf(g)[0].content === 'Our video', txt(ch2));
+  const d = await call('live', 'vane_save_draft', { text: 'From a draft', channels: ['bluesky'], media_url: url, media_alt: 'Kept' });
+  const sent = await call('live', 'vane_schedule_draft', { id: idOf(d), scheduled_at: iso(9900) });
+  check('a draft keeps the description until it is scheduled', !sent.isError && JSON.parse(rowsOf(groupOf(sent))[0].media_keys)[1].alt === 'Kept', txt(d) + txt(sent));
+  delete env.MEDIA;
+}
+
 console.log('\nSnippets and the media library');
 {
   check('no snippets: a plain answer', /No snippets are saved/.test(txt(await call('free', 'vane_list_snippets'))));

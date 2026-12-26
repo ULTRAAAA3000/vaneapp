@@ -1,3 +1,18 @@
+/** The most characters a description (alt text) may have: what every network that takes one accepts. */
+export const ALT_MAX = 1000;
+
+/** What goes into posts.media_keys: the address of the file and, when there is one, its description as a second entry: ["https://…", {"alt":"…"}]. */
+export const mediaKeysOf = (url: string | null, alt?: string | null): string => JSON.stringify(url ? (alt ? [url, { alt }] : [url]) : []);
+
+export function altOf(mediaKeys: string): string {
+  try {
+    const e = (JSON.parse(mediaKeys) as unknown[])[1] as { alt?: unknown } | undefined;
+    return typeof e?.alt === 'string' ? e.alt.slice(0, ALT_MAX) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Shared knowledge about the kinds of media a post can carry. */
 export type MediaKind = 'image' | 'video';
 

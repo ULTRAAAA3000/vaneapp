@@ -42,9 +42,14 @@ const UPLOADS_PER_HOUR = 40;
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
+  return storeUpload(request, env, auth.userId);
+};
+
+/** The upload itself, for a signed-in person or (media/once.ts) the owner of a one-time link: `once` = keep a video only until it is sent, `fileId` = the name the file must get. */
+export async function storeUpload(request: Request, env: Env, userId: string, o: { once?: boolean; fileId?: string } = {}): Promise<Response> {
   if (!env.MEDIA) return fail(503, 'Media uploads are not enabled on this server yet.');
 
-  const key = `upload:${auth.userId}`;
+  const key = `upload:${userId}`;
   const wait = await retryAfter(env, key, UPLOADS_PER_HOUR);
   if (wait) return fail(429, 'Too many uploads. Try again later.', { 'Retry-After': String(wait) });
 
@@ -59,7 +64,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // ── get the file bytes
   let bytes: Uint8Array;
   let fileName: unknown = null;
-  let once = false;
+  let once = o.once === true;
   const frames: Picture[] = [];   // pictures taken from a video by the browser: a video is judged by them
   if (multipart) {
     let part: unknown;
@@ -75,7 +80,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     bytes = new Uint8Array(await (part as File).arrayBuffer());
     fileName = (part as File).name;
-    once = form.get('once') === '1';
+    once = once || form.get('once') === '1';
     for (const f of form.getAll('frame').slice(0, MAX_FRAMES)) {
       if (typeof f === 'string' || typeof (f as File).arrayBuffer !== 'function' || (f as File).size > MAX_FRAME_BYTES) continue;
       const fb = new Uint8Array(await (f as File).arrayBuffer());
@@ -112,10 +117,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const kind = image ?? video!;
-  const room = once && video ? await tempRoom(env, auth.userId, bytes.length) : 'missing';
+  const room = once && video ? await tempRoom(env, userId, bytes.length) : 'missing';
   if (room === 'full') return failCode(409, 'videos_waiting', 'You already have 300 MB of videos waiting to be sent. Try again after some of those posts have gone out.');
   const temporary = room === 'ok';
-  const overQuota = temporary ? null : await checkStorageQuota(env, auth.userId, bytes.length);   // cheaper than the content check, so it goes first
+  const overQuota = temporary ? null : await checkStorageQuota(env, userId, bytes.length);   // cheaper than the content check, so it goes first
   if (overQuota) return overQuota;
 
   if (!modOff(env)) {
@@ -133,15 +138,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   await bump(env, key, 3600);
-  const objectKey = `${crypto.randomUUID()}.${kind.ext}`; // unguessable: the link itself is the capability
-  if (temporary) await recordTemp(env, auth.userId, objectKey, bytes.length);
+  const objectKey = `${o.fileId ?? crypto.randomUUID()}.${kind.ext}`; // unguessable: the link itself is the capability
+  if (temporary) await recordTemp(env, userId, objectKey, bytes.length);
   await env.MEDIA.put(objectKey, bytes, {
     httpMetadata: { contentType: kind.mime },
-    customMetadata: { userId: auth.userId },
+    customMetadata: { userId: userId },
   });
   const name = cleanFileName(fileName, `${image ? 'image' : 'video'}.${kind.ext}`);
-  if (!temporary) await recordUpload(env, { userId: auth.userId, key: objectKey, kind: image ? 'image' : 'video', contentType: kind.mime, size: bytes.length, width: size?.width, height: size?.height, name });
-  const crowded = temporary ? null : await settleStorageQuota(env, auth.userId, objectKey);   // two uploads at the same moment can both have seen the room
+  if (!temporary) await recordUpload(env, { userId: userId, key: objectKey, kind: image ? 'image' : 'video', contentType: kind.mime, size: bytes.length, width: size?.width, height: size?.height, name });
+  const crowded = temporary ? null : await settleStorageQuota(env, userId, objectKey);   // two uploads at the same moment can both have seen the room
   if (crowded) return crowded;
 
   return json(
@@ -158,6 +163,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     },
     201,
   );
-};
+}
 
 export const onRequest: PagesFunction<Env> = async () => methodNotAllowed('POST');

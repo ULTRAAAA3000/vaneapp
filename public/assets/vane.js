@@ -151,12 +151,12 @@
     });
   };
 
-  /** opts.once: a video is only kept until its posts have been sent, and does not go to the Library */
+  /** opts.url: another address to send to (a one-time link); opts.once: a video is only kept until its posts have been sent, and does not go to the Library */
   Vane.uploadFile = function (file, onProgress, opts) {
     var xhr = new XMLHttpRequest();
     var aborted = false;
     var promise = new Promise(function (resolve) {
-      xhr.open('POST', '/api/media/upload');
+      xhr.open('POST', (opts && opts.url) || '/api/media/upload');
       xhr.responseType = 'text';
       xhr.upload.onprogress = function (e) {
         if (onProgress && e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);

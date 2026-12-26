@@ -3,7 +3,7 @@
  *  Private app pages keep the plain link (their strict CSP forbids the inline onload). Idempotent. Also run by scripts/build-site-pages.mjs's output. */
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-const PRIVATE = new Set(['admin', 'admin-hash', 'app', 'analytics', 'approve', 'checkout', 'client-report', 'copy', 'creator', 'feed', 'inbox', 'login', 'messages', 'offline', 'profile', 'report', 'reset', 'studio', 'topup', 'unsubscribe', 'welcome', 'workspace', 'connect', 'data-deletion']);
+const PRIVATE = new Set(['admin', 'admin-hash', 'app', 'analytics', 'approve', 'checkout', 'client-report', 'copy', 'creator', 'feed', 'inbox', 'login', 'messages', 'offline', 'profile', 'report', 'reset', 'send-video', 'studio', 'topup', 'unsubscribe', 'welcome', 'workspace', 'connect', 'data-deletion']);
 const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (['assets', 'icons', 'downloads'].includes(n) ? [] : walk(p)) : p.endsWith('.html') ? [p] : []; });
 const RE = /<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)" rel="stylesheet" \/>/;
 let n = 0;

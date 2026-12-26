@@ -11,6 +11,7 @@
 import type { Env } from '../../../types';
 import { validateCreatePost } from '../posts/create';
 import { UUID_RE } from './http';
+import { altOf, mediaKeysOf } from './media';
 import { indexPosts } from './hashtags';
 import { isMissingTable } from './socials';
 
@@ -19,6 +20,8 @@ export interface EditPatch {
   content?: string;
   /** new picture (an https URL); null = remove it; undefined = keep */
   mediaUrl?: string | null;
+  /** new description of the picture or video; '' = remove it; undefined = keep (a new picture starts without one) */
+  mediaAlt?: string;
   /** new time, unix seconds; undefined = keep */
   scheduledAt?: number;
 }
@@ -57,9 +60,11 @@ export async function editScheduledGroup(env: Env, userId: string, groupId: stri
   }
   const content = patch.content ?? base.content;
   const mediaUrl = patch.mediaUrl === undefined ? firstMedia(base.media_keys) : patch.mediaUrl;
+  const mediaAlt = patch.mediaAlt ?? (patch.mediaUrl === undefined ? altOf(base.media_keys) : '');
+  if (patch.mediaAlt && !mediaUrl) return refuse(400, 'no_media', 'This post has no picture or video to describe.');
 
   // The same rules as a new post, for the values the post will have after the change.
-  const checked = await validateCreatePost(env, userId, { content, mediaUrl, channelIds: open.map((r) => r.channel_id), scheduledAt });
+  const checked = await validateCreatePost(env, userId, { content, mediaUrl, mediaAlt, channelIds: open.map((r) => r.channel_id), scheduledAt });
   if (!checked.ok) {
     const d = (await checked.response.json().catch(() => null)) as { error?: string; code?: string } | null;
     return refuse(checked.response.status, d?.code ?? 'invalid', d?.error ?? 'The change is not valid.');
@@ -73,7 +78,7 @@ export async function editScheduledGroup(env: Env, userId: string, groupId: stri
   const stmts = open.map((r) => update.bind(
     r.id, userId,
     patch.content !== undefined ? v.content : r.content,
-    patch.mediaUrl === undefined ? r.media_keys : JSON.stringify(v.mediaUrl ? [v.mediaUrl] : []),
+    patch.mediaUrl === undefined && patch.mediaAlt === undefined ? r.media_keys : mediaKeysOf(v.mediaUrl, v.mediaAlt),
     v.scheduledAt, now,
   ));
   let changed = open.length;

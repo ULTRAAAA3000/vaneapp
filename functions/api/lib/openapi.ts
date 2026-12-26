@@ -487,6 +487,7 @@ export function openApiDocument(origin: string): Json {
             platform: { type: 'string' },
             content: { type: 'string' },
             mediaUrl: { type: ['string', 'null'] },
+            mediaAlt: { type: ['string', 'null'] },
             mediaKind: { type: ['string', 'null'], enum: ['image', 'video', null] },
             scheduledAt: { type: 'integer', description: 'Unix seconds.' },
             status: { type: 'string', enum: ['scheduled', 'processing', 'sent', 'failed', 'cancelled'] },
@@ -506,7 +507,8 @@ export function openApiDocument(origin: string): Json {
               description: 'When to publish: an ISO-8601 time WITH a timezone (e.g. 2026-10-20T09:00:00Z), or unix seconds. Must be in the future and within a year.',
               oneOf: [{ type: 'string', format: 'date-time' }, { type: 'integer' }],
             },
-            mediaUrl: { type: 'string', format: 'uri', description: 'Optional public https image URL.' },
+            mediaUrl: { type: 'string', format: 'uri', description: 'Optional public https URL of an image, or of a video that was uploaded to Vane.' },
+            mediaAlt: { type: 'string', maxLength: 1000, description: 'Optional description of the picture or video (alt text), for people who cannot see it. Used on Bluesky, Mastodon, Threads, LinkedIn, Dev.to and Slack, for videos on Discord and for pictures on Instagram.' },
           },
         },
         CreatePostResponse: {
