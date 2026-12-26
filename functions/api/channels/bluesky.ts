@@ -3,7 +3,7 @@
  *
  *   validateBlueskyAccount(identifier, appPassword)  → is this a real account, and does the app password work?
  *   openBlueskySession(creds)                        → a short-lived session (the cron worker opens one per channel per run)
- *   sendBlueskyPost(session, content, mediaUrl?)     → app.bsky.feed.post, with links made clickable and one image
+ *   sendBlueskyPost(session, content, mediaUrl?)     → app.bsky.feed.post, with links made clickable and one image or video
  *   loadBlueskyCreds(encrypted, encryptionKey)       → decrypts what handleAddChannel saved
  *
  * Security notes
@@ -17,16 +17,22 @@
  * This file is NOT a route: it only exports helpers (Pages ignores files without onRequest*).
  */
 import { decryptToken } from '../lib/crypto';
-import { downloadImage } from '../lib/remoteimage';
+import { mediaKindFromUrl } from '../lib/media';
+import { downloadImage, downloadVideo, newWaitBudget, waitWithin, type WaitBudget } from '../lib/remoteimage';
+import { videoSize } from '../lib/videoframes';
 import { utf8Length } from '../lib/text';
 
 export const BLUESKY_SERVICE = 'https://bsky.social';
 export const BLUESKY_TEXT_LIMIT = 300;        // graphemes
 export const BLUESKY_TEXT_MAX_BYTES = 3000;   // the protocol also caps the UTF-8 size
 export const BLUESKY_IMAGE_MAX_BYTES = 1_000_000;
+export const BLUESKY_VIDEO_MAX_BYTES = 100_000_000;
+const VIDEO_SERVICE = 'https://video.bsky.app';
 
 const TIMEOUT_MS = 10_000;
 const IMAGE_TIMEOUT_MS = 20_000;
+const VIDEO_TIMEOUT_MS = 120_000;
+const VIDEO_WAIT_MS = 75_000;     // how long one post waits for Bluesky to process its video; after that it is tried again
 
 // ───────────────────────── input validation ─────────────────────────
 const APP_PASSWORD_RE = /^[a-z0-9]{4}(?:-[a-z0-9]{4}){3}$/i;
@@ -46,7 +52,7 @@ export function normalizeHandle(v: unknown): string | null {
 
 // ───────────────────────── low-level call ─────────────────────────
 type BskyOk<T> = { ok: true; data: T };
-type BskyErr = { ok: false; status: number; message: string; retryAfter?: number; network?: boolean };
+type BskyErr = { ok: false; status: number; message: string; retryAfter?: number; network?: boolean; data?: unknown };
 
 /** Seconds to wait, from the standard Retry-After header or Bluesky's ratelimit-reset (an epoch second). */
 function waitFrom(res: Response): number | undefined {
@@ -59,7 +65,7 @@ function waitFrom(res: Response): number | undefined {
 
 async function xrpc<T>(
   nsid: string,
-  init: { jwt?: string; json?: unknown; bytes?: ArrayBuffer; contentType?: string },
+  init: { jwt?: string; json?: unknown; bytes?: ArrayBuffer; contentType?: string; /** a GET with these parameters, or a POST that has them in its address */ query?: Record<string, string>; get?: boolean; service?: string },
   timeoutMs = TIMEOUT_MS,
 ): Promise<BskyOk<T> | BskyErr> {
   const headers: Record<string, string> = {};
@@ -74,7 +80,7 @@ async function xrpc<T>(
   }
   let res: Response;
   try {
-    res = await fetch(`${BLUESKY_SERVICE}/xrpc/${nsid}`, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetch(`${init.service ?? BLUESKY_SERVICE}/xrpc/${nsid}${init.query ? `?${new URLSearchParams(init.query)}` : ''}`, { method: init.get ? 'GET' : 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     return { ok: false, status: 0, message: timedOut ? 'Bluesky did not answer in time' : 'Network error', network: true };
@@ -87,20 +93,26 @@ async function xrpc<T>(
   }
   if (res.ok) return { ok: true, data: data as T };
   const message = typeof (data as { message?: unknown } | null)?.message === 'string' ? (data as { message: string }).message : `HTTP ${res.status}`;
-  return { ok: false, status: res.status, message: message.slice(0, 200), retryAfter: waitFrom(res) };
+  return { ok: false, status: res.status, message: message.slice(0, 200), retryAfter: waitFrom(res), data };
 }
 
 // ───────────────────────── sessions ─────────────────────────
 export interface BlueskyCreds { identifier: string; did: string; appPassword: string }
-export interface BlueskySession { did: string; handle: string; jwt: string }
+export interface BlueskySession { did: string; handle: string; jwt: string; /** the server that holds the account; the video service needs its name */ pds?: string }
+
+function pdsHost(didDoc: unknown): string | undefined {
+  const list = (didDoc as { service?: unknown } | null | undefined)?.service;
+  const s = Array.isArray(list) ? (list as { id?: unknown; serviceEndpoint?: unknown }[]).find((x) => typeof x?.id === 'string' && x.id.endsWith('#atproto_pds')) : undefined;
+  try { return typeof s?.serviceEndpoint === 'string' ? new URL(s.serviceEndpoint).host : undefined; } catch { return undefined; }
+}
 
 export type SessionResult =
   | { ok: true; session: BlueskySession }
   | { ok: false; code: 'bad_login' | 'rate_limited' | 'network'; error: string; retryAfter?: number };
 
 export async function openBlueskySession(identifier: string, appPassword: string): Promise<SessionResult> {
-  const r = await xrpc<{ accessJwt: string; did: string; handle: string }>('com.atproto.server.createSession', { json: { identifier, password: appPassword } });
-  if (r.ok) return { ok: true, session: { did: r.data.did, handle: r.data.handle, jwt: r.data.accessJwt } };
+  const r = await xrpc<{ accessJwt: string; did: string; handle: string; didDoc?: unknown }>('com.atproto.server.createSession', { json: { identifier, password: appPassword } });
+  if (r.ok) return { ok: true, session: { did: r.data.did, handle: r.data.handle, jwt: r.data.accessJwt, pds: pdsHost(r.data.didDoc) } };
   if (r.network || r.status >= 500) return { ok: false, code: 'network', error: 'Could not reach Bluesky. Try again in a moment.' };
   if (r.status === 429) return { ok: false, code: 'rate_limited', error: 'Bluesky is rate limiting sign-ins. Try again shortly.', retryAfter: r.retryAfter };
   return { ok: false, code: 'bad_login', error: 'Bluesky did not accept this handle and app password.' };
@@ -189,14 +201,60 @@ export type BlueskySend =
   | { ok: true; uri: string }
   | { ok: false; error: string; retryable: boolean; retryAfter?: number };
 
-export async function sendBlueskyPost(session: BlueskySession, content: string, mediaUrl?: string): Promise<BlueskySend> {
+interface VideoJob { jobId?: string; state?: string; blob?: unknown; error?: string; message?: string }
+const jobOf = (d: unknown): VideoJob => ((d as { jobStatus?: VideoJob } | null)?.jobStatus ?? (d as VideoJob | null) ?? {});
+
+/**
+ * A video goes through Bluesky's video service: it processes the file, stores it on the account's own server and gives back the blob to put in the
+ * post. A file it has seen before (a second try of the same post) is answered with 409 and the job it already has, so nothing is processed twice.
+ */
+async function uploadVideo(session: BlueskySession, mediaUrl: string, budget: WaitBudget): Promise<{ ok: true; embed: Record<string, unknown> } | Extract<BlueskySend, { ok: false }>> {
+  const bad = (error: string, retryable: boolean) => ({ ok: false as const, error, retryable });
+  const file = await downloadVideo(mediaUrl, { maxBytes: BLUESKY_VIDEO_MAX_BYTES, label: 'Bluesky', maxLabel: '100 MB' });
+  if (!file.ok) return bad(file.error, file.retryable);
+  if (file.contentType !== 'video/mp4') return bad('Bluesky takes MP4 videos only.', false);
+  const size = videoSize(new Uint8Array(file.bytes));
+
+  const auth = await xrpc<{ token?: unknown }>('com.atproto.server.getServiceAuth', {
+    jwt: session.jwt, get: true,
+    query: { aud: `did:web:${session.pds ?? 'bsky.social'}`, lxm: 'com.atproto.repo.uploadBlob', exp: String(Math.floor(Date.now() / 1000) + 30 * 60) },
+  });
+  if (!auth.ok) return failure(auth);
+  if (typeof auth.data?.token !== 'string') return bad('Bluesky did not allow the video upload.', true);
+
+  const up = await xrpc<unknown>('app.bsky.video.uploadVideo', { jwt: auth.data.token, service: VIDEO_SERVICE, query: { did: session.did, name: `${crypto.randomUUID()}.mp4` }, bytes: file.bytes, contentType: 'video/mp4' }, VIDEO_TIMEOUT_MS);
+  let job = jobOf(up.ok ? up.data : up.data ?? null);
+  if (!up.ok && !(up.status === 409 && (job.jobId || job.blob))) {
+    if (up.network || up.status === 429 || up.status >= 500) return failure(up);
+    const why = job.message || job.error || up.message;
+    return bad(/unconfirmed|verif|confirm/i.test(why) ? 'Bluesky takes videos only from accounts with a confirmed email. Confirm the email in Bluesky and schedule the post again.' : `Bluesky did not accept the video: ${why.slice(0, 160)}`, false);
+  }
+  const jobId = job.jobId;
+  const own = { leftMs: VIDEO_WAIT_MS };
+  while (!job.blob) {
+    if (!jobId) return bad('Bluesky did not accept the video.', true);
+    const s = await xrpc<unknown>('app.bsky.video.getJobStatus', { service: VIDEO_SERVICE, get: true, query: { jobId } });
+    if (s.ok) job = jobOf(s.data);
+    else if (!s.network && s.status < 500 && s.status !== 429) return bad(`Bluesky could not process the video: ${s.message}`, false);
+    if (job.blob) break;                                          // a video it already knew is "failed: already_exists", but with its blob
+    if (job.state === 'JOB_STATE_FAILED') return bad(`Bluesky could not process the video: ${(job.message || job.error || 'unknown reason').slice(0, 160)}`, false);
+    if (!(await waitWithin(budget, 3000, own))) return bad('Bluesky is still processing the video.', true);
+  }
+  return { ok: true, embed: { $type: 'app.bsky.embed.video', video: job.blob, ...(size ? { aspectRatio: size } : {}) } };
+}
+
+export async function sendBlueskyPost(session: BlueskySession, content: string, mediaUrl?: string, budget: WaitBudget = newWaitBudget()): Promise<BlueskySend> {
   if (utf8Length(content) > BLUESKY_TEXT_MAX_BYTES) return { ok: false, error: 'The text is too long for Bluesky.', retryable: false };
 
   const record: Record<string, unknown> = { $type: 'app.bsky.feed.post', text: content, createdAt: new Date().toISOString() };
   const facets = buildFacets(content);
   if (facets.length) record.facets = facets;
 
-  if (mediaUrl) {
+  if (mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
+    const v = await uploadVideo(session, mediaUrl, budget);
+    if (!v.ok) return v;
+    record.embed = v.embed;
+  } else if (mediaUrl) {
     const img = await downloadImage(mediaUrl, { maxBytes: BLUESKY_IMAGE_MAX_BYTES, label: 'Bluesky', maxLabel: '1 MB' });
     if (!img.ok) return { ok: false, error: img.error, retryable: img.retryable };
     const up = await xrpc<{ blob: unknown }>('com.atproto.repo.uploadBlob', { jwt: session.jwt, bytes: img.bytes, contentType: img.contentType }, IMAGE_TIMEOUT_MS);

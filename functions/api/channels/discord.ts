@@ -13,6 +13,8 @@
  */
 import { decryptToken } from '../lib/crypto';
 import { callJson, shortMessage } from '../lib/httpcall';
+import { mediaKindFromUrl } from '../lib/media';
+import { downloadVideo } from '../lib/remoteimage';
 
 export const DISCORD_TEXT_LIMIT = 2000;
 const HOOK_RE = /^https:\/\/(?:discord|discordapp)\.com\/api(?:\/v\d{1,2})?\/webhooks\/(\d{15,25})\/([A-Za-z0-9_-]{20,120})\/?$/;
@@ -62,16 +64,26 @@ export type DiscordSendResult =
   | { ok: true; messageId: string; url: string }
   | { ok: false; error: string; retryable: boolean; retryAfter?: number };
 
-/** One message: the text, and a picture (shown under it) when there is one. Discord counts 2000 characters of text. */
+/** One message: the text, and a picture (shown under it) or a video (sent as a file, so it plays in the chat) when there is one. Discord counts 2000 characters of text. */
 export async function sendDiscordPost(creds: DiscordCreds, text: string, imageUrl?: string): Promise<DiscordSendResult> {
   const hook = normalizeWebhookUrl(creds.webhookUrl);
   if (!hook) return { ok: false, error: 'The saved Discord address is not valid. Reconnect the channel.', retryable: false };
   if (text.length > DISCORD_TEXT_LIMIT) return { ok: false, error: `Text is too long for Discord: ${text.length}/${DISCORD_TEXT_LIMIT} characters.`, retryable: false };
   const body: Record<string, unknown> = { content: text, allowed_mentions: { parse: [] } };
-  if (imageUrl) body.embeds = [{ image: { url: imageUrl } }];
+  const video = imageUrl ? mediaKindFromUrl(imageUrl) === 'video' : false;
+  if (imageUrl && !video) body.embeds = [{ image: { url: imageUrl } }];
   if (!text.trim() && !imageUrl) return { ok: false, error: 'There is nothing to send.', retryable: false };
 
-  const r = await callJson<{ id?: string; channel_id?: string; guild_id?: string; retry_after?: number }>(`${hook.url}?wait=true`, { method: 'POST', json: body, timeoutMs: 15_000 });
+  let send: Parameters<typeof callJson>[1] = { method: 'POST', json: body, timeoutMs: 15_000 };
+  if (imageUrl && video) {
+    const file = await downloadVideo(imageUrl, { maxBytes: 20 * 1024 * 1024, label: 'Discord', maxLabel: '20 MB' });
+    if (!file.ok) return { ok: false, error: file.error, retryable: file.retryable };
+    const form = new FormData();
+    form.append('payload_json', JSON.stringify(body));
+    form.append('files[0]', new Blob([file.bytes], { type: file.contentType }), file.contentType === 'video/quicktime' ? 'video.mov' : 'video.mp4');
+    send = { method: 'POST', body: form, timeoutMs: 90_000 };
+  }
+  const r = await callJson<{ id?: string; channel_id?: string; guild_id?: string; retry_after?: number }>(`${hook.url}?wait=true`, send);
   if (r.ok) {
     const id = r.data?.id;
     if (typeof id !== 'string' || !/^\d{5,25}$/.test(id)) return { ok: false, error: 'Discord accepted the message but did not return its id.', retryable: false };
@@ -85,6 +97,7 @@ export async function sendDiscordPost(creds: DiscordCreds, text: string, imageUr
     const ra = (r.data as { retry_after?: number } | null)?.retry_after;
     return { ok: false, error: 'Discord is rate limiting this channel.', retryable: true, retryAfter: r.retryAfter ?? (typeof ra === 'number' ? Math.ceil(ra) : 5) };
   }
+  if (video && r.status === 413) return { ok: false, error: 'This video is too large for that Discord server: servers without boosts take files up to 10 MB.', retryable: false };
   if (r.status >= 500) return { ok: false, error: `Discord had a problem (${r.status}).`, retryable: true };
   if (r.status === 401 || r.status === 404) return { ok: false, error: 'The Discord webhook was deleted. Create a new one and reconnect the channel.', retryable: false };
   return { ok: false, error: `Discord refused the message: ${shortMessage(r.data, 'request rejected')}`, retryable: false };

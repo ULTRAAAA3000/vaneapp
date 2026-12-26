@@ -1172,6 +1172,18 @@
       '</svg>';
   }
 
+  // Networks that cannot take the attached video: said before the post is sent, not after (the server checks the same things in posts/create.ts).
+  var NO_VIDEO = ['linkedin', 'slack', 'devto', 'hashnode', 'pinterest', 'vane'];
+  function videoProblem() {
+    var m = picker.getMedia();
+    if (!m || m.kind !== 'video') return '';
+    var nets = S.channels.filter(function (c) { return S.selected.has(c.id); }).map(function (c) { return c.platform; });
+    var no = NO_VIDEO.filter(function (n) { return nets.indexOf(n) > -1; }).map(netName);
+    if (no.length) return 'No video on ' + no.join(', ') + ' yet. Unselect ' + (no.length > 1 ? 'them' : 'it') + ' or attach an image.';
+    if (nets.indexOf('bluesky') > -1 && /\.mov$/i.test(String(m.url).split(/[?#]/)[0])) return 'Bluesky takes MP4 videos only. Export this one as MP4.';
+    return '';
+  }
+
   // validation (live: drives the hint and the button)
   function validate() {
     var text = textEl.value.trim(), media = currentMedia();
@@ -1187,6 +1199,7 @@
     else if (!S.selected.size) msg = 'Pick at least one channel.';
     else if (!text && !media) msg = 'Write something or add an image or video.';
     else if (len > limit) msg = media && t.net === 'telegram' ? 'With an image or video the text can be at most ' + CAPTION_LIMIT + ' characters.' : 'Text is too long for ' + netName(t.net) + '.';
+    if (!msg) msg = videoProblem();
     var timeMsg = '';
     if (!whenEl.value || isNaN(new Date(whenEl.value).getTime())) timeMsg = 'Pick a date and time.';
     else if (new Date(whenEl.value).getTime() <= Date.now() + 30000) timeMsg = 'Pick a time at least a minute from now.';

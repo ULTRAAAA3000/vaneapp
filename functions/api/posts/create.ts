@@ -118,7 +118,7 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
   if (body.mediaUrl !== undefined && body.mediaUrl !== null && body.mediaUrl !== '') {
     if (!isValidMediaUrl(body.mediaUrl)) return bad(fail(400, 'mediaUrl must be a public https URL'));
     mediaUrl = body.mediaUrl;
-    if (await ownMediaMissing(env, mediaUrl)) return bad(fail(400, 'The attached file was deleted from the Library. Attach it again, or choose another file.'));
+    if (await ownMediaMissing(env, mediaUrl)) return bad(fail(400, 'The attached file is no longer stored on Vane. Attach it again, or choose another file.'));
   }
 
   // ── content rules: no obscene language, no 18+ or graphic-violence pictures (see lib/moderation.ts)
@@ -187,13 +187,13 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     }
     if (ch.type === 'bluesky') {
       if (utf8Length(content) > BLUESKY_TEXT_MAX_BYTES) return bad(fail(400, 'Text is too long for bluesky: too many emoji or symbols'));
-      if (mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') return bad(fail(400, 'Bluesky posts with video are not supported yet. Attach an image or remove the media.'));
+      if (mediaUrl && mediaKindFromUrl(mediaUrl) === 'video' && !/\.(mp4|m4v)$/i.test(new URL(mediaUrl).pathname)) return bad(fail(400, 'Bluesky takes MP4 videos only. Export the video as MP4 or remove Bluesky from the channels.'));
     }
     if (ch.type === 'linkedin' && mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
       return bad(fail(400, 'LinkedIn posts with video are not supported yet. Attach an image or remove the media.'));
     }
-    if ((ch.type === 'discord' || ch.type === 'devto' || ch.type === 'slack' || ch.type === 'hashnode') && mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
-      return bad(fail(400, `${{ discord: 'Discord', devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode' }[ch.type]} posts with video are not supported yet. Attach an image or remove the media.`));
+    if ((ch.type === 'devto' || ch.type === 'slack' || ch.type === 'hashnode') && mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
+      return bad(fail(400, `${{ devto: 'Dev.to', slack: 'Slack', hashnode: 'Hashnode' }[ch.type]} posts with video are not supported yet. Attach an image or remove the media.`));
     }
     if (ch.type === 'reddit' && (content.replace(/\r\n/g, '\n').trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').trim().length > 300) {
       return bad(fail(400, 'For Reddit the first line is the post title and can be at most 300 characters.'));
@@ -209,9 +209,6 @@ export async function validateCreatePost(env: Env, userId: string, body: unknown
     }
     if (ch.type === 'vane' && mediaUrl && !isOwnImageUrl(mediaUrl)) {
       return bad(fail(400, 'A post on your Vane profile can carry one picture from your Library. Upload the picture there, or remove it.'));
-    }
-    if (ch.type === 'mastodon' && mediaUrl && mediaKindFromUrl(mediaUrl) === 'video') {
-      return bad(fail(400, 'Mastodon posts with video are not supported yet. Attach an image or remove the media.'));
     }
   }
 

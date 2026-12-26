@@ -151,7 +151,8 @@
     });
   };
 
-  Vane.uploadFile = function (file, onProgress) {
+  /** opts.once: a video is only kept until its posts have been sent, and does not go to the Library */
+  Vane.uploadFile = function (file, onProgress, opts) {
     var xhr = new XMLHttpRequest();
     var aborted = false;
     var promise = new Promise(function (resolve) {
@@ -173,6 +174,7 @@
       var fd = new FormData();
       fd.append('file', file, file.name || 'upload');
       var isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov)$/i.test(file.name || '');
+      if (isVideo && opts && opts.once) fd.append('once', '1');
       (isVideo ? Vane.videoFrames(file) : Promise.resolve([])).then(function (frames) {
         if (aborted) return resolve({ ok: false, aborted: true, error: 'Upload cancelled.' });
         frames.forEach(function (b, n) { fd.append('frame', b, 'frame' + n + '.jpg'); });

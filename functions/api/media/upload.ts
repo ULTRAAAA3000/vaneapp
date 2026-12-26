@@ -15,7 +15,9 @@
  * Checks, in order: signed-in user → R2 bound → per-user rate limit → body size (read with a hard
  * cap, never fully buffered beyond it) → real file type from the BYTES → whole-file structure (nothing hidden after the end, no script/archive/executable inside) → image dimensions → the plan's library storage.
  * The plan's library storage limit (storageMb) is checked before the content check: it is free, the content check is not. It is checked once more after the file is recorded (settleStorageQuota), because two uploads at the same moment can both see the room.
- * Every stored file also gets a row in `media_assets`, which is what the Library tab lists.
+ * A video sent with the form field `once` = "1" (the editor does this) is NOT put in the Library and does not use its storage: it waits until its posts
+ * have gone out and is then removed (lib/tempmedia.ts). The answer then has `temporary: true`.
+ * Every other stored file also gets a row in `media_assets`, which is what the Library tab lists.
  */
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Env } from '../../../types';
@@ -28,6 +30,7 @@ import { stripMetadata } from '../lib/stripmeta';
 import { sniffVideo } from '../lib/video';
 import { mediaCode, mediaMessage, mediaStatus, moderateImages, modOff, type Picture } from '../lib/moderation';
 import { framesNeeded, MAX_FRAMES, videoSeconds } from '../lib/videoframes';
+import { recordTemp, tempRoom } from '../lib/tempmedia';
 import { bump, retryAfter } from '../lib/throttle';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -56,6 +59,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // ── get the file bytes
   let bytes: Uint8Array;
   let fileName: unknown = null;
+  let once = false;
   const frames: Picture[] = [];   // pictures taken from a video by the browser: a video is judged by them
   if (multipart) {
     let part: unknown;
@@ -71,6 +75,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     bytes = new Uint8Array(await (part as File).arrayBuffer());
     fileName = (part as File).name;
+    once = form.get('once') === '1';
     for (const f of form.getAll('frame').slice(0, MAX_FRAMES)) {
       if (typeof f === 'string' || typeof (f as File).arrayBuffer !== 'function' || (f as File).size > MAX_FRAME_BYTES) continue;
       const fb = new Uint8Array(await (f as File).arrayBuffer());
@@ -107,7 +112,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const kind = image ?? video!;
-  const overQuota = await checkStorageQuota(env, auth.userId, bytes.length);   // cheaper than the content check, so it goes first
+  const room = once && video ? await tempRoom(env, auth.userId, bytes.length) : 'missing';
+  if (room === 'full') return failCode(409, 'videos_waiting', 'You already have 300 MB of videos waiting to be sent. Try again after some of those posts have gone out.');
+  const temporary = room === 'ok';
+  const overQuota = temporary ? null : await checkStorageQuota(env, auth.userId, bytes.length);   // cheaper than the content check, so it goes first
   if (overQuota) return overQuota;
 
   if (!modOff(env)) {
@@ -126,13 +134,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   await bump(env, key, 3600);
   const objectKey = `${crypto.randomUUID()}.${kind.ext}`; // unguessable: the link itself is the capability
+  if (temporary) await recordTemp(env, auth.userId, objectKey, bytes.length);
   await env.MEDIA.put(objectKey, bytes, {
     httpMetadata: { contentType: kind.mime },
     customMetadata: { userId: auth.userId },
   });
   const name = cleanFileName(fileName, `${image ? 'image' : 'video'}.${kind.ext}`);
-  await recordUpload(env, { userId: auth.userId, key: objectKey, kind: image ? 'image' : 'video', contentType: kind.mime, size: bytes.length, width: size?.width, height: size?.height, name });
-  const crowded = await settleStorageQuota(env, auth.userId, objectKey);   // two uploads at the same moment can both have seen the room
+  if (!temporary) await recordUpload(env, { userId: auth.userId, key: objectKey, kind: image ? 'image' : 'video', contentType: kind.mime, size: bytes.length, width: size?.width, height: size?.height, name });
+  const crowded = temporary ? null : await settleStorageQuota(env, auth.userId, objectKey);   // two uploads at the same moment can both have seen the room
   if (crowded) return crowded;
 
   return json(
@@ -144,6 +153,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       url: `${new URL(request.url).origin}/api/media/${objectKey}`,
       size: bytes.length,
       contentType: kind.mime,
+      ...(temporary ? { temporary: true } : {}),
       ...(size ?? {}),
     },
     201,

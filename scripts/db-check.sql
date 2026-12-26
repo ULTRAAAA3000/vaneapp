@@ -172,7 +172,10 @@ WITH expected(name, fix) AS (VALUES
   ('comment_reports', 'migrations/0022-comment-moderation.sql'),
   ('comment_blocks', 'migrations/0022-comment-moderation.sql'),
   ('comment_notices', 'migrations/0022-comment-moderation.sql'),
-  ('feed_accounts', 'migrations/0030-feed-accounts.sql')
+  ('feed_accounts', 'migrations/0030-feed-accounts.sql'),
+  ('temp_media', 'migrations/0055-temp-video-outside-posts.sql'),
+  ('outside_posts', 'migrations/0055-temp-video-outside-posts.sql'),
+  ('outside_sync', 'migrations/0055-temp-video-outside-posts.sql')
 ),
 problems(problem, what, fix) AS (
   SELECT 'missing table', name, fix FROM expected WHERE name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')

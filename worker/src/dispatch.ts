@@ -38,6 +38,7 @@ import { THREADS_RENEW_BEFORE_SECONDS, loadThreadsCreds, refreshThreadsToken, se
 import { INSTAGRAM_RENEW_BEFORE_SECONDS, instagramPostBlob, loadInstagramCreds, refreshInstagramToken, sendInstagramPost } from '../../functions/api/channels/instagram';
 import { encryptToken } from '../../functions/api/lib/crypto';
 import { isValidMediaUrl, sendTelegramPost } from '../../functions/api/channels/telegram';
+import { newWaitBudget } from '../../functions/api/lib/remoteimage';
 import { enqueueWebhookEvent } from '../../functions/api/lib/webhooks';
 import { pausedNetworks } from '../../functions/api/lib/networks';
 import { refundIdleOverage } from '../../functions/api/lib/overagerefund';
@@ -168,7 +169,10 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     .bind(nowSec, lane === 'priority' ? PRIORITY_BATCH_SIZE : BATCH_SIZE, ...paused)
     .all<Claimed>();
   // RETURNING does not promise any row order, so restore it: oldest scheduled time first.
-  const posts = [...claimed.results].sort((a, b) => a.scheduled_at - b.scheduled_at || a.id.localeCompare(b.id));
+  // Videos go last: a network may need a minute to process one, and the other posts must not wait for it.
+  const videoLast = (p: Claimed): number => (/\.(mp4|mov|m4v)"/i.test(p.media_keys) ? 1 : 0);
+  const videoWait = newWaitBudget();
+  const posts = [...claimed.results].sort((a, b) => videoLast(a) - videoLast(b) || a.scheduled_at - b.scheduled_at || a.id.localeCompare(b.id));
   summary.claimed = posts.length;
   if (!posts.length) return summary;
 
@@ -321,7 +325,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
       return finish(post, 'failed', 'The attached image reference is invalid.');
     }
 
-    const res = await sendBlueskyPost(opened.session, post.content, mediaUrl);
+    const res = await sendBlueskyPost(opened.session, post.content, mediaUrl, videoWait);
     if (res.ok) return finish(post, 'sent', null, { externalId: res.uri, network: 'Bluesky' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);
@@ -347,7 +351,7 @@ export async function runDuePosts(env: CronEnv, nowSec: number = Math.floor(Date
     }
 
     // The post id is the Idempotency-Key: if a try times out after Mastodon already posted, the next try gets the same status back instead of a duplicate.
-    const res = await sendMastodonPost(creds, post.content, mediaUrl, post.id);
+    const res = await sendMastodonPost(creds, post.content, mediaUrl, post.id, videoWait);
     if (res.ok) return finish(post, 'sent', null, { externalId: res.url, network: 'Mastodon' });
     if (res.retryable && post.attempts < MAX_ATTEMPTS) return finish(post, 'retry', res.error, { retryAfter: res.retryAfter });
     return finish(post, 'failed', res.retryable ? `${res.error} (gave up after ${post.attempts} attempts)` : res.error);

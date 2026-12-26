@@ -5,7 +5,7 @@
  *   appFor(env, instance, redirectUri)           the OAuth app Vane has on that server: reused, or registered on the fly (POST /api/v1/apps)
  *   authorizeUrl(instance, clientId, ...)        where to send the person to press "Authorize"
  *   exchangeCode(...) / readAccount(...)         code → access token → "who is this?"
- *   sendMastodonPost(creds, content, media, key) POST /api/v1/statuses (+ /api/v2/media for one image)
+ *   sendMastodonPost(creds, content, media, key) POST /api/v1/statuses (+ /api/v2/media for one image or video)
  *
  * Security notes
  *  - The server name comes from the user, so it is checked hard BEFORE anything is fetched: a plain public DNS name, no port, no
@@ -21,14 +21,18 @@
  */
 import type { Env } from '../../../types';
 import { decryptToken, encryptToken } from '../lib/crypto';
-import { downloadImage } from '../lib/remoteimage';
+import { mediaKindFromUrl } from '../lib/media';
+import { downloadImage, downloadVideo, newWaitBudget, waitWithin, type WaitBudget } from '../lib/remoteimage';
 
 export const MASTODON_SCOPES = 'read:accounts write:statuses write:media';
 export const MASTODON_TEXT_LIMIT = 500;
 export const MASTODON_IMAGE_MAX_BYTES = 8_000_000;
+export const MASTODON_VIDEO_MAX_BYTES = 40_000_000;   // what most servers take (newer ones take more)
 
 const TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 30_000;
+const VIDEO_TIMEOUT_MS = 120_000;
+const VIDEO_WAIT_MS = 90_000;
 const MAX_BODY_BYTES = 64 * 1024;
 const MEDIA_POLLS = 6;
 const USER_AGENT = 'Vane/1.0 (+https://vaneapp.dev)';   // servers (and the CDNs in front of them) like to know who is calling
@@ -267,29 +271,34 @@ function failure(e: MastoErr): { ok: false; error: string; retryable: boolean; r
   return { ok: false, error: `The Mastodon server rejected the post: ${e.message}`, retryable: false };
 }
 
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 
-/** Uploads one image and waits until the server has processed it. Returns the media id. */
-async function uploadImage(creds: MastodonCreds, mediaUrl: string): Promise<{ ok: true; id: string } | { ok: false; error: string; retryable: boolean; retryAfter?: number }> {
-  const img = await downloadImage(mediaUrl, { maxBytes: MASTODON_IMAGE_MAX_BYTES, label: 'Mastodon', maxLabel: '8 MB' });
+/** Uploads one image or video and waits until the server has processed it. Returns the media id. */
+async function uploadMedia(creds: MastodonCreds, mediaUrl: string, budget: WaitBudget): Promise<{ ok: true; id: string } | { ok: false; error: string; retryable: boolean; retryAfter?: number }> {
+  const kind = mediaKindFromUrl(mediaUrl);
+  const img = kind === 'video'
+    ? await downloadVideo(mediaUrl, { maxBytes: MASTODON_VIDEO_MAX_BYTES, label: 'Mastodon', maxLabel: '40 MB' })
+    : await downloadImage(mediaUrl, { maxBytes: MASTODON_IMAGE_MAX_BYTES, label: 'Mastodon', maxLabel: '8 MB' });
   if (!img.ok) return { ok: false, error: img.error, retryable: img.retryable };
 
   const form = new FormData();
-  form.append('file', new Blob([img.bytes], { type: img.contentType }), `image.${EXT[img.contentType] ?? 'jpg'}`);
-  const up = await call<{ id?: unknown }>(creds.instance, '/api/v2/media', { method: 'POST', token: creds.accessToken, multipart: form }, UPLOAD_TIMEOUT_MS);
+  form.append('file', new Blob([img.bytes], { type: img.contentType }), `${kind}.${EXT[img.contentType] ?? 'jpg'}`);
+  const up = await call<{ id?: unknown }>(creds.instance, '/api/v2/media', { method: 'POST', token: creds.accessToken, multipart: form }, kind === 'video' ? VIDEO_TIMEOUT_MS : UPLOAD_TIMEOUT_MS);
   if (!up.ok) return failure(up);
   const id = up.data?.id;
-  if (typeof id !== 'string' || !id) return { ok: false, error: 'The Mastodon server did not accept the image.', retryable: true };
+  if (typeof id !== 'string' || !id) return { ok: false, error: `The Mastodon server did not accept the ${kind}.`, retryable: true };
 
   // 200 = ready, 202 = still being processed: ask until it is ready
   let status = up.status;
-  for (let i = 0; status === 202 && i < MEDIA_POLLS; i++) {
-    await sleep(1000);
+  const own = { leftMs: VIDEO_WAIT_MS };
+  for (let i = 0; (status === 202 || (kind === 'video' && status === 206)) && (kind === 'video' || i < MEDIA_POLLS); i++) {
+    if (kind === 'video') { if (!(await waitWithin(budget, 3000, own))) break; }
+    else await sleep(1000);
     const poll = await call<unknown>(creds.instance, `/api/v1/media/${encodeURIComponent(id)}`, { token: creds.accessToken });
     if (!poll.ok) return failure(poll);
     status = poll.status;
   }
-  if (status === 202 || status === 206) return { ok: false, error: 'The Mastodon server is still processing the image.', retryable: true };
+  if (status === 202 || status === 206) return { ok: false, error: `The Mastodon server is still processing the ${kind}.`, retryable: true };
   return { ok: true, id };
 }
 
@@ -306,10 +315,10 @@ export async function sendMastodonReply(creds: MastodonCreds, content: string, i
   return { ok: true, url };
 }
 
-export async function sendMastodonPost(creds: MastodonCreds, content: string, mediaUrl: string | undefined, idempotencyKey: string): Promise<MastodonSend> {
+export async function sendMastodonPost(creds: MastodonCreds, content: string, mediaUrl: string | undefined, idempotencyKey: string, budget: WaitBudget = newWaitBudget()): Promise<MastodonSend> {
   const body: Record<string, unknown> = { status: content, visibility: 'public' };
   if (mediaUrl) {
-    const up = await uploadImage(creds, mediaUrl);
+    const up = await uploadMedia(creds, mediaUrl, budget);
     if (!up.ok) return up;
     body.media_ids = [up.id];
   }

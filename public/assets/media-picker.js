@@ -10,6 +10,7 @@
  *   picker.getUrl() · picker.getMedia() · picker.isBusy() · picker.clear()
  *   picker.setEnabled(bool) · picker.handleFile(file)   // handleFile is also used for paste
  *
+ * A video uploaded here is sent once: it is not put in the Library and is removed after its posts have gone out.
  * Flow: pick / drop / paste → validated in the browser → uploaded with a live progress bar
  * (cancellable) → mini preview with name, size and type → "Remove" to detach.
  * Or: "choose from your library" (library-picker.js) attaches a file that is already uploaded, with no upload at all.
@@ -62,7 +63,7 @@
       '<button type="button" class="dropzone" data-mp="drop">' +
         '<span class="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.08]">' + ICON.upload + '</span>' +
         '<span class="text-sm font-medium" data-mp="dropTitle">Drag &amp; drop or <span class="underline underline-offset-4">click to upload</span></span>' +
-        '<span class="text-xs leading-relaxed text-white/40" data-mp="dropHint">Images: JPEG, PNG, WebP up to 5 MB<br />Videos: MP4, MOV up to 20 MB</span>' +
+        '<span class="text-xs leading-relaxed text-white/40" data-mp="dropHint">Images: JPEG, PNG, WebP up to 5 MB<br />Videos: MP4, MOV up to 20 MB, removed after sending</span>' +
       '</button>' +
       '<button type="button" class="mt-2.5 hidden w-full text-center text-xs text-white/50 underline-offset-4 hover:text-white hover:underline" data-mp="library">or choose from your library</button>' +
       '<div class="mt-3 hidden" data-mp="usage"></div>' +
@@ -106,7 +107,7 @@
       renderUsage();
       drop.disabled = !enabled;
       q('dropTitle').innerHTML = enabled ? 'Drag &amp; drop or <span class="underline underline-offset-4">click to upload</span>' : 'Media uploads are not enabled yet';
-      q('dropHint').innerHTML = enabled ? 'Images: JPEG, PNG, WebP up to 5 MB<br />Videos: MP4, MOV up to 20 MB' : 'Ask the site owner to finish the storage setup.';
+      q('dropHint').innerHTML = enabled ? 'Images: JPEG, PNG, WebP up to 5 MB<br />Videos: MP4, MOV up to 20 MB, removed after sending' : 'Ask the site owner to finish the storage setup.';
     }
 
     /** thumbnail = the local file while uploading, the same file afterwards (no re-download) */
@@ -137,7 +138,7 @@
         busy.classList.add('hidden'); busy.classList.remove('flex'); progress.classList.add('hidden');
         nameEl.textContent = media.name;
         var kindLabel = media.kind === 'video' ? 'Video' : 'Image';
-        metaEl.textContent = kindLabel + ' · ' + fmtSize(media.size) + (media.width ? ' · ' + media.width + '×' + media.height : '');
+        metaEl.textContent = kindLabel + ' · ' + fmtSize(media.size) + (media.width ? ' · ' + media.width + '×' + media.height : '') + (media.temporary ? ' · removed after sending' : '');
         action.setAttribute('aria-label', 'Remove attachment');
         action.innerHTML = ICON.close;
       }
@@ -175,7 +176,7 @@
       setProgress(0, false);
       setBusy(true);
 
-      current = Vane.uploadFile(file, function (frac) { setProgress(frac, frac >= 1); });
+      current = Vane.uploadFile(file, function (frac) { setProgress(frac, frac >= 1); }, { once: true });
       var res = await current.promise;
       current = null;
 
@@ -191,7 +192,7 @@
       }
 
       if (previousObjectUrl && previousObjectUrl !== objectUrl) { try { URL.revokeObjectURL(previousObjectUrl); } catch (e) { /* noop */ } }
-      media = { url: res.url, key: res.key, kind: res.kind || kind, name: file.name || 'file', size: res.size || file.size, width: res.width, height: res.height };
+      media = { url: res.url, key: res.key, kind: res.kind || kind, name: file.name || 'file', size: res.size || file.size, width: res.width, height: res.height, temporary: !!res.temporary };
       state = 'ready';
       renderThumb(media.kind, objectUrl || media.url);
       render(); setBusy(false);

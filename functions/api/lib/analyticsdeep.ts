@@ -14,7 +14,7 @@
  * what the posts have now. Everything is computed from the user's own posts; the pure parts are exported for the tests.
  */
 import type { Env } from '../../../types';
-import { FROM, FROM_SAME_AGE, HAS_NUMBERS, SCORE, VANE, where, type Filter } from './analyticsquery';
+import { fromLatest, fromSameAge, HAS_NUMBERS, REPLIES, SCORE, VANE, where, type Filter } from './analyticsquery';
 
 const HASHTAG = /(?:^|\s)#([\p{L}\p{N}_]{2,40})/gu;
 const WORD = /[\p{L}][\p{L}\p{N}'’-]{3,24}/gu;
@@ -128,7 +128,7 @@ export async function deepDive(env: Env, f: Filter, pro: boolean, tz: string): P
   try { dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }); }
   const dayOf = (t: number): string => dayFmt.format(new Date(t * 1000));
 
-  const now = (await env.DB.prepare(`SELECT p.id, p.group_id, p.channel_id, c.type, c.name AS channel, substr(p.content, 1, 600) AS content, p.sent_at, ${SCORE} AS score ${FROM} WHERE ${w.sql} ORDER BY p.sent_at DESC LIMIT 5000`).bind(...w.args).all<DeepPost>()).results;
+  const now = (await env.DB.prepare(`SELECT p.id, p.group_id, p.channel_id, c.type, c.name AS channel, substr(p.content, 1, 600) AS content, p.sent_at, ${SCORE} AS score ${await fromLatest(env)} WHERE ${w.sql} ORDER BY p.sent_at DESC LIMIT 5000`).bind(...w.args).all<DeepPost>()).results;
   const byDay = new Map<string, { day: string; score: number; posts: number }>();
   for (const p of now) { const d = dayOf(p.sent_at); const x = byDay.get(d) ?? { day: d, score: 0, posts: 0 }; x.score += p.score; x.posts++; byDay.set(d, x); }
   const daily = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
@@ -139,12 +139,12 @@ export async function deepDive(env: Env, f: Filter, pro: boolean, tz: string): P
   };
   if (!pro) return out;
 
-  const same = (await env.DB.prepare(`SELECT p.id, p.group_id, p.channel_id, c.type, c.name AS channel, p.content, p.sent_at, ${SCORE} AS score ${FROM_SAME_AGE} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`).bind(...w.args).all<DeepPost>()).results;
+  const same = (await env.DB.prepare(`SELECT p.id, p.group_id, p.channel_id, c.type, c.name AS channel, p.content, p.sent_at, ${SCORE} AS score ${await fromSameAge(env)} WHERE ${w.sql} AND ${HAS_NUMBERS} ORDER BY p.sent_at DESC LIMIT 5000`).bind(...w.args).all<DeepPost>()).results;
   const stages = (await env.DB.prepare(`SELECT m.post_id, m.stage, COALESCE(m.likes,0)+COALESCE(m.replies,0)+COALESCE(m.reposts,0) AS score FROM posts p JOIN post_metrics m ON m.post_id = p.id WHERE ${w.sql} LIMIT 20000`).bind(...w.args).all<{ post_id: string; stage: number; score: number }>()).results;
   const chans = (await env.DB.prepare(
-    `SELECT c.id, c.type, c.name, COUNT(*) AS posts, COALESCE(SUM(${SCORE}),0) AS reactions, COALESCE(SUM(CASE WHEN c.type = '${VANE}' THEN 0 ELSE COALESCE(m.replies,0) END),0) AS replies,
+    `SELECT c.id, c.type, c.name, COUNT(*) AS posts, COALESCE(SUM(${SCORE}),0) AS reactions, COALESCE(SUM(CASE WHEN c.type = '${VANE}' THEN 0 ELSE COALESCE(${REPLIES},0) END),0) AS replies,
             (CASE WHEN c.type = '${VANE}' THEN (SELECT COUNT(*) FROM profile_follows WHERE followee_id = c.user_id) ELSE (SELECT followers FROM channel_followers WHERE channel_id = c.id ORDER BY day DESC LIMIT 1) END) AS followers
-       ${FROM_SAME_AGE} WHERE ${w.sql} AND ${HAS_NUMBERS} GROUP BY c.id`).bind(...w.args).all<{ id: string; type: string; name: string; posts: number; reactions: number; replies: number; followers: number | null }>()).results;
+       ${await fromSameAge(env)} WHERE ${w.sql} AND ${HAS_NUMBERS} GROUP BY c.id`).bind(...w.args).all<{ id: string; type: string; name: string; posts: number; reactions: number; replies: number; followers: number | null }>()).results;
   let links: { url: string; network: string; clicks: number }[] = [];
   try {
     links = (await env.DB.prepare('SELECT url, network, clicks FROM link_clicks WHERE user_id = ?1 AND created_at >= ?2 AND clicks > 0 ORDER BY clicks DESC LIMIT 10').bind(f.userId, f.since).all<{ url: string; network: string; clicks: number }>()).results;

@@ -42,3 +42,29 @@ export function videoSeconds(b: Uint8Array): number | null {
   }
   return null;
 }
+
+/** Width and height as the video is shown (a phone's vertical video is stored lying down, with a rotation), from the first track that has a picture; null when it cannot be read. */
+export function videoSize(b: Uint8Array): { width: number; height: number } | null {
+  const boxes = (from: number, to: number, want: string): [number, number][] => {
+    const out: [number, number][] = [];
+    let i = from, guard = 0;
+    while (i + 8 <= to && ++guard < 2000) {
+      let size = u32(b, i), head = 8;
+      if (size === 1) { if (i + 16 > to) break; size = u32(b, i + 12); head = 16; }
+      else if (size === 0) size = to - i;
+      if (size < head || i + size > to) break;
+      if (tag(b, i + 4) === want) out.push([i + head, i + size]);
+      i += size;
+    }
+    return out;
+  };
+  for (const moov of boxes(0, b.length, 'moov')) for (const trak of boxes(moov[0], moov[1], 'trak')) for (const [at, end] of boxes(trak[0], trak[1], 'tkhd')) {
+    const m = at + (b[at] === 1 ? 52 : 40);                      // the 3×3 matrix; width and height (16.16) follow it
+    if (m + 44 > end) continue;
+    const w = Math.round(u32(b, m + 36) / 65536), h = Math.round(u32(b, m + 40) / 65536);
+    if (!w || !h) continue;                                      // a sound track
+    const turned = u32(b, m) === 0 && u32(b, m + 4) !== 0;       // 90° or 270°
+    return turned ? { width: h, height: w } : { width: w, height: h };
+  }
+  return null;
+}

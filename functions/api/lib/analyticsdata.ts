@@ -1,5 +1,5 @@
 import type { Env } from '../../../types';
-import { FOLLOWERS_FIRST, FOLLOWERS_NOW, LIKES, REPLIES, REPOSTS, STAGE, VANE } from './analyticsquery';
+import { FOLLOWERS_FIRST, FOLLOWERS_NOW, fromLatest, LIKES, REPLIES, REPOSTS, STAGE, VANE } from './analyticsquery';
 import { loadSubscription, nowSeconds } from './usage';
 
 export const FREE_POSTS = 10;
@@ -35,9 +35,7 @@ export async function listPostResults(env: Env, userId: string, since: number, l
     .prepare(
       `SELECT p.id, p.channel_id, c.type, c.name AS channel, substr(p.content, 1, 160) AS content, p.sent_at,
               ${STAGE} AS stage, m.views, ${LIKES} AS likes, ${REPLIES} AS replies, ${REPOSTS} AS reposts
-         FROM posts p
-         JOIN channels c ON c.id = p.channel_id
-         LEFT JOIN post_metrics m ON m.post_id = p.id AND m.stage = (SELECT MAX(stage) FROM post_metrics WHERE post_id = p.id)
+         ${await fromLatest(env)}
         WHERE p.user_id = ?1 AND p.status = 'sent' AND p.sent_at >= ?2
         ORDER BY p.sent_at DESC LIMIT ?3`,
     )

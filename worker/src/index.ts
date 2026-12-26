@@ -16,6 +16,8 @@ import { collectFollowers, collectPostMetrics, purgeOldMetrics } from '../../fun
 import { isPreflightMinute, runPreflight } from './preflight';
 import { runFeeds } from '../../functions/api/lib/feeds';
 import { runDueLanes } from './dispatch';
+import { collectOutsidePosts, purgeOutsidePosts } from '../../functions/api/lib/outside';
+import { purgeTempMedia } from '../../functions/api/lib/tempmedia';
 import { runPriorityLane } from './priority';
 import { isRenewalMinute, renewExpiringTokens } from './tokens';
 import { isStorageMinute, runStoragePurge } from './storage';
@@ -64,11 +66,12 @@ export default {
           if (Math.floor(t / 60) % 5 === 0) {
             await collectPostMetrics(env, t);
             await collectFollowers(env, t);
+            await collectOutsidePosts(env, t).catch((err) => console.error('vane-cron: outside posts failed:', err instanceof Error ? err.message : 'unknown'));
             await sendWeeklyReports(env, t);
             await runBotAlerts(env, t);
             await runCoworkReports(env as never, t);   // Cowork (closed preview): Monday's report to the owners of workspaces
           }
-          if (isRenewalMinute(t)) await purgeOldMetrics(env, t);
+          if (isRenewalMinute(t)) { await purgeOldMetrics(env, t); await purgeOutsidePosts(env, t); }
         })
         .catch((err) => console.error('vane-cron: analytics failed:', err instanceof Error ? err.message : 'unknown'))
         // Every 10 minutes: replies to the accounts people watch with /watch in their own Telegram bot (lib/replywatch.ts)
@@ -77,6 +80,9 @@ export default {
         // Every 10 minutes: Inbox, for the people who use it (lib/inbox.ts)
         .then(() => (Math.floor(Date.now() / 60000) % 10 === 7 ? runInboxSync(env as never) : undefined))
         .catch((err) => console.error('vane-cron: inbox failed:', err instanceof Error ? err.message : 'unknown'))
+        // Every 10 minutes: videos that were attached in the editor and have been sent are removed (lib/tempmedia.ts)
+        .then(() => (Math.floor(Date.now() / 60000) % 10 === 2 ? purgeTempMedia(env, Math.floor(Date.now() / 1000)) : undefined))
+        .catch((err) => console.error('vane-cron: sent videos not removed:', err instanceof Error ? err.message : 'unknown'))
         // Every hour: accounts over their library allowance get 3 days to clean up, then their newest uploads are removed (see storage.ts).
         .then(() => (isStorageMinute(Math.floor(Date.now() / 1000)) ? runStoragePurge(env, Math.floor(Date.now() / 1000)) : undefined))
         .catch((err) => console.error('vane-cron: storage clean-up failed:', err instanceof Error ? err.message : 'unknown'))

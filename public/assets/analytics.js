@@ -269,6 +269,8 @@
     var left = el('div', 'min-w-0 flex-1 basis-60');
     left.appendChild(el('p', 'line-clamp-2 break-words text-sm', p.content.replace(/\s+/g, ' ')));
     var meta = el('div', 'mt-1 flex flex-wrap items-center gap-x-3 text-xs text-white/45'); meta.appendChild(netTag(p)); meta.appendChild(el('span', '', new Date(p.sent_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
+    if (p.media === 'video') meta.appendChild(el('span', '', 'Video'));
+    if (p.outside) { var out = el('span', 'text-white/35', 'posted outside Vane'); out.title = 'Published in the network\u2019s own app. Vane reads its public numbers.'; meta.appendChild(out); }
     if (p.stage === null) meta.appendChild(el('span', 'text-white/35', 'numbers appear 1 hour after publishing'));
     left.appendChild(meta); r.appendChild(left);
     var nums = el('div', 'flex gap-4 text-sm tabular-nums text-white/75');
